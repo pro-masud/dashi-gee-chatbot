@@ -617,14 +617,20 @@ export function StorefrontProvider({
                 : 'border-[#E7E3D3]/70 bg-[#FFFAEB]/95'
             }`}
           >
-            <div className="mx-auto flex h-16 max-w-[1140px] items-center justify-between gap-8 px-4 sm:px-6 lg:px-8">
-              {/* Zone 1: Single-line Brand Wordmark */}
+            <div className="mx-auto flex h-[70px] max-w-[1140px] items-center justify-between gap-6 px-4 sm:h-[74px] sm:gap-8 sm:px-6 lg:px-8">
+              {/* Zone 1: Brand Emblem Logo (Option 1 Transparent PNG) */}
               <Link
                 href="/"
                 onClick={() => setMobileMenuOpen(false)}
-                className="font-display shrink-0 whitespace-nowrap text-xl font-extrabold tracking-tight text-[#0C3F22] transition-colors hover:text-[#16673A] sm:text-2xl"
+                aria-label="Deshi Gee"
+                className="inline-flex shrink-0 items-center py-1 transition-opacity hover:opacity-90"
               >
-                Deshi Gee
+                <img
+                  src="/assets/images/fresh/deshi-gee-logo-emblem.png"
+                  alt="Deshi Gee"
+                  referrerPolicy="no-referrer"
+                  className="h-12 w-auto object-contain sm:h-[54px]"
+                />
               </Link>
 
               {/* Zone 2: Clean Single-Line Utility Nav Links */}
@@ -790,9 +796,20 @@ export function StorefrontProvider({
           {/* MINIMAL DARK FOREST FOOTER (#08291A) */}
           <footer className="bg-[#08291A] py-12 text-center text-sm text-[#A9C5B2]">
             <div className="mx-auto max-w-[960px] space-y-4 px-4 sm:px-6">
-              <p className="font-display text-xl font-extrabold tracking-widest text-white uppercase">
-                DESHI GEE
-              </p>
+              <div className="flex justify-center">
+                <Link
+                  href="/"
+                  aria-label="Deshi Gee"
+                  className="inline-flex items-center justify-center rounded-2xl bg-[#FFFAEB] px-5 py-2.5 shadow-[0_10px_28px_rgba(0,0,0,0.24)] ring-1 ring-[#FFD21F]/35 transition-transform hover:-translate-y-0.5"
+                >
+                  <img
+                    src="/assets/images/fresh/deshi-gee-logo-emblem.png"
+                    alt="Deshi Gee"
+                    referrerPolicy="no-referrer"
+                    className="h-14 w-auto object-contain"
+                  />
+                </Link>
+              </div>
               <p className="text-[15px] text-[#CBE0D1]">
                 {bn
                   ? 'খাঁটি দানাদার গাওয়া ঘির বিশ্বস্ত ঠিকানা'

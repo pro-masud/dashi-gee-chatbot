@@ -14,7 +14,8 @@ export const metadata: Metadata = {
   description:
     'দেশি গরুর খাঁটি দুধের ক্রিম থেকে ধীরে জ্বাল দিয়ে তৈরি দানাদার ও সুঘ্রাণযুক্ত খাঁটি গাওয়া ঘি। সারা বাংলাদেশে হোম ডেলিভারি ও ক্যাশ অন ডেলিভারি।',
   icons: {
-    icon: '/favicon.svg',
+    icon: '/assets/images/fresh/deshi-gee-favicon.png',
+    apple: '/assets/images/fresh/deshi-gee-favicon.png',
   },
   openGraph: {
     type: 'website',
