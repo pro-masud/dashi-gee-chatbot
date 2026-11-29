@@ -1,0 +1,134 @@
+# Frontend Audit — Deshi Gee
+
+Tarikh: 2026-11-29. Niche-r list audit-er somoyer obostha. P0 fix-er porer obostha porer section-e.
+
+## P0 fix-er obostha (commit kora hoy ni)
+
+| Item | Obostha | Jachai |
+| --- | --- | --- |
+| 1. Delivery zone | Fix hoyeche: ek-i niyom `src/lib/orders/deliveryZone.ts` | Unit test; browser-e "House 5, Savar" dile ৳120 |
+| 2. Coupon inactive | Fix hoyeche: default Active, toggle, status, Edit button | Unit test, form browser-e dekha; asol save kora hoy ni. **Purono coupon gula Edit kore Active korte hobe** |
+| 3. Stock overwrite | Fix hoyeche: sudhu bodlano field lekha hoy; stock majhe bodlale save atke jay | Unit test; asol database-e save kora hoy ni |
+| 4. Test review | **Baki.** Database-er data, malik muchben | |
+| 5. Config load fail | Fix hoyeche: load na hole save/publish bondho | Integrations browser-e dekha; chatbot-er fail obostha test kora hoy ni |
+| 6. Dam chara jar | Jar-er onsho fix hoyeche. **Delivery fee set na thakle ekhono ৳0 dhora hoy** | Unit test |
+
+Fix-er pore `npm test` 328/328 ar `npm run lint` pass (test-er somoy baire-r network bondho chilo).
+
+### Notun, joruri
+
+- **Live settings-e `outsideDhakaFee` ar `remoteDistrictFee` duto-i 0.** Mane Dhaka o suburban-er baire-r order-e delivery charge ৳0 dhora hoy (form-e "চেকআউটে নির্ধারিত" dekhay). Admin → Pricing, Stock & Delivery-te fee boshate hobe. Age vul zone-er karone Chapainawabganj-er moto kichu address-e ৳120 kata hoto; ekhon sekhaneo ৳0.
+- Settings save korle `ownerConfirmedFields` database theke muche jay, karon `firestore.rules` oi field allow kore na. Tai ichchha kore deoya ৳0 fee ar set-na-kora fee alada kora jay na. Thik korte rules bodle deploy korte hobe.
+
+**Chinho**
+
+- ✅ nije jachai kora (browser-e dekha, function chaliye dekha, ba code pore milano)
+- 📄 code review-e paoa, ami nije abar milai ni. Fix korar age confirm korte hobe.
+
+## Score
+
+| # | Dimension | Score (0-4) | Mul karon |
+| --- | --- | --- | --- |
+| 1 | Accessibility | 3 | Home page-e input/button-er label ache; choto touch target, admin-e label chara input |
+| 2 | Performance | 2 | Home page-er chobi optimize kora nei (prai 4.8 MB) |
+| 3 | Theming | 2 | Onek jaygay hard-coded hex rong |
+| 4 | Responsive | 2 | Horizontal overflow nei, kintu mobile menu venge ache |
+| 5 | Implementation integrity | 2 | Client ar server-e alada alada hisab (zone, phone, discount) |
+| | **Total** | **11/20** | Acceptable, boro kaj baki |
+
+Design detector matro 4 ta choto warning diyeche (font choice 3, border style 1). Egulo ruchir bishoy, bug na. `npm run lint` (TypeScript) pass koreche.
+
+## P0 — age fix kora dorkar
+
+1. ✅ **Customer-ke ek total dekhay, server onno total dhore.** District Dhaka, address "House 5, Savar" dile form `dhaka` zone dhore, server `suburban`. Area "Rupganj" dileo tai. Chapainawabganj address-e likhle server vul kore `suburban` dhore ("nawabganj" substring).
+   `src/components/storefront/EmbeddedOrderSection.tsx:97-100`, `src/data/deshiGeeData.ts:355-374`, `src/lib/chatbot/orderToken.ts:387, 483-495`.
+   Fix: client ar server-e ekta-i zone function.
+2. ✅ **Admin-er sob coupon inactive hoye save hoy.** Draft-e `active: false`, form-e Active checkbox nei.
+   `src/components/AdminDashboardView.tsx:220-233`.
+   Fix: default `active: true`, toggle ar list-e status.
+3. ✅ **Settings save korle purono stock fire ashte pare.** Page load-er somoyer data puro `setDoc` diye lekha hoy; majhe order-e stock komle seta mucche jabe.
+   `src/lib/firebase.ts:285`, `src/components/AdminDashboardView.tsx:236-238, 502-515`.
+   Fix: sudhu bodlano field, server transaction diye.
+4. ✅ **Test review sobar samne dekhacche** ("asdfasdf", "very good"), "যাচাইকৃত ক্রেতা" badge soho. Egulo database-er data.
+   Fix: Admin → Reviews & Subscribers theke muche felun.
+5. 📄 **Chatbot/Integrations config load fail korleo Publish/Save chalu thake**, default config live config-ke replace korte pare.
+   `src/components/AdminChatbotPanel.tsx:333-443, 758-786`, `src/components/AdminEcosystemPanel.tsx:293-345`.
+6. 📄 **Dam set na kora jar select kora jay**, ৳0 dhore order hote pare. Ekhon tinta jar-er-i dam ache, tai ekhon ghotbe na.
+   `src/data/freshStorefrontContent.ts:502-517`, `src/lib/chatbot/orderToken.ts:804-861`.
+
+## P1 — boro somossa
+
+### Customer side
+
+7. ✅ **Mobile-e page-er majhkhane menu button chaple menu dekha jay na.** Header upore chole jay (scroll 3000px-e header top -3254px). Karon: `body { overflow: hidden }` + `overflow-x: clip` sticky header venge dey.
+   `src/components/StorefrontProvider.tsx:383-392`, `app/globals.css:72, 86-90`. Eki karone drawer/chat-er scroll lock-o hoyto kaj kore na (jachai kora hoy ni).
+8. ✅ **Bangla digit-e phone number dile reject.** "০১৭১২৩৪৫৬৭৮" server mene ney, form mane na. `+8801…` cart drawer ar tracking page-e reject.
+   `freshStorefrontContent.ts:596-598`, `BagCheckoutDrawer.tsx:515-521`, `TrackOrderView.tsx:247-256`.
+9. ✅ **Tracking-e je kono error "order paoa jay ni" hoye jay** (network, 429, 503 sob). `src/lib/firebase.ts:326-331`.
+10. ✅ **Cart/bag kholar kono button nei.** Sudhu `?reorder=` link-e khole. `StorefrontProvider.tsx:342`.
+11. ✅ **Main order form theke Purchase event jay na** — `orderNumber` pathay, tracker chay `transaction_id`. Ads-er conversion hisab vul hobe.
+    `EmbeddedOrderSection.tsx:278-282`, `src/lib/analytics.ts:16-19`.
+12. ✅ **Chobi khub bhari.** Home page-er 7 ta file prai 4.8 MB; logo 204 KB (dekhay 68px); upor-er hero chobi `lazy`. `next.config.ts` → `images.unoptimized: true`.
+13. 📄 Coupon remove kora jay na; free delivery ar bKash/Nagad advance discount form-er total-e dhora hoy na. `EmbeddedOrderSection.tsx:115-138, 147-149`.
+14. 📄 Response hariye gele abar submit korle "ALREADY_EXISTS" error, porer minute-e duplicate order. `app/api/orders/storefront/route.ts:372-428`.
+15. 📄 Batch verify-te backend error "Batch Not Found" dekhay. `BatchVerifyView.tsx:62-64`.
+
+### Admin side
+
+16. ✅ **CSV export-e formula injection.** Lead-er naam `=HYPERLINK(...)` hole Excel-e formula hisebe chole. `src/lib/leads/leads.ts:223-229`, `src/lib/customers/customers.ts:125-135`.
+17. ✅ **Knowledge document chhoto korle purono chunk theke jay**, bot purono dam/policy bolte pare. `src/lib/firebaseChatbot.ts:356-414`.
+18. 📄 bKash/Nagad payment "Verified" korle Firestore rules reject kore, kono message nei. `AdminDashboardView.tsx:533-553`, `firestore.rules`.
+19. 📄 Courier details save korle order status-o bodle jay. `src/lib/chatbot/firestoreRest.ts:1666-1744`.
+20. 📄 "Reject & Cancel"-e confirmation nei, delivered order-o cancel hoy. `AdminDashboardView.tsx:649-703, 1995-2017`.
+21. 📄 Order drawer-e payment screenshot ashe na. `src/lib/server/ordersAdminRepository.ts:29`.
+22. 📄 Purono batch code abar save korle record-er onno field muche jay. (✅ form-e milk source, lab status, active field nei.) `AdminDashboardView.tsx:856-861, 2352-2448`.
+
+## P2 — choto somossa
+
+23. ✅ Mobile order summary-te "৳ ১,৮০০" duto line-e venge jay.
+24. ✅ Bangla UI-te English: "ডেলিভারি চার্জ (Dhaka)". 📄 Kichu error message-o English.
+25. ✅ Mobile home page-e 7 ta target 24px-er niche (callback link, promo code, tracking link, footer link).
+26. ✅ Admin → Batches & Coupons-e 11 ta input-er label screen reader-er sathe jukto na. Ads & Tracking-e 1 ta.
+27. ✅ Mobile-e sticky order bar ar chat button order form-er lekha dheke rakhe.
+28. ✅ Footer-e phone/contact tothyo nei. (Policy link ichchha kore off: `NEXT_PUBLIC_ENABLE_POLICY_DRAFTS=false`.)
+29. 📄 Quantity limit form-e 20, server-e default 10. `EmbeddedOrderSection.tsx:113`.
+30. 📄 CMS-e hero title/CTA bodlaleo home page-e ashe na. `HomeStorefrontView.tsx:135-144`.
+31. 📄 Token link diye tracking khulle cancel/edit/review fail kore. `TrackOrderView.tsx:144-183`.
+32. 📄 Chat-er "Track order" chaple chat bondho hoy na. `ChatPanel.tsx:1292`.
+33. 📄 Admin-e onek delete ek click-e hoy; review approve korlei "verified" hoy.
+34. 📄 Order 500, customer 1000-e kete jay; daily summary-te sob loaded order-er total jay. `AdminDashboardView.tsx:286, 909-918`.
+
+## P3 — polish
+
+35. ✅ Skip link nei; FAQ button-e `aria-controls` nei.
+36. ✅ Mobile chat input-er placeholder kata pore.
+37. ✅ Page load-er por tab title bodle onno banan/lekha hoye jay. `StorefrontProvider.tsx:240-243`.
+
+## Pattern
+
+- Ek-i niyom client ar server-e alada kore lekha (1, 8, 13, 29). Shared pure function dorkar.
+- Error ke "paoa jay ni" ba nirobota-y porinoto kora (9, 15, 18, 22).
+- Admin-er kichu write sorasori browser theke Firestore-e jay (3, 18, 22, 17).
+- Boro file: `AdminChatbotPanel.tsx` 4249 line, `AdminDashboardView.tsx` 2807, `AdminEcosystemPanel.tsx` 2107.
+
+## Ja bhalo ache
+
+- Mobile-e home, track, batch, 404 ar admin tab-gulo te horizontal overflow paoa jay ni.
+- Home page-er input-e label ache, chobite alt ache, nam-chara button nei.
+- Chat dialog Escape-e bondho hoy ar focus fire ashe.
+- Focus outline ar reduced-motion CSS ache.
+- Desktop home page-e solid background-er lekhar contrast thik; sudhu lal `*` chihno 4.46:1 (lagbe 4.5:1).
+
+## Ja test kora hoy ni
+
+- Kono order, chat message, form submit ba admin save/delete kora hoy ni, karon app asol Firebase project-er sathe jukto.
+- Mobile sudhu emulated 375px viewport-e, asol phone-e na.
+- Firestore rules emulator-e chalano hoy ni; `npm test` o `npm run build` chalano hoy ni.
+- Gradient background-er contrast mapa hoy ni.
+- Admin-er `/api/admin/notifications`, `/marketing`, `/staff` ei PC-te `503` dey. Sombhoboto Google credential na thakar jonno (jachai kora hoy ni), tai oi panel-er data check kora jay ni.
+
+## Poroborti dhap
+
+1. P0: item 1-3, 5 → `/impeccable harden`; item 4 database theke muche fela.
+2. P1: item 7 → `/impeccable adapt`; item 12 → `/impeccable optimize`; baki → `/impeccable harden`.
+3. P2/P3: `/impeccable clarify`, `/impeccable adapt`, sheshe `/impeccable polish`.
