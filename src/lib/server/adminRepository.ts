@@ -68,6 +68,8 @@ export interface FsWriteOp {
     exists?: boolean;
     updateTime?: string;
   };
+  /** Fields the database fills in itself; the only kind used here is the server time. */
+  updateTransforms?: { fieldPath: string; setToServerValue: 'REQUEST_TIME' }[];
 }
 
 function decodeWireValue(val: FsValueWire | undefined): unknown {
@@ -97,6 +99,29 @@ function decodeWireFields(fields?: Record<string, FsValueWire>): Record<string, 
     }
   }
   return out;
+}
+
+/**
+ * What one commit write stores through the Admin SDK. The REST commit format carries server-time
+ * fields separately from the values, so they must be added here or documents are saved without
+ * createdAt / updatedAt and drop out of every query ordered by them.
+ */
+export function adminWriteData(op: FsWriteOp): { data: Record<string, unknown>; merge: boolean } {
+  const decoded = decodeWireFields(op.update?.fields);
+  const mask = op.updateMask?.fieldPaths;
+  const merge = Boolean(mask && mask.length > 0);
+  const data: Record<string, unknown> = merge
+    ? Object.fromEntries(mask!.filter((field) => field in decoded).map((field) => [field, decoded[field]]))
+    : { ...decoded };
+
+  for (const transform of op.updateTransforms || []) {
+    // Never drop a transform silently.
+    if (transform.setToServerValue !== 'REQUEST_TIME') {
+      throw new Error(`UNSUPPORTED_TRANSFORM on ${transform.fieldPath}`);
+    }
+    data[transform.fieldPath] = FieldValue.serverTimestamp();
+  }
+  return { data, merge };
 }
 
 function normalizeAdminData(value: unknown): unknown {
@@ -344,18 +369,11 @@ export async function executeAdminFirestoreCommit(
         if (item.op.delete) {
           tx.delete(ref);
         } else if (item.op.update) {
-          const decoded = decodeWireFields(item.op.update.fields);
-          const mask = item.op.updateMask?.fieldPaths;
-          if (mask && mask.length > 0) {
-            const subset: Record<string, unknown> = {};
-            for (const field of mask) {
-              if (field in decoded) {
-                subset[field] = decoded[field];
-              }
-            }
-            tx.set(ref, subset, { merge: true });
+          const { data, merge } = adminWriteData(item.op);
+          if (merge) {
+            tx.set(ref, data, { merge: true });
           } else {
-            tx.set(ref, decoded);
+            tx.set(ref, data);
           }
         }
       }
