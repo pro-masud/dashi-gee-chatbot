@@ -1,8 +1,32 @@
 # Frontend Audit — Deshi Gee
 
-Tarikh: 2026-11-29. Niche-r list audit-er somoyer obostha. P0 fix-er porer obostha porer section-e.
+Tarikh: 2026-11-29. Niche-r list audit-er somoyer obostha. Porer obostha upore-r section gulo-te.
 
-## P3 fix-er obostha (commit kora hoy ni)
+## Shesh dhap: baki code kaj
+
+`npm test` 363/363, `npm run lint` (TypeScript) ar `npm run build` pass.
+
+| Kaj | Obostha | Jachai |
+| --- | --- | --- |
+| Delivery fee set na thakle ৳0 dhora hoto | Thik: oi zone-er order, order preview, chat order ar thikana bodol atkano hoy; customer-ke karon ar callback button dekhano hoy | Unit/mock test; storefront form ar cart browser-e |
+| Chatbot unset zone-ke ৳0 bolto | Thik: "not set yet" bole. Free-delivery shima 0 thakle "free delivery" daabi kore na | Unit test; asol chat-e message pathano hoy ni |
+| Ichchha kore free zone | Admin-e "Free delivery in this zone" checkbox. **Save korte notun `firestore.rules` deploy lagbe** | Checkbox browser-e; save kora hoy ni |
+| Admin jane na kon zone bondho | Overview-te "Delivery charge not set" shotorkota | Browser |
+| Order 1,000-er beshi dekha jeto na | "Load older orders" button, page kore ane | Nokol DB-te 1,250 order; asol data-y order kom, tai button asheni |
+| Customer list sudhu 1,000 order dhorto | 10,000 porjonto | Nokol DB |
+| Chat log-e 60-tar beshi dekha jeto na | "Show more" ar "Load older logs" | Browser: 300 theke 314 |
+| Ticket, feedback, subscriber list-e shima chilo na | Page kore ane, "Load older/more" button. Server-er 200-ticket list ar puro list-ke muche dey na | Typecheck; asol data kom |
+
+Jante hobe:
+
+- **Deploy-er por Dhaka o suburban-er baire-r order bondho thakbe**, jotokkhon na Admin → Pricing, Stock & Delivery-te Nationwide o Remote fee bosano hoy. Sotti free dite chaile age rules deploy, tarpor checkbox.
+- Admin-er manual order-o ek-i niyom mane.
+- Zone-er fee set na thakleo, order-er zone na bodlale thikana bodol cholbe; ager charge-i thake.
+- Customers panel ekhon beshi order porte pare, tai boro store-e Firestore read khoroch barbe.
+- `firestore.rules` emulator-e chalano hoy ni (ei PC-te Java / Firebase emulator nei).
+- Reviews, coupons ar batches list-e ekhono shima nei.
+
+## P3 fix-er obostha
 
 Fix-er pore `npm test` 352/352 ar `npm run lint` pass. Tinta-i browser-e dekha.
 
@@ -12,7 +36,7 @@ Fix-er pore `npm test` 352/352 ar `npm run lint` pass. Tinta-i browser-e dekha.
 | 36. Chat input-er placeholder kata porto | Thik: choto lekha, ek line-e dhore |
 | 37. Tab title load-er por bodle jeto | Thik: Bangla-y title ar bodlay na; English-e switch korle English title |
 
-## P2 fix-er obostha (commit kora hoy ni)
+## P2 fix-er obostha
 
 Fix-er pore `npm test` 352/352 ar `npm run lint` pass. "Browser" mane browser-e dekha (likhte hoy emon request nokol kore).
 
@@ -29,13 +53,13 @@ Fix-er pore `npm test` 352/352 ar `npm run lint` pass. "Browser" mane browser-e 
 | 31. Tracking link-e action fail | Thik: age phone number diye unlock korte hoy | Browser |
 | 32. Chat-er "Track order" | Thik: phone-e chat minimize hoy, order number bose | Sudhu typecheck |
 | 33. Ek click-e delete; approve = verified | Thik: delete/campaign/token-e confirmation; Approve ar "verified" boshay na | Review browser-e; baki typecheck |
-| 34. Order 500-e kata; daily summary | Onsho: "N of M" notice, 1,000 porjonto load, customer-e note, daily summary sudhu ajker order | Browser, unit test |
+| 34. Order 500-e kata; daily summary | Thik: "Load older orders" pagination, customer-e note, daily summary sudhu ajker order | Browser, unit test, nokol DB |
 
-- Item 34-e ekhono baki: 1,000-er beshi order dekhar pagination nei; chat log, ticket ar subscriber list-e kono shima nei.
+- Item 34-er pagination ar list-er shima upore-r "Shesh dhap"-e thik hoyeche.
 - Sathe thik hoyeche: Bangla "য়/ড়" duibhabe lekha district-er naam server ekhon dui rup-ei chene.
 - Purono test review-gulo "Verified buyer" hisebe mark kora ache (ager "Approve & Verify" button-er karone). Mucha dorkar.
 
-## P1 fix-er obostha (commit kora hoy ni)
+## P1 fix-er obostha
 
 Abar porikkha korar por `npm test` 337/337 ar `npm run lint` pass (baire-r network bondho rekhe).
 
@@ -88,14 +112,14 @@ Abar porikkha korar por `npm test` 337/337 ar `npm run lint` pass (baire-r netwo
 | 3. Stock overwrite | Fix hoyeche: sudhu bodlano field lekha hoy; stock majhe bodlale save atke jay | Unit test; asol database-e save kora hoy ni |
 | 4. Test review | **Baki.** Database-er data, malik muchben | |
 | 5. Config load fail | Fix hoyeche: load na hole save/publish bondho | Integrations browser-e dekha; chatbot-er fail obostha test kora hoy ni |
-| 6. Dam chara jar | Jar-er onsho fix hoyeche. **Delivery fee set na thakle ekhono ৳0 dhora hoy** | Unit test |
+| 6. Dam chara jar | Thik: dam chara jar ar set-na-kora delivery fee, duto-i order atkay ("Shesh dhap" dekhun) | Unit/mock test, browser |
 
 Fix-er pore `npm test` 328/328 ar `npm run lint` pass (test-er somoy baire-r network bondho chilo).
 
 ### Notun, joruri
 
-- **Live settings-e `outsideDhakaFee` ar `remoteDistrictFee` duto-i 0.** Mane Dhaka o suburban-er baire-r order-e delivery charge ৳0 dhora hoy (form-e "চেকআউটে নির্ধারিত" dekhay). Admin → Pricing, Stock & Delivery-te fee boshate hobe. Age vul zone-er karone Chapainawabganj-er moto kichu address-e ৳120 kata hoto; ekhon sekhaneo ৳0.
-- Settings save korle `ownerConfirmedFields` database theke muche jay, karon `firestore.rules` oi field allow kore na. Tai ichchha kore deoya ৳0 fee ar set-na-kora fee alada kora jay na. Thik korte rules bodle deploy korte hobe.
+- **Live settings-e `outsideDhakaFee` ar `remoteDistrictFee` duto-i 0.** Ekhon oi zone-er order ৳0-te na niye atkano hoy. Admin-e fee boshate hobe.
+- `ownerConfirmedFields` age settings save korle muche jeto. Ekhon free mark kora zone-er jonno rakha hoy; `firestore.rules`-e field-ta jog hoyeche, deploy baki.
 
 **Chinho**
 
@@ -200,7 +224,7 @@ Design detector matro 4 ta choto warning diyeche (font choice 3, border style 1)
 
 - Kono order, chat message, form submit ba admin save/delete kora hoy ni, karon app asol Firebase project-er sathe jukto.
 - Mobile sudhu emulated 375px viewport-e, asol phone-e na.
-- Firestore rules emulator-e chalano hoy ni; `npm test` o `npm run build` chalano hoy ni.
+- Firestore rules emulator-e chalano hoy ni. (Audit-er somoy `npm test` o `npm run build` chalano hoy ni; porer fix-gulo-te chalano hoyeche.)
 - Gradient background-er contrast mapa hoy ni.
 - Admin-er `/api/admin/notifications`, `/marketing`, `/staff` ei PC-te `503` dey. Sombhoboto Google credential na thakar jonno (jachai kora hoy ni), tai oi panel-er data check kora jay ni.
 
