@@ -1,18 +1,12 @@
 
 /**
- * This module is imported by browser code (admin Leads panel), so it must stay dependency-free:
- * no server-only imports. Phone helpers mirror chatbot/orderToken (covered by a test).
+ * This module is imported by browser code (admin Leads panel), so it must stay free of
+ * server-only imports.
  */
-const BN_DIGITS = '০১২৩৪৫৬৭৮৯';
+import { quotedCsvCell } from '../csv';
+import { isValidBangladeshPhone, normalizeBangladeshPhone } from '../phone';
 
-export function normalizeBangladeshPhone(raw: string): string {
-  const ascii = String(raw || '').replace(/[০-৯]/g, (d) => String(BN_DIGITS.indexOf(d)));
-  return ascii.replace(/[\s\-+()]/g, '').replace(/^880/, '0').replace(/^88(?=01)/, '');
-}
-
-export function isValidBangladeshPhone(phone: string): boolean {
-  return /^01[3-9]\d{8}$/.test(phone);
-}
+export { isValidBangladeshPhone, normalizeBangladeshPhone };
 
 /**
  * Incomplete-order lead capture — pure rules (no I/O).
@@ -221,10 +215,9 @@ export function validateLeadUpdate(
 }
 
 export function leadsToCsv(leads: LeadDoc[]): string {
-  const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const head = ['phone', 'name', 'district', 'q250g', 'q500g', 'q1kg', 'status', 'source', 'campaign', 'touches', 'created', 'last_captured', 'follow_up', 'order'];
   const rows = leads.map((l) =>
-    [l.phone, l.name, l.district, l.qty250g, l.qty500g, l.qty1kg, l.status, l.utmSource, l.utmCampaign, l.touchCount, l.createdAtIso, l.lastCapturedAtIso, l.followUpDate || '', l.convertedOrderNumber || ''].map(esc).join(',')
+    [l.phone, l.name, l.district, l.qty250g, l.qty500g, l.qty1kg, l.status, l.utmSource, l.utmCampaign, l.touchCount, l.createdAtIso, l.lastCapturedAtIso, l.followUpDate || '', l.convertedOrderNumber || ''].map(quotedCsvCell).join(',')
   );
   return [head.join(','), ...rows].join('\n');
 }

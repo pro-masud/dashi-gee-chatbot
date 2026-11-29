@@ -43,6 +43,7 @@ import {
   validateFreshCheckoutInput,
 } from '../../data/freshStorefrontContent';
 import { trackStoreEvent } from '../../lib/analytics';
+import { checkoutRequestId, clearCheckoutAttempt } from '../../lib/orders/checkoutAttempt';
 import { ResilientImage } from '../ResilientImage';
 
 interface EmbeddedOrderSectionProps {
@@ -112,19 +113,6 @@ export function EmbeddedOrderSection({
   const currentStock = getFreshStockForWeight(settings, selectedWeight);
   const maxOrderable = Math.min(20, orderingReady && currentStock > 0 ? currentStock : 10);
 
-  const couponDiscountBdt = useMemo(() => {
-    if (!appliedCoupon) return 0;
-    const unit = getConfirmedPriceForWeight(settings, selectedWeight);
-    if (unit === null) return 0;
-    const sub = unit * qty;
-    if (appliedCoupon.minSubtotalBdt && sub < appliedCoupon.minSubtotalBdt) return 0;
-    const raw = Math.round((sub * (appliedCoupon.discountPct || 0)) / 100);
-    if (appliedCoupon.maxDiscountBdt && appliedCoupon.maxDiscountBdt > 0) {
-      return Math.min(sub, Math.min(raw, appliedCoupon.maxDiscountBdt));
-    }
-    return Math.min(sub, raw);
-  }, [appliedCoupon, settings, selectedWeight, qty]);
-
   const totals = useMemo(
     () =>
       computeFreshCheckoutTotals({
@@ -132,10 +120,16 @@ export function EmbeddedOrderSection({
         weight: selectedWeight,
         qty,
         zone,
-        discountBdt: couponDiscountBdt,
+        paymentMethod,
+        coupon: appliedCoupon,
       }),
-    [settings, selectedWeight, qty, zone, couponDiscountBdt]
+    [settings, selectedWeight, qty, zone, paymentMethod, appliedCoupon]
   );
+  // Applied, but the order has since dropped below the coupon's minimum.
+  const couponShortfall =
+    appliedCoupon && (totals.subtotalBdt ?? 0) < (appliedCoupon.minSubtotalBdt ?? 0)
+      ? appliedCoupon.minSubtotalBdt
+      : 0;
 
   const hasBkash = hasValidRealPhone(settings.bkashNumber);
   const hasNagad = hasValidRealPhone(settings.nagadNumber);
@@ -156,7 +150,12 @@ export function EmbeddedOrderSection({
           'Content-Type': 'application/json',
           'x-requested-with': 'DeshiGeeStorefront',
         },
-        body: JSON.stringify({ code, subtotalBdt: totals.subtotalBdt || 0 }),
+        body: JSON.stringify({
+          code,
+          subtotalBdt: totals.subtotalBdt || 0,
+          paymentMethod,
+          uiLang: lang,
+        }),
       });
       const data = (await res.json().catch(() => ({}))) as {
         ok?: boolean;
@@ -237,7 +236,7 @@ export function EmbeddedOrderSection({
         deliveryZone: zone,
         paymentMethod,
         txnId: txnId.trim(),
-        couponCode: appliedCoupon?.code || '',
+        couponCode: couponShortfall ? '' : appliedCoupon?.code || '',
         qty250g: selectedWeight === '250g' ? qty : 0,
         qty500g: selectedWeight === '500g' ? qty : 0,
         qty1kg: selectedWeight === '1kg' ? qty : 0,
@@ -249,7 +248,7 @@ export function EmbeddedOrderSection({
           'Content-Type': 'application/json',
           'x-requested-with': 'DeshiGeeStorefront',
         },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({ ...payload, requestId: checkoutRequestId(payload) }),
       });
 
       const data = (await res.json().catch(() => ({}))) as {
@@ -282,10 +281,14 @@ export function EmbeddedOrderSection({
         return;
       }
 
+      clearCheckoutAttempt();
+      setAppliedCoupon(null);
+      setCouponInput('');
+      setCouponMsg('');
       setConfirmedOrder(data.order);
       onOrderConfirmed(data.order);
       trackStoreEvent('Purchase', {
-        orderNumber: data.order.orderNumber,
+        transaction_id: data.order.orderNumber,
         value: data.order.totalBdt,
         currency: 'BDT',
       });
@@ -358,7 +361,7 @@ export function EmbeddedOrderSection({
 
                 {totals.discountBdt > 0 && (
                   <div className="flex items-center justify-between gap-4 border-b border-dashed border-[#E7E3D3] pb-3 text-[#16673A]">
-                    <span>{bn ? 'প্রোমো ছাড়' : 'Promo discount'}</span>
+                    <span>{bn ? 'ছাড়' : 'Discount'}</span>
                     <span className="font-mono font-bold tabular-nums">
                       -{formatPrice(totals.discountBdt)}
                     </span>
@@ -814,12 +817,30 @@ export function EmbeddedOrderSection({
                   )}
                   {couponMsg && (
                     <p
+                      role="status"
                       className={`mt-1.5 text-xs font-medium ${
-                        appliedCoupon ? 'text-[#16673A]' : 'text-[#B9382C]'
+                        appliedCoupon && !couponShortfall ? 'text-[#16673A]' : 'text-[#B9382C]'
                       }`}
                     >
-                      {couponMsg}
+                      {couponShortfall
+                        ? bn
+                          ? `এই কোড ব্যবহার করতে কমপক্ষে ${formatPrice(couponShortfall)}-এর অর্ডার লাগবে।`
+                          : `This code needs an order of at least ${formatPrice(couponShortfall)}.`
+                        : couponMsg}
                     </p>
+                  )}
+                  {appliedCoupon && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAppliedCoupon(null);
+                        setCouponInput('');
+                        setCouponMsg('');
+                      }}
+                      className="mt-1 min-h-[32px] text-xs font-bold text-[#B9382C] underline"
+                    >
+                      {bn ? `${appliedCoupon.code} সরিয়ে দিন` : `Remove ${appliedCoupon.code}`}
+                    </button>
                   )}
                 </div>
 

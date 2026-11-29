@@ -18,6 +18,8 @@ import {
   resolveDeliveryZoneForDistrict,
 } from '../orders/deliveryZone';
 import { getConfirmedPriceForWeight } from '../storeTypes';
+import { isValidBangladeshPhone, normalizeBangladeshPhone } from '../phone';
+import { computeOrderMoney } from '../orders/money';
 
 export interface VariantQuantities {
   '250g': number;
@@ -340,14 +342,7 @@ function getTokenSecretKey(): Buffer {
   return resolved.key;
 }
 
-export function normalizeBangladeshPhone(raw: string): string {
-  const ascii = convertBanglaDigitsToEnglish(raw || '');
-  return ascii.replace(/[\s\-+()]/g, '').replace(/^880/, '0').replace(/^88(?=01)/, '');
-}
-
-export function isValidBangladeshPhone(phone: string): boolean {
-  return /^01[3-9]\d{8}$/.test(phone);
-}
+export { isValidBangladeshPhone, normalizeBangladeshPhone };
 
 export function resolveConfiguredDistrictAndZone(
   districtInput: string,
@@ -807,34 +802,17 @@ export function computeOrderPricingInPoisha(params: {
         : Math.round(settings.stock500g);
 
   const zoneInfo = resolveZoneDeliveryFeeAndEta(settings, deliveryZone);
-  const freeThreshold = Math.round(Number(settings.freeDeliveryThreshold) || 0);
-  const freeDeliveryApplied = freeThreshold > 0 && subtotalBdt >= freeThreshold;
   const couponEval = coupon
     ? evaluateCouponEligibility(coupon, subtotalBdt, paymentMethod, params.todayIso)
     : null;
-  const couponWaivesDelivery = Boolean(couponEval?.valid && couponEval.freeDelivery);
-  const deliveryFeeBdt = freeDeliveryApplied || couponWaivesDelivery ? 0 : zoneInfo.feeBdt;
-  const deliveryPoisha = deliveryFeeBdt * 100;
-  const couponPct = couponEval?.valid ? couponEval.discountPct : 0;
-
-  const allowAdvanceStack = couponEval?.valid ? couponEval.stackableWithAdvance : true;
-  const advancePct =
-    paymentMethod !== 'cod' && settings.advanceDiscountPct > 0 && allowAdvanceStack
-      ? Math.min(25, Math.max(0, Math.round(settings.advanceDiscountPct)))
-      : 0;
-
-  const couponCapBdt = couponEval?.valid ? Number(couponEval.maxDiscountBdt) || 0 : 0;
-  let discountPoisha: number;
-  if (couponCapBdt > 0 && couponPct > 0) {
-    // Coupon v2: cap only the coupon's share, then add the advance share, never above 50% overall.
-    const couponPoisha = Math.min(Math.round((subtotalPoisha * couponPct) / 100), couponCapBdt * 100);
-    const advancePoisha = Math.round((subtotalPoisha * advancePct) / 100);
-    discountPoisha = Math.min(couponPoisha + advancePoisha, Math.round(subtotalPoisha / 2));
-  } else {
-    const totalPct = Math.min(50, couponPct + advancePct);
-    discountPoisha = Math.round((subtotalPoisha * totalPct) / 100);
-  }
-  const totalPoisha = Math.max(100, subtotalPoisha - discountPoisha + deliveryPoisha);
+  const money = computeOrderMoney({
+    subtotalBdt,
+    zoneFeeBdt: zoneInfo.feeBdt,
+    freeDeliveryThresholdBdt: settings.freeDeliveryThreshold,
+    advanceDiscountPct: settings.advanceDiscountPct,
+    paymentMethod,
+    coupon: couponEval?.valid ? couponEval : null,
+  });
 
   return {
     primaryWeight: norm.primaryWeight,
@@ -846,10 +824,10 @@ export function computeOrderPricingInPoisha(params: {
     variantBreakdown,
     unitPriceBdt,
     subtotalBdt,
-    deliveryFeeBdt,
-    discountBdt: Math.round(discountPoisha / 100),
-    totalBdt: Math.round(totalPoisha / 100),
-    freeDeliveryApplied,
+    deliveryFeeBdt: money.deliveryFeeBdt,
+    discountBdt: money.discountBdt,
+    totalBdt: money.totalBdt,
+    freeDeliveryApplied: money.freeDeliveryApplied,
     availableStock,
     stockSufficient: insufficientWeights.length === 0,
     insufficientWeights,

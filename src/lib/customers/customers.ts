@@ -2,6 +2,7 @@
  * Customer CRM — pure aggregation over orders (no I/O, browser-safe).
  * One customer = one normalised phone number.
  */
+import { quotedCsvCell } from '../csv';
 
 export interface CustomerOrderInput {
   orderNumber: string;
@@ -123,13 +124,12 @@ export function computeCustomers(orders: CustomerOrderInput[], options: { includ
 }
 
 export function customersToCsv(rows: CustomerRow[]): string {
-  const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const head = ['phone', 'name', 'district', 'orders', 'delivered', 'cancelled', 'returned_failed', 'delivered_revenue', 'last_order', 'tags'];
   return [
     head.join(','),
     ...rows.map((r) =>
       [r.phone, r.name, r.district, r.totalOrders, r.delivered, r.cancelled, r.returnedOrFailed, r.deliveredRevenue ?? '', r.lastOrderAtIso, r.tags.join('|')]
-        .map(esc)
+        .map(quotedCsvCell)
         .join(',')
     ),
   ].join('\n');

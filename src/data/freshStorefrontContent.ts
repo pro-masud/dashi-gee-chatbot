@@ -1,9 +1,11 @@
-import type { DeliveryZone, StoreSettingsDoc, WeightKey } from '../lib/storeTypes';
+import type { DeliveryZone, PaymentMethod, StoreSettingsDoc, WeightKey } from '../lib/storeTypes';
+import { computeOrderMoney, type DiscountTerms } from '../lib/orders/money';
 import {
   getConfirmedDeliveryFeeForZone,
   getConfirmedPriceForWeight,
 } from '../lib/storeTypes';
 import type { PublicPackages } from '../lib/packages/packages';
+import { isValidBangladeshPhone, normalizeBangladeshPhone } from '../lib/phone';
 
 export type FreshLang = 'bn' | 'en';
 
@@ -530,6 +532,8 @@ export function computeFreshCheckoutTotals(params: {
   qty: number;
   zone: DeliveryZone;
   discountBdt?: number;
+  paymentMethod?: PaymentMethod;
+  coupon?: (DiscountTerms & { minSubtotalBdt?: number }) | null;
 }): CheckoutTotalsResult {
   const safeQty = Math.max(1, Math.min(20, Math.floor(params.qty || 1)));
   const unitPriceBdt = getConfirmedPriceForWeight(params.settings, params.weight);
@@ -547,13 +551,31 @@ export function computeFreshCheckoutTotals(params: {
   }
 
   const subtotalBdt = unitPriceBdt * safeQty;
-  const threshold = params.settings.freeDeliveryThreshold || 0;
-  const qualifiesFree = threshold > 0 && subtotalBdt >= threshold;
-  const deliveryFeeBdt =
-    baseDeliveryFee === null ? null : qualifiesFree ? 0 : baseDeliveryFee;
-  const safeDiscount = Math.max(0, Math.min(subtotalBdt, Math.floor(params.discountBdt || 0)));
+  // A coupon below its minimum order is ignored here, exactly as the server would refuse it.
+  const coupon =
+    params.coupon && subtotalBdt >= (params.coupon.minSubtotalBdt ?? 0) ? params.coupon : null;
+  const money = computeOrderMoney({
+    subtotalBdt,
+    zoneFeeBdt: baseDeliveryFee ?? 0,
+    freeDeliveryThresholdBdt: params.settings.freeDeliveryThreshold,
+    advanceDiscountPct: params.settings.advanceDiscountPct,
+    paymentMethod: params.paymentMethod ?? 'cod',
+    coupon,
+  });
+  const waived = money.freeDeliveryApplied || Boolean(coupon?.freeDelivery);
+  const deliveryFeeBdt = waived ? 0 : baseDeliveryFee;
+  // An explicit discount (used by callers without coupon terms) replaces the computed one.
+  const explicit =
+    params.discountBdt === undefined
+      ? null
+      : Math.max(0, Math.min(subtotalBdt, Math.floor(params.discountBdt)));
+  const safeDiscount = explicit ?? money.discountBdt;
   const totalBdt =
-    deliveryFeeBdt === null ? null : Math.max(0, subtotalBdt - safeDiscount + deliveryFeeBdt);
+    deliveryFeeBdt === null
+      ? null
+      : explicit === null
+        ? money.totalBdt
+        : Math.max(0, subtotalBdt - explicit + deliveryFeeBdt);
 
   return {
     unitPriceBdt,
@@ -589,9 +611,7 @@ export function validateFreshCheckoutInput(
     };
   }
 
-  const digits = input.phone.replace(/[^\d]/g, '');
-  const normalized = digits.startsWith('880') && digits.length === 13 ? `0${digits.slice(3)}` : digits;
-  if (!/^01[3-9]\d{8}$/.test(normalized)) {
+  if (!isValidBangladeshPhone(normalizeBangladeshPhone(input.phone))) {
     return {
       ok: false,
       field: 'phone',

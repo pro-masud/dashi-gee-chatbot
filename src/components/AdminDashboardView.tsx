@@ -70,7 +70,6 @@ import {
   signInAdminWithGoogle,
   signOutAdmin,
   subscribeToAuth,
-  updateAdminOrderStatus,
 } from '../lib/firebase';
 import type { CollectionStatus, CourierPartner, SettlementStatus } from '../lib/storeTypes';
 import { buildOrdersCsv } from '../lib/chatbot/supportEngine';
@@ -99,6 +98,8 @@ import {
   SETTLEMENT_LABELS,
   SETTLEMENT_STATUSES,
   allowedNextStatuses,
+  canTransition,
+  isAwaitingShipment,
 } from '../lib/orders/pipeline';
 import { StorefrontImpactPreview } from './admin/StorefrontImpactPreview';
 import {
@@ -197,6 +198,8 @@ export function AdminDashboardView({
   const [auditLogs, setAuditLogs] = useState<OrderAuditLogRecord[]>([]);
   const [loadingAuditLogs, setLoadingAuditLogs] = useState(false);
   const [reviewActionLoading, setReviewActionLoading] = useState(false);
+  const [reviewMsg, setReviewMsg] = useState('');
+  const [fetchedProof, setFetchedProof] = useState({ orderNumber: '', data: '', error: '' });
 
   const [courierPartnerDraft, setCourierPartnerDraft] = useState<CourierPartner>('steadfast');
   const [consignmentIdDraft, setConsignmentIdDraft] = useState('');
@@ -217,7 +220,9 @@ export function AdminDashboardView({
   const [settingsSavedMsg, setSettingsSavedMsg] = useState('');
 
   // New Batch Form
-  const [batchDraft, setBatchDraft] = useState<BatchRecord>(DEFAULT_ACTIVE_BATCH);
+  const [batchDraft, setBatchDraft] = useState<BatchRecord>({ ...DEFAULT_ACTIVE_BATCH, active: true });
+  const [editingBatchCode, setEditingBatchCode] = useState('');
+  const [batchMsg, setBatchMsg] = useState('');
   const [couponDraft, setCouponDraft] = useState<CouponRecord>({
     code: '',
     discountPct: 0,
@@ -538,28 +543,6 @@ export function AdminDashboardView({
     }
   };
 
-  const handleOrderMutation = async (
-    order: OrderRecord,
-    nextStatus: OrderStatus,
-    nextPaymentStatus: PaymentStatus
-  ) => {
-    await updateAdminOrderStatus(order, nextStatus, nextPaymentStatus);
-    setOrders((prev) =>
-      prev.map((o) =>
-        o.orderNumber === order.orderNumber
-          ? { ...o, status: nextStatus, paymentStatus: nextPaymentStatus }
-          : o
-      )
-    );
-    if (selectedOrder?.orderNumber === order.orderNumber) {
-      setSelectedOrder({
-        ...order,
-        status: nextStatus,
-        paymentStatus: nextPaymentStatus,
-      });
-    }
-  };
-
   const countGroup = (key: Exclude<OrderFilterKey, 'all' | 'manual_review'>) =>
     orders.filter((o) => ORDER_FILTER_GROUPS[key].includes(o.status)).length;
 
@@ -571,6 +554,7 @@ export function AdminDashboardView({
       collectionStatus?: CollectionStatus;
       collectedAmountBdt?: number;
       settlementStatus?: SettlementStatus;
+      paymentStatus?: PaymentStatus;
     }
   ) => {
     if (!user || pipelineBusy) return;
@@ -640,12 +624,9 @@ export function AdminDashboardView({
       setCourierPartnerDraft(selectedOrder.courierPartner || 'steadfast');
       setConsignmentIdDraft(selectedOrder.consignmentId || '');
       setCourierUrlDraft(selectedOrder.courierTrackingUrl || '');
-      setCourierMarkShipped(
-        selectedOrder.status !== 'shipped' &&
-          selectedOrder.status !== 'delivered' &&
-          selectedOrder.status !== 'cancelled'
-      );
+      setCourierMarkShipped(isAwaitingShipment(selectedOrder.status));
       setCourierFeedback('');
+      setReviewMsg('');
     }
     if (selectedOrder && user) {
       loadOrderAuditLogs(selectedOrder.orderNumber);
@@ -654,11 +635,53 @@ export function AdminDashboardView({
     }
   }, [selectedOrder?.orderNumber]);
 
+  // The order list leaves screenshots out, so fetch the open order's own.
+  useEffect(() => {
+    const orderNumber = selectedOrder?.orderNumber;
+    if (!orderNumber || !user || selectedOrder.paymentMethod === 'cod' || selectedOrder.paymentProofData) {
+      return;
+    }
+    let stale = false;
+    (async () => {
+      try {
+        const idToken = await user.getIdToken();
+        const res = await fetch(`/api/admin/orders?proofFor=${encodeURIComponent(orderNumber)}`, {
+          headers: { Authorization: `Bearer ${idToken}` },
+        });
+        const data = await res.json().catch(() => ({}));
+        if (stale) return;
+        if (res.ok && data.ok) {
+          setFetchedProof({ orderNumber, data: String(data.paymentProofData || ''), error: '' });
+        } else {
+          setFetchedProof({ orderNumber, data: '', error: data.error || 'Could not load the payment screenshot.' });
+        }
+      } catch {
+        if (!stale) setFetchedProof({ orderNumber, data: '', error: 'Could not load the payment screenshot.' });
+      }
+    })();
+    return () => {
+      stale = true;
+    };
+  }, [selectedOrder?.orderNumber]);
+
+  const shownProof =
+    selectedOrder?.paymentProofData ||
+    (fetchedProof.orderNumber === selectedOrder?.orderNumber ? fetchedProof.data : '');
+
   const handleAdminRiskDecision = async (
     order: OrderRecord,
     action: 'admin_review_approve' | 'admin_review_reject'
   ) => {
     if (!user || reviewActionLoading) return;
+    if (
+      action === 'admin_review_reject' &&
+      !window.confirm(
+        `Reject and cancel order ${order.orderNumber} (${formatBdt(order.totalBdt)})? A cancelled order cannot be reopened.`
+      )
+    ) {
+      return;
+    }
+    setReviewMsg('');
     setReviewActionLoading(true);
     try {
       const idToken = await user.getIdToken();
@@ -682,11 +705,8 @@ export function AdminDashboardView({
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.ok) {
         const nextStatus: OrderStatus =
-          action === 'admin_review_approve'
-            ? order.status === 'pending'
-              ? 'confirmed'
-              : order.status
-            : 'cancelled';
+          (data.nextStatus as OrderStatus | undefined) ??
+          (action === 'admin_review_reject' ? 'cancelled' : order.status);
         const nextReviewStatus =
           action === 'admin_review_approve' ? 'approved' : 'rejected';
         setOrders((prev) =>
@@ -704,7 +724,11 @@ export function AdminDashboardView({
           });
         }
         await loadOrderAuditLogs(order.orderNumber);
+      } else {
+        setReviewMsg(data.messageEn || data.error || `Could not complete the review (HTTP ${res.status}).`);
       }
+    } catch (err) {
+      setReviewMsg(err instanceof Error ? err.message : 'Could not complete the review.');
     } finally {
       setReviewActionLoading(false);
     }
@@ -863,9 +887,36 @@ export function AdminDashboardView({
 
   const handleSaveBatch = async (e: FormEvent) => {
     e.preventDefault();
-    await saveBatchRecord(batchDraft);
-    const updated = await fetchAllBatches();
-    setBatches(updated);
+    setBatchMsg('');
+    const code = batchDraft.batchCode.trim().toUpperCase();
+    if (!/^[A-Z0-9_-]{3,40}$/.test(code)) {
+      setBatchMsg('Batch code must be 3 to 40 characters: letters, numbers, - or _.');
+      return;
+    }
+    // Saving replaces the whole record, so never overwrite one that was not loaded with Edit.
+    if (
+      editingBatchCode !== code &&
+      batches.some((b) => b.batchCode === code) &&
+      !window.confirm(
+        `Batch ${code} already exists. Replace the whole record with what is in the form? Press Cancel and use Edit to change only some fields.`
+      )
+    ) {
+      return;
+    }
+    try {
+      await saveBatchRecord({ ...batchDraft, batchCode: code });
+      setEditingBatchCode(code);
+      setBatches(await fetchAllBatches());
+      setBatchMsg(`Batch ${code} saved.`);
+    } catch {
+      setBatchMsg('Could not save the batch record. Check your connection and permissions, then try again.');
+    }
+  };
+
+  const handleEditBatch = (b: BatchRecord) => {
+    setBatchDraft({ ...DEFAULT_ACTIVE_BATCH, ...b });
+    setEditingBatchCode(b.batchCode);
+    setBatchMsg(`Editing ${b.batchCode}. Change what you need, then save.`);
   };
 
   const handleSaveCoupon = async (e: FormEvent) => {
@@ -1705,17 +1756,23 @@ export function AdminDashboardView({
                   </div>
                 </dl>
 
-                {selectedOrder.paymentProofData && (
+                {/* Only inline images: the field comes from the customer. */}
+                {shownProof.startsWith('data:image/') && (
                   <div className="mt-4">
                     <p className="mb-1.5 text-xs font-medium text-[#635647]">
                       Attached MFS Proof:
                     </p>
                     <img
-                      src={selectedOrder.paymentProofData}
+                      src={shownProof}
                       alt="Payment proof screenshot"
                       className="max-h-48 rounded-lg border border-[rgba(30,23,16,0.12)]"
                     />
                   </div>
+                )}
+                {fetchedProof.orderNumber === selectedOrder.orderNumber && fetchedProof.error && (
+                  <p role="alert" className="mt-3 text-xs font-medium text-red-800">
+                    {fetchedProof.error}
+                  </p>
                 )}
 
                 <div className="no-print mt-5 space-y-3">
@@ -1864,16 +1921,14 @@ export function AdminDashboardView({
                     </label>
                     <select
                       value={selectedOrder.paymentStatus}
+                      disabled={pipelineBusy}
                       onChange={(e) =>
-                        handleOrderMutation(
-                          selectedOrder,
-                          selectedOrder.status,
-                          e.target.value as PaymentStatus
-                        )
+                        handleOrderPipelineUpdate(selectedOrder, {
+                          paymentStatus: e.target.value as PaymentStatus,
+                        })
                       }
                       className="mt-1 w-full rounded-lg border border-[rgba(30,23,16,0.18)] bg-[#FAF7F2] px-3 py-2 text-base sm:text-xs"
                     >
-                      <option value="cod_due">COD Due</option>
                       <option value="pending_verification">Pending Verification</option>
                       <option value="verified">Verified</option>
                       <option value="failed">Failed</option>
@@ -1944,7 +1999,8 @@ export function AdminDashboardView({
                     <label className="flex items-center gap-2 text-[11px] text-[#635647]">
                       <input
                         type="checkbox"
-                        checked={courierMarkShipped}
+                        checked={courierMarkShipped && isAwaitingShipment(selectedOrder.status)}
+                        disabled={!isAwaitingShipment(selectedOrder.status)}
                         onChange={(e) => setCourierMarkShipped(e.target.checked)}
                       />
                       <span>Mark order status as Shipped on save</span>
@@ -2029,7 +2085,7 @@ export function AdminDashboardView({
                         </button>
                         <button
                           type="button"
-                          disabled={reviewActionLoading}
+                          disabled={reviewActionLoading || !canTransition(selectedOrder.status, 'cancelled')}
                           onClick={() =>
                             handleAdminRiskDecision(selectedOrder, 'admin_review_reject')
                           }
@@ -2038,6 +2094,11 @@ export function AdminDashboardView({
                           Reject &amp; Cancel
                         </button>
                       </div>
+                    )}
+                    {reviewMsg && (
+                      <p role="alert" className="text-[11px] font-medium text-red-800">
+                        {reviewMsg}
+                      </p>
                     )}
                   </div>
 
@@ -2451,12 +2512,45 @@ export function AdminDashboardView({
                 className="mt-1 w-full rounded border border-[rgba(30,23,16,0.18)] px-3 py-2 text-base sm:text-xs"
               />
             </div>
-            <button
-              type="submit"
-              className="min-h-[42px] rounded-lg bg-[#1E1710] px-5 py-2.5 text-xs font-medium text-[#FAF7F2]"
-            >
-              Save Batch Record
-            </button>
+            <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
+              <label className="block text-[#635647]">
+                <span>Milk Source</span>
+                <input
+                  type="text"
+                  maxLength={140}
+                  value={batchDraft.milkSource}
+                  onChange={(e) => setBatchDraft({ ...batchDraft, milkSource: e.target.value })}
+                  className="mt-1 w-full rounded border border-[rgba(30,23,16,0.18)] px-3 py-2 text-base sm:text-xs"
+                />
+              </label>
+              <label className="block text-[#635647]">
+                <span>Lab Report Status</span>
+                <input
+                  type="text"
+                  maxLength={120}
+                  value={batchDraft.labReportStatus}
+                  onChange={(e) => setBatchDraft({ ...batchDraft, labReportStatus: e.target.value })}
+                  className="mt-1 w-full rounded border border-[rgba(30,23,16,0.18)] px-3 py-2 text-base sm:text-xs"
+                />
+              </label>
+            </div>
+            <label className="flex items-center gap-2 text-xs text-[#635647]">
+              <input
+                type="checkbox"
+                checked={batchDraft.active}
+                onChange={(e) => setBatchDraft({ ...batchDraft, active: e.target.checked })}
+              />
+              <span>Active batch (unchecked shows as archived)</span>
+            </label>
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="submit"
+                className="min-h-[42px] rounded-lg bg-[#1E1710] px-5 py-2.5 text-xs font-medium text-[#FAF7F2]"
+              >
+                Save Batch Record
+              </button>
+              <span role="status" className="text-xs font-medium text-[#8A5A17]">{batchMsg}</span>
+            </div>
 
             <div className="border-t border-[rgba(30,23,16,0.10)] pt-4 space-y-2">
               {batches.map((b) => (
@@ -2465,6 +2559,14 @@ export function AdminDashboardView({
                   <span className="text-[#635647]">
                     {b.productionDate} → {b.expiryDate}
                   </span>
+                  <button
+                    type="button"
+                    onClick={() => handleEditBatch(b)}
+                    aria-label={`Edit batch ${b.batchCode}`}
+                    className="min-h-[32px] rounded-md border border-[rgba(30,23,16,0.18)] bg-white px-3 font-medium text-[#8A5A17]"
+                  >
+                    Edit
+                  </button>
                 </div>
               ))}
             </div>

@@ -88,7 +88,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const found = await fetchServerOrderTracking(orderNumber, phone);
+    const found = await fetchServerOrderTracking(orderNumber, phone, { failOnError: true });
     if (!found) {
       return NextResponse.json(
         {
@@ -119,13 +119,18 @@ export async function POST(request: Request) {
         { status: 503, headers: { 'Cache-Control': 'no-store' } }
       );
     }
+    // An unexpected failure says nothing about whether the order exists.
+    console.error('[orders/track] lookup failed', err instanceof Error ? err.message : err);
     return NextResponse.json(
       {
         ok: false,
-        code: 'not_found',
-        error: uiLang === 'bn' ? UNIFORM_NOT_FOUND_BN : UNIFORM_NOT_FOUND_EN,
+        code: 'lookup_unavailable',
+        error:
+          uiLang === 'bn'
+            ? 'এই মুহূর্তে অর্ডার তথ্য আনা যাচ্ছে না। কিছুক্ষণ পর আবার চেষ্টা করুন।'
+            : 'Order tracking is unavailable right now. Please try again shortly.',
       },
-      { status: 404, headers: { 'Cache-Control': 'no-store' } }
+      { status: 503, headers: { 'Cache-Control': 'no-store' } }
     );
   }
 }

@@ -14,7 +14,7 @@ import {
   validatePipelineUpdate,
   type PipelineUpdateInput,
 } from '../orders/pipeline';
-import type { CollectionStatus, OrderStatus, SettlementStatus } from '../storeTypes';
+import type { CollectionStatus, OrderStatus, PaymentStatus, SettlementStatus } from '../storeTypes';
 
 export type PipelineUpdateResult =
   | {
@@ -25,6 +25,7 @@ export type PipelineUpdateResult =
         collectionStatus?: CollectionStatus;
         collectedAmountBdt?: number;
         settlementStatus?: SettlementStatus;
+        paymentStatus?: PaymentStatus;
         deliveredAtIso?: string;
         returnedAtIso?: string;
         statusUpdatedAtIso: string;
@@ -69,6 +70,10 @@ export async function updateOrderPipeline(
         input
       );
       if (!check.ok) return { ok: false, status: 409, error: check.error };
+      if (input.paymentStatus && String(order.paymentMethod || 'cod') === 'cod') {
+        return { ok: false, status: 409, error: 'A cash on delivery order has no advance payment to verify.' };
+      }
+      const currentPayment = order.paymentStatus as PaymentStatus | undefined;
 
       const nextStatus = input.status ?? currentStatus;
       const statusChanged = nextStatus !== currentStatus;
@@ -91,14 +96,19 @@ export async function updateOrderPipeline(
       const storeRef = db.collection('store_settings').doc('main');
       const trackingSnap = await tx.get(trackingRef);
 
+      // Verifying a payment alone moves nothing in fulfilment, so it keeps the status timestamp.
+      const paymentOnly = Boolean(
+        input.paymentStatus && !input.status && !input.collectionStatus && !input.settlementStatus
+      );
       const orderUpdate: Record<string, unknown> = {
         status: nextStatus,
-        statusUpdatedAtIso: nowIso,
+        ...(paymentOnly ? {} : { statusUpdatedAtIso: nowIso }),
         updatedAt: FieldValue.serverTimestamp(),
       };
       if (nextCollection) orderUpdate.collectionStatus = nextCollection;
       if (collectedAmount !== undefined) orderUpdate.collectedAmountBdt = collectedAmount;
       if (nextSettlement) orderUpdate.settlementStatus = nextSettlement;
+      if (input.paymentStatus) orderUpdate.paymentStatus = input.paymentStatus;
       if (statusChanged && nextStatus === 'delivered') orderUpdate.deliveredAtIso = nowIso;
       if (statusChanged && nextStatus === 'returned') orderUpdate.returnedAtIso = nowIso;
       tx.update(orderRef, orderUpdate);
@@ -106,6 +116,7 @@ export async function updateOrderPipeline(
       if (trackingSnap.exists) {
         tx.update(trackingRef, {
           status: customerFacingStatus(nextStatus),
+          ...(input.paymentStatus ? { paymentStatus: input.paymentStatus } : {}),
           updatedAt: FieldValue.serverTimestamp(),
         });
       }
@@ -125,6 +136,9 @@ export async function updateOrderPipeline(
       if (statusChanged) parts.push(`Status ${ORDER_STATUS_LABELS[currentStatus]} → ${ORDER_STATUS_LABELS[nextStatus]}`);
       if (nextCollection && nextCollection !== currentCollection) parts.push(`COD: ${COLLECTION_LABELS[nextCollection]}`);
       if (nextSettlement && nextSettlement !== currentSettlement) parts.push(`Settlement: ${SETTLEMENT_LABELS[nextSettlement]}`);
+      if (input.paymentStatus && input.paymentStatus !== currentPayment) {
+        parts.push(`Payment: ${input.paymentStatus.replace('_', ' ')}`);
+      }
       if (restoreStock) parts.push('stock restored');
       const summary = `${parts.join('; ') || 'No change'}${input.note ? ` — ${input.note.slice(0, 200)}` : ''}`;
 
@@ -140,6 +154,7 @@ export async function updateOrderPipeline(
           collectionStatus: nextCollection ?? null,
           settlementStatus: nextSettlement ?? null,
           collectedAmountBdt: collectedAmount ?? null,
+          paymentStatus: input.paymentStatus ?? currentPayment ?? null,
         },
         createdAt: Timestamp.now(),
       });
@@ -158,8 +173,8 @@ export async function updateOrderPipeline(
         resource: `orders/${orderNumber}`,
         actorEmail: actor.email,
         actorUid: actor.uid,
-        before: { status: currentStatus, collectionStatus: currentCollection ?? null, settlementStatus: currentSettlement ?? null },
-        after: { status: nextStatus, collectionStatus: nextCollection ?? null, settlementStatus: nextSettlement ?? null },
+        before: { status: currentStatus, collectionStatus: currentCollection ?? null, settlementStatus: currentSettlement ?? null, paymentStatus: currentPayment ?? null },
+        after: { status: nextStatus, collectionStatus: nextCollection ?? null, settlementStatus: nextSettlement ?? null, paymentStatus: input.paymentStatus ?? currentPayment ?? null },
         atIso: nowIso,
       });
 
@@ -179,9 +194,10 @@ export async function updateOrderPipeline(
           collectionStatus: nextCollection,
           collectedAmountBdt: collectedAmount,
           settlementStatus: nextSettlement,
+          ...(input.paymentStatus ? { paymentStatus: input.paymentStatus } : {}),
           deliveredAtIso: statusChanged && nextStatus === 'delivered' ? nowIso : (order.deliveredAtIso as string | undefined),
           returnedAtIso: statusChanged && nextStatus === 'returned' ? nowIso : (order.returnedAtIso as string | undefined),
-          statusUpdatedAtIso: nowIso,
+          statusUpdatedAtIso: paymentOnly ? String(order.statusUpdatedAtIso || '') : nowIso,
         },
       };
     });

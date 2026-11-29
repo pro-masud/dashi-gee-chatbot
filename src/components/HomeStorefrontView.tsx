@@ -397,6 +397,7 @@ export function HomeStorefrontView() {
                   }
                   fallbackTitle="Deshi Gee"
                   className="aspect-square w-full object-cover"
+                  priority
                 />
               </div>
 

@@ -9,6 +9,7 @@ import {
   type DeliveryZone,
   type OrderAuditLogRecord,
   type OrderRecord,
+  type OrderStatus,
   type StoreSettingsDoc,
   type TrackingRecord,
 } from '../storeTypes';
@@ -23,6 +24,13 @@ import {
   resolveConfiguredDistrictAndZone,
   resolveZoneDeliveryFeeAndEta,
 } from './orderToken';
+import {
+  ORDER_STATUS_LABELS,
+  canTransition,
+  cancellationRestoresStock,
+  customerFacingStatus,
+  isAwaitingShipment,
+} from '../orders/pipeline';
 import { maskSensitivePii } from './domain-guard';
 import {
   computePhase5AttributionAnalytics,
@@ -247,10 +255,11 @@ function extractDocId(name?: string): string {
 
 async function fetchFsGetWithMeta(
   path: string,
-  idToken?: string
+  idToken?: string,
+  options?: { failOnError?: boolean }
 ): Promise<{ data: Record<string, unknown>; updateTime?: string } | null> {
   if (!shouldUseMockOrEmulatorFetchTransport()) {
-    return adminGetDocumentWithMeta(path);
+    return adminGetDocumentWithMeta(path, options);
   }
   const url = `${getFirestoreBaseDocUrl()}/${path}`;
   const headers: Record<string, string> = {};
@@ -278,9 +287,10 @@ async function fetchFsGetWithMeta(
 
 async function fetchFsGet(
   path: string,
-  idToken?: string
+  idToken?: string,
+  options?: { failOnError?: boolean }
 ): Promise<Record<string, unknown> | null> {
-  const res = await fetchFsGetWithMeta(path, idToken);
+  const res = await fetchFsGetWithMeta(path, idToken, options);
   return res ? res.data : null;
 }
 
@@ -530,7 +540,8 @@ export async function fetchServerChatbotKbDocs(
 
 export async function fetchServerOrderTracking(
   orderNumber: string,
-  phone: string
+  phone: string,
+  options?: { failOnError?: boolean }
 ): Promise<TrackingRecord | null> {
   const cleanOrder = orderNumber.trim().toUpperCase();
   const cleanPhone = phone.replace(/[\s-]/g, '');
@@ -544,7 +555,7 @@ export async function fetchServerOrderTracking(
   ) {
     return globalFirestoreTestHooks.__deshiGeeOrderMemoryState.tracking.get(lookupId) || null;
   }
-  const data = await fetchFsGet(`order_tracking/${encodeURIComponent(lookupId)}`);
+  const data = await fetchFsGet(`order_tracking/${encodeURIComponent(lookupId)}`, undefined, options);
   return data ? (data as unknown as TrackingRecord) : null;
 }
 
@@ -1165,6 +1176,80 @@ export interface ManageOrderResult {
   messageBn: string;
 }
 
+/** Marks an already cancelled order as rejected, without touching its status or the stock. */
+async function recordRejectedReview(input: {
+  orderNumber: string;
+  phone: string;
+  auditId: string;
+  adminIdToken?: string;
+  memEnabled: boolean;
+}): Promise<ManageOrderResult> {
+  const { orderNumber, phone, auditId } = input;
+  const result: ManageOrderResult = {
+    ok: true,
+    eligible: true,
+    orderNumber,
+    currentStatus: 'cancelled',
+    nextStatus: 'cancelled',
+    messageEn: `Order ${orderNumber} was already cancelled; the review is now marked rejected.`,
+    messageBn: `অর্ডার ${orderNumber} আগেই বাতিল ছিল; রিভিউ বাতিল হিসেবে চিহ্নিত হলো।`,
+  };
+
+  if (input.memEnabled) {
+    const mem = globalFirestoreTestHooks.__deshiGeeOrderMemoryState!;
+    const order = mem.orders.get(orderNumber);
+    if (order) order.reviewStatus = 'rejected';
+    const tracking = mem.tracking.get(`${orderNumber}_${phone}`);
+    if (tracking) tracking.reviewStatus = 'rejected';
+    return result;
+  }
+
+  const reviewWrite = (collectionId: string, id: string) => ({
+    currentDocument: { exists: true },
+    update: { name: docName(collectionId, id), fields: encodeFsFields({ reviewStatus: 'rejected' }) },
+    updateMask: { fieldPaths: ['reviewStatus'] },
+    updateTransforms: [{ fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }],
+  });
+  const res = await firestoreCommitFetch({
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(input.adminIdToken ? { Authorization: `Bearer ${input.adminIdToken}` } : {}),
+    },
+    body: JSON.stringify({
+      writes: [
+        reviewWrite('orders', orderNumber),
+        reviewWrite('order_tracking', `${orderNumber}_${phone}`),
+        {
+          currentDocument: { exists: false },
+          update: {
+            name: docName('order_audit_logs', auditId),
+            fields: encodeFsFields({
+              orderNumber,
+              action: 'review_rejected',
+              actorType: 'admin',
+              summary: 'Admin rejected the review of an already cancelled order.',
+              previousStatus: 'cancelled',
+              nextStatus: 'cancelled',
+            }),
+          },
+          updateTransforms: [{ fieldPath: 'createdAt', setToServerValue: 'REQUEST_TIME' }],
+        },
+      ],
+    }),
+    cache: 'no-store',
+  });
+  if (res.ok) return result;
+  return {
+    ok: false,
+    eligible: false,
+    code: 'review_reject_failed',
+    orderNumber,
+    messageEn: 'Could not record the review decision.',
+    messageBn: 'রিভিউ সিদ্ধান্ত সংরক্ষণ করা যায়নি।',
+  };
+}
+
 export async function manageServerOrder(params: ManageOrderParams): Promise<ManageOrderResult> {
   const cleanOrder = (params.orderNumber || '').trim().toUpperCase();
   const cleanPhone = (params.phone || '').replace(/[\s-]/g, '');
@@ -1233,6 +1318,8 @@ export async function manageServerOrder(params: ManageOrderParams): Promise<Mana
   const effectivePhone = adminOrderDoc?.phone || cleanPhone;
   const currentStatus = tracking.status;
   const preDispatchEligible = currentStatus === 'pending' || currentStatus === 'confirmed';
+  // The fulfilment status staff work with; `currentStatus` is the simplified customer-facing one.
+  const orderStatus: OrderStatus = adminOrderDoc?.status ?? currentStatus;
 
   if (params.action === 'check') {
     return {
@@ -1467,7 +1554,23 @@ export async function manageServerOrder(params: ManageOrderParams): Promise<Mana
     params.action === 'admin_cancel' ||
     params.action === 'admin_review_reject'
   ) {
-    if (currentStatus === 'cancelled') {
+    if (isAdminOp && !canTransition(orderStatus, 'cancelled')) {
+      return {
+        ok: false,
+        eligible: false,
+        code: 'invalid_status_transition',
+        orderNumber: cleanOrder,
+        currentStatus: orderStatus,
+        messageEn: `Order ${cleanOrder} is "${ORDER_STATUS_LABELS[orderStatus]}" and cannot be cancelled.`,
+        messageBn: `অর্ডার ${cleanOrder} এই অবস্থায় বাতিল করা যাবে না।`,
+      };
+    }
+
+    // An order cancelled elsewhere can still sit in the review queue; rejecting it must record that.
+    const needsReviewRecord =
+      params.action === 'admin_review_reject' && adminOrderDoc?.reviewStatus === 'manual_review';
+
+    if (currentStatus === 'cancelled' && !needsReviewRecord) {
       return {
         ok: true,
         eligible: false,
@@ -1477,6 +1580,16 @@ export async function manageServerOrder(params: ManageOrderParams): Promise<Mana
         messageEn: `Order ${cleanOrder} is already cancelled.`,
         messageBn: `অর্ডার ${cleanOrder} আগেই বাতিল করা হয়েছে।`,
       };
+    }
+
+    if (currentStatus === 'cancelled') {
+      return recordRejectedReview({
+        orderNumber: cleanOrder,
+        phone: effectivePhone,
+        auditId,
+        adminIdToken: params.adminIdToken,
+        memEnabled: Boolean(memEnabled),
+      });
     }
 
     const q250 = Number(tracking.qty250g ?? (tracking.weight === '250g' ? tracking.qty : 0));
@@ -1576,7 +1689,7 @@ export async function manageServerOrder(params: ManageOrderParams): Promise<Mana
         },
       ];
 
-      if (storeMeta?.updateTime && currentStatus !== 'delivered' && currentStatus !== 'shipped') {
+      if (storeMeta?.updateTime && cancellationRestoresStock(orderStatus)) {
         writes.push({
           currentDocument: { updateTime: storeMeta.updateTime },
           update: {
@@ -1665,11 +1778,11 @@ export async function manageServerOrder(params: ManageOrderParams): Promise<Mana
 
     const courierTrackingUrl =
       rawTrackingUrl || buildDefaultCourierTrackingUrl(partner, consignmentId);
+    // Only "mark as shipped" changes the status, and only for an order that has not left yet.
     const markShipped = params.markShipped !== false;
-    const nextStatus =
-      markShipped && currentStatus !== 'delivered' && currentStatus !== 'cancelled'
-        ? 'shipped'
-        : currentStatus;
+    const nextStatus: OrderStatus =
+      markShipped && isAwaitingShipment(orderStatus) ? 'shipped' : orderStatus;
+    const statusChanged = nextStatus !== orderStatus;
     const dispatchedAtIso =
       adminOrderDoc?.dispatchedAtIso ||
       tracking.dispatchedAtIso ||
@@ -1683,13 +1796,13 @@ export async function manageServerOrder(params: ManageOrderParams): Promise<Mana
         ord.consignmentId = consignmentId;
         ord.courierTrackingUrl = courierTrackingUrl;
         if (dispatchedAtIso) ord.dispatchedAtIso = dispatchedAtIso;
-        ord.status = nextStatus;
+        if (statusChanged) ord.status = nextStatus;
       }
       tracking.courierPartner = partner;
       tracking.consignmentId = consignmentId;
       tracking.courierTrackingUrl = courierTrackingUrl;
       if (dispatchedAtIso) tracking.dispatchedAtIso = dispatchedAtIso;
-      tracking.status = nextStatus;
+      if (statusChanged) tracking.status = customerFacingStatus(nextStatus);
 
       mem.auditLogs.push({
         id: auditId,
@@ -1700,22 +1813,23 @@ export async function manageServerOrder(params: ManageOrderParams): Promise<Mana
           0,
           300
         ),
-        previousStatus: currentStatus,
+        previousStatus: orderStatus,
         nextStatus,
         metadata: { partner, consignmentId },
         createdAt: new Date().toISOString(),
       });
     } else if (params.adminIdToken) {
-      const updateFields: Record<string, unknown> = {
+      const courierFields: Record<string, unknown> = {
         courierPartner: partner,
         consignmentId,
         courierTrackingUrl,
-        status: nextStatus,
+        ...(dispatchedAtIso ? { dispatchedAtIso } : {}),
       };
-      if (dispatchedAtIso) {
-        updateFields.dispatchedAtIso = dispatchedAtIso;
-      }
-      const fieldPaths = Object.keys(updateFields);
+      const orderFields = { ...courierFields, ...(statusChanged ? { status: nextStatus } : {}) };
+      const trackingFields = {
+        ...courierFields,
+        ...(statusChanged ? { status: customerFacingStatus(nextStatus) } : {}),
+      };
       const res = await firestoreCommitFetch({
         method: 'POST',
         headers: {
@@ -1728,18 +1842,18 @@ export async function manageServerOrder(params: ManageOrderParams): Promise<Mana
               currentDocument: { exists: true },
               update: {
                 name: docName('orders', cleanOrder),
-                fields: encodeFsFields(updateFields),
+                fields: encodeFsFields(orderFields),
               },
-              updateMask: { fieldPaths },
+              updateMask: { fieldPaths: Object.keys(orderFields) },
               updateTransforms: [{ fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }],
             },
             {
               currentDocument: { exists: true },
               update: {
                 name: docName('order_tracking', `${cleanOrder}_${effectivePhone}`),
-                fields: encodeFsFields(updateFields),
+                fields: encodeFsFields(trackingFields),
               },
-              updateMask: { fieldPaths },
+              updateMask: { fieldPaths: Object.keys(trackingFields) },
               updateTransforms: [{ fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }],
             },
             {
@@ -1754,7 +1868,7 @@ export async function manageServerOrder(params: ManageOrderParams): Promise<Mana
                     0,
                     300
                   ),
-                  previousStatus: currentStatus,
+                  previousStatus: orderStatus,
                   nextStatus,
                   metadata: { partner, consignmentId },
                 }),
@@ -1793,7 +1907,8 @@ export async function manageServerOrder(params: ManageOrderParams): Promise<Mana
   }
 
   // admin_review_approve
-  const nextStatus = currentStatus === 'pending' ? 'confirmed' : currentStatus;
+  const nextStatus: OrderStatus = orderStatus === 'pending' ? 'confirmed' : orderStatus;
+  const statusChanged = nextStatus !== orderStatus;
   if (memEnabled) {
     const mem = globalFirestoreTestHooks.__deshiGeeOrderMemoryState!;
     const ord = mem.orders.get(cleanOrder);
@@ -1802,7 +1917,7 @@ export async function manageServerOrder(params: ManageOrderParams): Promise<Mana
       ord.status = nextStatus;
     }
     tracking.reviewStatus = 'approved';
-    tracking.status = nextStatus;
+    if (statusChanged) tracking.status = customerFacingStatus(nextStatus);
     mem.auditLogs.push({
       id: auditId,
       orderNumber: cleanOrder,
@@ -1827,11 +1942,11 @@ export async function manageServerOrder(params: ManageOrderParams): Promise<Mana
             update: {
               name: docName('orders', cleanOrder),
               fields: encodeFsFields({
-                status: nextStatus,
+                ...(statusChanged ? { status: nextStatus } : {}),
                 reviewStatus: 'approved',
               }),
             },
-            updateMask: { fieldPaths: ['status', 'reviewStatus'] },
+            updateMask: { fieldPaths: statusChanged ? ['status', 'reviewStatus'] : ['reviewStatus'] },
             updateTransforms: [{ fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }],
           },
           {
@@ -1839,11 +1954,11 @@ export async function manageServerOrder(params: ManageOrderParams): Promise<Mana
             update: {
               name: docName('order_tracking', `${cleanOrder}_${effectivePhone}`),
               fields: encodeFsFields({
-                status: nextStatus,
+                ...(statusChanged ? { status: customerFacingStatus(nextStatus) } : {}),
                 reviewStatus: 'approved',
               }),
             },
-            updateMask: { fieldPaths: ['status', 'reviewStatus'] },
+            updateMask: { fieldPaths: statusChanged ? ['status', 'reviewStatus'] : ['reviewStatus'] },
             updateTransforms: [{ fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }],
           },
           {

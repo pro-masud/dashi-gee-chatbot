@@ -17,8 +17,10 @@ import QRCode from 'qrcode';
 import {
   Menu,
   MessageCircle,
+  ShoppingBag,
   X,
 } from 'lucide-react';
+import { useScrollLock } from '../lib/useScrollLock';
 import {
   BatchRecord,
   DEFAULT_STORE_SETTINGS,
@@ -377,19 +379,21 @@ export function StorefrontProvider({
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setMobileMenuOpen(false);
     };
+    // The menu and its close button are hidden from 768px up, so rotating must close it.
+    const wide = window.matchMedia('(min-width: 768px)');
+    const onWidthChange = () => {
+      if (wide.matches) setMobileMenuOpen(false);
+    };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    wide.addEventListener('change', onWidthChange);
+    onWidthChange();
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      wide.removeEventListener('change', onWidthChange);
+    };
   }, [mobileMenuOpen]);
 
-  useEffect(() => {
-    const locked = drawerOpen || mobileMenuOpen || policyModal !== null;
-    if (!locked) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = prevOverflow;
-    };
-  }, [drawerOpen, mobileMenuOpen, policyModal]);
+  useScrollLock(drawerOpen || mobileMenuOpen || policyModal !== null);
 
   const openPolicy = (key: Exclude<PolicyKey, null>, el: HTMLButtonElement | null) => {
     policyTriggerRef.current = el;
@@ -687,6 +691,32 @@ export function StorefrontProvider({
                   {lang === 'bn' ? 'EN' : 'বাংলা'}
                 </button>
 
+                {(totalBagCount > 0 || lastConfirmedOrder) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      setDrawerOpen(true);
+                    }}
+                    aria-label={
+                      bn
+                        ? `শপিং ব্যাগ খুলুন (${totalBagCount}টি জার)`
+                        : `Open shopping bag (${totalBagCount} jars)`
+                    }
+                    className="relative inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-[#E7E3D3] bg-white text-[#0C3F22] transition-colors hover:border-[#1F8A4C] hover:bg-[#F4FAF5]"
+                  >
+                    <ShoppingBag className="h-5 w-5" />
+                    {totalBagCount > 0 && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#16673A] px-1 text-[11px] font-bold text-white"
+                      >
+                        {totalBagCount}
+                      </span>
+                    )}
+                  </button>
+                )}
+
                 <Link
                   href="/#order"
                   onClick={(e) => {
@@ -715,7 +745,7 @@ export function StorefrontProvider({
 
             {/* Mobile Menu Panel */}
             {mobileMenuOpen && (
-              <div className="border-t border-[#E7E3D3] bg-white px-4 py-4 md:hidden">
+              <div className="max-h-[calc(100dvh-110px)] overflow-y-auto overscroll-contain border-t border-[#E7E3D3] bg-white px-4 py-4 md:hidden">
                 <div className="flex flex-col gap-1 text-sm font-semibold text-[#14231A]">
                   <Link
                     href="/#order"

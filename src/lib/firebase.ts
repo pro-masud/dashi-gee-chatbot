@@ -28,6 +28,7 @@ import {
 } from 'firebase/firestore';
 import { mergeSettingsForSave, type StockConflict } from './inventory/staleSave';
 import firebaseConfig from '../../firebase-applet-config.json';
+import { normalizeBangladeshPhone } from './phone';
 
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
@@ -340,17 +341,30 @@ export async function createOrderAtomically(
   );
 }
 
+/** The lookup itself failed (offline, rate limit, server trouble); the order may well exist. */
+export class TrackingLookupError extends Error {
+  readonly reason: 'network' | 'rate_limited' | 'unavailable';
+
+  constructor(reason: TrackingLookupError['reason']) {
+    super(`Order tracking lookup failed: ${reason}`);
+    this.name = 'TrackingLookupError';
+    this.reason = reason;
+  }
+}
+
 /**
  * Decision D14 (Stage 2.4): Order tracking goes through POST /api/orders/track
  * (supports 192-bit CSPRNG token or rate-limited orderNumber + phone with uniform 404).
+ * Returns null only when the server says there is no matching order; throws TrackingLookupError otherwise.
  */
 export async function trackOrderLookup(
   orderNumber: string,
   phone: string,
   trackingToken?: string
 ): Promise<TrackingRecord | null> {
+  let res: Response;
   try {
-    const res = await fetch('/api/orders/track', {
+    res = await fetch('/api/orders/track', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -359,20 +373,24 @@ export async function trackOrderLookup(
       body: JSON.stringify({
         trackingToken: trackingToken || undefined,
         orderNumber: orderNumber.trim().toUpperCase(),
-        phone: phone.replace(/[\s-]/g, ''),
+        phone: normalizeBangladeshPhone(phone),
       }),
     });
-    if (!res.ok) return null;
-    const data = (await res.json()) as { ok?: boolean; tracking?: TrackingRecord };
-    return data.ok && data.tracking ? data.tracking : null;
   } catch {
-    return null;
+    throw new TrackingLookupError('network');
   }
+  if (res.status === 404) return null;
+  if (res.status === 429) throw new TrackingLookupError('rate_limited');
+  if (!res.ok) throw new TrackingLookupError('unavailable');
+  const data = (await res.json().catch(() => null)) as { ok?: boolean; tracking?: TrackingRecord } | null;
+  if (!data) throw new TrackingLookupError('unavailable');
+  return data.ok && data.tracking ? data.tracking : null;
 }
 
 export async function fetchBatchRecord(batchCode: string): Promise<BatchRecord | null> {
   const clean = batchCode.trim().toUpperCase();
-  if (!clean) return null;
+  // firestore.rules refuses other ids, so such a code is simply unknown, not a failed lookup.
+  if (!/^[A-Z0-9_-]{2,128}$/.test(clean)) return null;
   try {
     const snap = await getDoc(doc(db, 'batches', clean));
     if (snap.exists()) return snap.data() as BatchRecord;

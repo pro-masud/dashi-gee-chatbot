@@ -24,6 +24,7 @@ import {
   OrderStatus,
   TrackingRecord,
   trackOrderLookup,
+  TrackingLookupError,
 } from '../lib/firebase';
 import {
   BANGLADESH_DISTRICTS,
@@ -37,6 +38,7 @@ import {
 } from '../lib/chatbot/supportEngine';
 import type { RefillReminderDoc, SupportCategory } from '../lib/chatbot/types';
 import { useStorefront } from './StorefrontProvider';
+import { isValidBangladeshPhone, normalizeBangladeshPhone, toAsciiDigits } from '../lib/phone';
 
 interface TrackOrderViewProps {
   lang: Lang;
@@ -52,6 +54,23 @@ const ORDER_FLOW: { key: OrderStatus; en: string; bn: string }[] = [
   { key: 'shipped', en: 'Shipped', bn: 'পথে রয়েছে' },
   { key: 'delivered', en: 'Delivered', bn: 'ডেলিভারি সম্পন্ন' },
 ];
+
+function trackingErrorMessage(err: unknown, bn: boolean): string {
+  const reason = err instanceof TrackingLookupError ? err.reason : 'unavailable';
+  if (reason === 'network') {
+    return bn
+      ? 'ইন্টারনেট সংযোগে সমস্যার কারণে অর্ডার খোঁজা যায়নি। সংযোগ দেখে আবার চেষ্টা করুন।'
+      : 'Could not look up your order because of a network problem. Check your connection and try again.';
+  }
+  if (reason === 'rate_limited') {
+    return bn
+      ? 'অনেকবার খোঁজা হয়েছে। কয়েক মিনিট পর আবার চেষ্টা করুন।'
+      : 'Too many lookups. Please wait a few minutes and try again.';
+  }
+  return bn
+    ? 'এই মুহূর্তে অর্ডার তথ্য আনা যাচ্ছে না। কিছুক্ষণ পর আবার চেষ্টা করুন।'
+    : 'Order tracking is unavailable right now. Please try again shortly.';
+}
 
 export function TrackOrderView({
   lang,
@@ -159,7 +178,7 @@ export function TrackOrderView({
               );
             }
           })
-          .catch(() => {})
+          .catch((err) => setErrorMsg(trackingErrorMessage(err, bn)))
           .finally(() => setLoading(false));
       }
     }
@@ -243,8 +262,8 @@ export function TrackOrderView({
   };
 
   const runLookup = async (ord: string, ph: string) => {
-    const cleanOrd = ord.trim().toUpperCase();
-    const cleanPhone = ph.replace(/[\s-]/g, '');
+    const cleanOrd = toAsciiDigits(ord).trim().toUpperCase();
+    const cleanPhone = normalizeBangladeshPhone(ph);
     if (!/^DG-[0-9]{4,8}$/.test(cleanOrd)) {
       setErrorMsg(
         bn
@@ -253,7 +272,7 @@ export function TrackOrderView({
       );
       return;
     }
-    if (!/^01[3-9][0-9]{8}$/.test(cleanPhone)) {
+    if (!isValidBangladeshPhone(cleanPhone)) {
       setErrorMsg(
         bn
           ? 'সঠিক ১১ সংখ্যার মোবাইল নম্বর দিন (01XXXXXXXXX)।'
@@ -294,12 +313,8 @@ export function TrackOrderView({
             .catch(() => {});
         }
       }
-    } catch {
-      setErrorMsg(
-        bn
-          ? 'অর্ডার তথ্য লোড করতে সমস্যা হয়েছে।'
-          : 'Unable to fetch order tracking status right now.'
-      );
+    } catch (err) {
+      setErrorMsg(trackingErrorMessage(err, bn));
       setResult(null);
     } finally {
       setLoading(false);

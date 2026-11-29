@@ -369,7 +369,15 @@ export async function saveAdminChatbotKbDoc(docItem: ChatbotKbDocRecord): Promis
     docItem.accessScope === 'internal' ? 'internal' : 'public';
 
   try {
+    const newChunkIds = new Set(chunks.slice(0, 80).map((c) => `${id}_c${c.chunkIndex}`));
+    const existingChunks = await getDocs(
+      query(collection(db, 'knowledge_chunks'), where('docId', '==', id))
+    );
     const batch = writeBatch(db);
+    // Remove chunks left over from a longer earlier version, or the chatbot keeps quoting them.
+    existingChunks.docs
+      .filter((chunk) => !newChunkIds.has(chunk.id))
+      .forEach((chunk) => batch.delete(chunk.ref));
     batch.set(doc(db, 'chatbot_kb_docs', id), {
       title: docItem.title.trim().slice(0, 160),
       category: (docItem.category.trim() || 'General').slice(0, 60),

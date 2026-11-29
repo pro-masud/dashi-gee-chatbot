@@ -177,16 +177,10 @@ export async function POST(request: Request) {
           : `Order Updated by Admin — ${orderNumber}`,
         summary:
           action === 'admin_update_courier'
-            ? `Courier details updated (${String(body.courierPartner || 'courier')}${body.markShipped ? ', marked shipped' : ''}) by ${admin.email}.`
+            ? `Courier details updated (${String(body.courierPartner || 'courier')}${result.nextStatus === 'shipped' ? ', status shipped' : ''}) by ${admin.email}.`
             : `Admin action "${action}" completed by ${admin.email}${reason ? ` (${reason})` : ''}.`,
         orderNumber,
-        orderStatus: isCancelOp
-          ? 'cancelled'
-          : body.markShipped
-            ? 'shipped'
-            : action === 'admin_review_approve'
-              ? 'confirmed'
-              : 'updated',
+        orderStatus: isCancelOp ? 'cancelled' : result.nextStatus || 'updated',
         adminPath: '/admin',
       });
     }

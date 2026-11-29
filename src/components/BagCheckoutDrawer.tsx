@@ -42,6 +42,9 @@ import {
   toBengaliDigits,
 } from '../data/deshiGeeData';
 import { trackStoreEvent } from '../lib/analytics';
+import { isValidBangladeshPhone, normalizeBangladeshPhone } from '../lib/phone';
+import { computeOrderMoney } from '../lib/orders/money';
+import { checkoutRequestId, clearCheckoutAttempt } from '../lib/orders/checkoutAttempt';
 import { ResilientImage } from './ResilientImage';
 
 export interface CartJarItem {
@@ -173,8 +176,8 @@ export function BagCheckoutDrawer({
   const lastLeadSignatureRef = useRef('');
   useEffect(() => {
     if (!open || step !== 'checkout' || cart.length === 0) return;
-    const cleanPhone = phone.replace(/[\s-]/g, '');
-    if (!/^01[3-9]\d{8}$/.test(cleanPhone)) return;
+    const cleanPhone = normalizeBangladeshPhone(phone);
+    if (!isValidBangladeshPhone(cleanPhone)) return;
 
     const qty250g = cart.filter((c) => c.weight === '250g').reduce((s, c) => s + c.qty, 0);
     const qty500g = cart.filter((c) => c.weight === '500g').reduce((s, c) => s + c.qty, 0);
@@ -319,12 +322,17 @@ export function BagCheckoutDrawer({
     isStoreFieldConfirmed(settings, 'freeDeliveryThreshold') &&
     settings.freeDeliveryThreshold > 0;
   const qualifiesFree = freeThresholdConfirmed && subtotal >= settings.freeDeliveryThreshold;
-  const couponWaivesDelivery =
-    Boolean(appliedCoupon?.freeDelivery) &&
-    subtotal >= (appliedCoupon?.minSubtotalBdt ?? 0) &&
-    (paymentMethod === 'cod' || appliedCoupon?.stackableWithAdvance !== false);
-  const deliveryFee =
-    cart.length === 0 || qualifiesFree || couponWaivesDelivery ? 0 : (confirmedZoneFee ?? 0);
+  const eligibleCoupon =
+    appliedCoupon && subtotal >= (appliedCoupon.minSubtotalBdt ?? 0) ? appliedCoupon : null;
+  const money = computeOrderMoney({
+    subtotalBdt: subtotal,
+    zoneFeeBdt: confirmedZoneFee ?? 0,
+    freeDeliveryThresholdBdt: freeThresholdConfirmed ? settings.freeDeliveryThreshold : 0,
+    advanceDiscountPct: settings.advanceDiscountPct,
+    paymentMethod,
+    coupon: eligibleCoupon,
+  });
+  const deliveryFee = cart.length === 0 ? 0 : money.deliveryFeeBdt;
 
   const estimatedDeliveryWindow =
     deliveryZone === 'dhaka'
@@ -355,33 +363,8 @@ export function BagCheckoutDrawer({
     ? clientAssessAddressCompleteness(address, area, district)
     : { complete: true };
 
-  const advanceDiscountPct =
-    paymentMethod !== 'cod' &&
-    isStoreFieldConfirmed(settings, 'advanceDiscountPct') &&
-    settings.advanceDiscountPct > 0
-      ? settings.advanceDiscountPct
-      : 0;
-  const couponAllowedWithPayment =
-    paymentMethod === 'cod' || appliedCoupon?.stackableWithAdvance !== false;
-  const couponPct =
-    appliedCoupon &&
-    subtotal >= appliedCoupon.minSubtotalBdt &&
-    couponAllowedWithPayment
-      ? appliedCoupon.discountPct
-      : 0;
-  const couponCapBdt = Number(appliedCoupon?.maxDiscountBdt) || 0;
-  let totalDiscount: number;
-  if (couponCapBdt > 0 && couponPct > 0) {
-    // Same poisha maths as the server (coupon share capped, advance share added, never above 50%).
-    const subtotalPoisha = subtotal * 100;
-    const couponPoisha = Math.min(Math.round((subtotalPoisha * couponPct) / 100), couponCapBdt * 100);
-    const advPct = Math.min(25, Math.max(0, Math.round(advanceDiscountPct)));
-    const advancePoisha = Math.round((subtotalPoisha * advPct) / 100);
-    totalDiscount = Math.round(Math.min(couponPoisha + advancePoisha, Math.round(subtotalPoisha / 2)) / 100);
-  } else {
-    totalDiscount = Math.round((subtotal * Math.min(50, advanceDiscountPct + couponPct)) / 100);
-  }
-  const grandTotal = Math.max(0, subtotal + deliveryFee - totalDiscount);
+  const totalDiscount = cart.length === 0 ? 0 : money.discountBdt;
+  const grandTotal = cart.length === 0 ? 0 : money.totalBdt;
   const remainingForFree = freeThresholdConfirmed
     ? Math.max(0, settings.freeDeliveryThreshold - subtotal)
     : 0;
@@ -512,13 +495,13 @@ export function BagCheckoutDrawer({
       return;
     }
 
-    const cleanPhone = phone.replace(/[\s-]/g, '');
+    const cleanPhone = normalizeBangladeshPhone(phone);
     if (customerName.trim().length < 2) {
       setFormError(bn ? 'আপনার পূর্ণ নাম লিখুন।' : 'Please enter your full name.');
       focusCheckoutField('co-name');
       return;
     }
-    if (!/^01[3-9]\d{8}$/.test(cleanPhone)) {
+    if (!isValidBangladeshPhone(cleanPhone)) {
       setFormError(
         bn
           ? 'সঠিক ১১ সংখ্যার মোবাইল নম্বর দিন (যেমন 017XXXXXXXX)।'
@@ -573,13 +556,7 @@ export function BagCheckoutDrawer({
 
       // S0-05: Route storefront checkout through server API so order persistence
       // and owner notifications run server-side without reopening /api/orders/notify to browsers.
-      const checkoutRes = await fetch('/api/orders/storefront', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Requested-With': 'DeshiGeeStorefront',
-        },
-        body: JSON.stringify({
+      const orderRequest = {
           customerName: customerName.trim(),
           phone: cleanPhone,
           district,
@@ -593,9 +570,16 @@ export function BagCheckoutDrawer({
           paymentMethod,
           txnId: paymentMethod === 'cod' ? '' : txnId.trim(),
           paymentProofData: paymentMethod === 'cod' ? '' : paymentProofData.slice(0, 180000),
-          couponCode: appliedCoupon?.code || '',
+          couponCode: eligibleCoupon?.code || '',
           uiLang: lang,
-        }),
+      };
+      const checkoutRes = await fetch('/api/orders/storefront', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'DeshiGeeStorefront',
+        },
+        body: JSON.stringify({ ...orderRequest, requestId: checkoutRequestId(orderRequest) }),
       });
 
       const checkoutData = await checkoutRes.json().catch(() => ({}));
@@ -636,6 +620,10 @@ export function BagCheckoutDrawer({
       } catch {
         // Ignore storage error
       }
+      clearCheckoutAttempt();
+      setAppliedCoupon(null);
+      setCouponInput('');
+      setCouponFeedback('');
       onOrderConfirmed(orderPayload);
       onClearCart();
       setStep('confirmed');
@@ -1054,7 +1042,27 @@ export function BagCheckoutDrawer({
                     {couponLoading ? '...' : bn ? 'প্রয়োগ' : 'Apply'}
                   </button>
                 </div>
-                {couponFeedback && (
+                {appliedCoupon && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAppliedCoupon(null);
+                      setCouponInput('');
+                      setCouponFeedback('');
+                    }}
+                    className="min-h-[32px] text-xs font-bold text-[var(--c-gold-text)] underline"
+                  >
+                    {bn ? `${appliedCoupon.code} সরিয়ে দিন` : `Remove ${appliedCoupon.code}`}
+                  </button>
+                )}
+                {appliedCoupon && !eligibleCoupon && (
+                  <p role="status" className="text-xs text-[var(--c-gold-text)]">
+                    {bn
+                      ? `এই কোড ব্যবহার করতে কমপক্ষে ${formatBdt(appliedCoupon.minSubtotalBdt)}-এর অর্ডার লাগবে।`
+                      : `This code needs an order of at least ${formatBdt(appliedCoupon.minSubtotalBdt)}.`}
+                  </p>
+                )}
+                {couponFeedback && !(appliedCoupon && !eligibleCoupon) && (
                   <p className="text-xs text-[var(--c-gold-text)]">{couponFeedback}</p>
                 )}
               </div>

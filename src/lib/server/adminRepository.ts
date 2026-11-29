@@ -411,7 +411,8 @@ async function clientGetDocWithMeta(
 }
 
 export async function adminGetDocumentWithMeta(
-  path: string
+  path: string,
+  options: { failOnError?: boolean } = {}
 ): Promise<{ data: Record<string, unknown>; updateTime?: string } | null> {
   ensureAdminAvailable();
   if (isTestProcessRuntime() && !process.env.FIRESTORE_EMULATOR_HOST) {
@@ -450,6 +451,10 @@ export async function adminGetDocumentWithMeta(
         );
       }
       return clientGetDocWithMeta(path);
+    }
+    // For callers where "could not read" must not look like "does not exist".
+    if (options.failOnError) {
+      throw new AdminSdkUnavailableError(err instanceof Error ? err.message : 'Admin SDK read failed');
     }
     return null;
   }
@@ -750,7 +755,7 @@ export async function adminFindTrackingByToken(
       }
       return clientFindTrackingByToken(targetHash);
     }
-    return null;
+    throw new AdminSdkUnavailableError(err instanceof Error ? err.message : 'Tracking lookup failed');
   }
 }
 

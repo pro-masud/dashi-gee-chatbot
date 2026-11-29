@@ -1,5 +1,6 @@
 import { roleHasPermission } from '../../../../../src/lib/auth/permissions';
 import {
+  ADVANCE_PAYMENT_STATUSES,
   COLLECTION_STATUSES,
   SETTLEMENT_STATUSES,
   SELECTABLE_STATUSES,
@@ -8,13 +9,18 @@ import {
 import { handleAdminError, jsonError, jsonOk, requireAdmin } from '../../../../../src/lib/server/adminApi';
 import { reportOrderEvent } from '../../../../../src/lib/server/metaCapi';
 import { updateOrderPipeline } from '../../../../../src/lib/server/orderPipelineRepository';
-import type { CollectionStatus, OrderStatus, SettlementStatus } from '../../../../../src/lib/storeTypes';
+import type {
+  CollectionStatus,
+  OrderStatus,
+  PaymentStatus,
+  SettlementStatus,
+} from '../../../../../src/lib/storeTypes';
 
 export const dynamic = 'force-dynamic';
 
 /**
  * POST /api/admin/orders/update
- * Body: { orderNumber, status?, collectionStatus?, collectedAmountBdt?, settlementStatus?, note? }
+ * Body: { orderNumber, status?, collectionStatus?, collectedAmountBdt?, settlementStatus?, paymentStatus?, note? }
  * Validates the transition server-side, then updates order + tracking + history + audit in one transaction.
  */
 export async function POST(request: Request) {
@@ -49,13 +55,22 @@ export async function POST(request: Request) {
     }
     input.settlementStatus = body.settlementStatus as SettlementStatus;
   }
+  if (body.paymentStatus !== undefined) {
+    if (!ADVANCE_PAYMENT_STATUSES.includes(body.paymentStatus as PaymentStatus)) {
+      return jsonError('Unknown payment status.', 400);
+    }
+    input.paymentStatus = body.paymentStatus as PaymentStatus;
+  }
   if (typeof body.note === 'string') input.note = body.note.trim().slice(0, 200);
+  if (input.paymentStatus && !roleHasPermission(auth.actor.role, 'finance.manage')) {
+    return jsonError('Your role cannot verify payments.', 403, 'forbidden');
+  }
 
   if ((input.collectionStatus || input.settlementStatus || input.collectedAmountBdt !== undefined) && !roleHasPermission(auth.actor.role, 'cod.manage')) {
     return jsonError('Your role cannot change COD collection or settlement.', 403, 'forbidden');
   }
 
-  if (!input.status && !input.collectionStatus && !input.settlementStatus) {
+  if (!input.status && !input.collectionStatus && !input.settlementStatus && !input.paymentStatus) {
     return jsonError('Nothing to update.', 400);
   }
 

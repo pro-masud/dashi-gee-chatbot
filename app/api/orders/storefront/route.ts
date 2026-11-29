@@ -1,4 +1,4 @@
-import { randomUUID } from 'crypto';
+import { createHash } from 'crypto';
 import { NextResponse } from 'next/server';
 import {
   getEffectiveMaxJarsPerOrder,
@@ -9,9 +9,11 @@ import {
 } from '../../../../src/lib/storeTypes';
 import {
   checkAndIncrementFirestoreRateLimit,
+  checkOrderIdempotency,
   checkRecentOrderFingerprint,
   createServerOrderAtomically,
   fetchServerCouponByCode,
+  fetchServerOrderForAdmin,
   fetchServerStoreSettings,
 } from '../../../../src/lib/chatbot/firestoreRest';
 import { normalizeWeight } from '../../../../src/lib/chatbot/domain-guard';
@@ -53,6 +55,26 @@ function localizedError(
       ...(extra || {}),
     },
     { status, headers: { 'Cache-Control': 'no-store' } }
+  );
+}
+
+/** The success response for an order that an earlier identical request already saved. */
+async function savedOrderResponse(idemKey: string, phone: string) {
+  const existing = await checkOrderIdempotency(idemKey);
+  if (!existing.found || !existing.orderNumber) return null;
+  const order = await fetchServerOrderForAdmin(existing.orderNumber, '');
+  if (!order || order.phone !== phone) return null;
+  // Internal fields stay on the server.
+  const { cogsBdt, riskScore, riskSignals, trackingTokenHash, paymentProofData, ...customerOrder } = order;
+  return NextResponse.json(
+    {
+      ok: true,
+      duplicatePrevented: true,
+      order: customerOrder,
+      trackingHref: `/track?order=${encodeURIComponent(order.orderNumber)}`,
+      notificationStatus: 'already_processed',
+    },
+    { status: 200, headers: { 'Cache-Control': 'no-store' } }
   );
 }
 
@@ -205,6 +227,16 @@ export async function POST(request: Request) {
       'সঠিক বিকাশ/নগদ ট্রানজেকশন আইডি (TxnID) লিখুন।',
       400
     );
+  }
+
+  // The checkout form sends the same requestId when it retries an unchanged order.
+  const requestId = String(body.requestId || '');
+  const retryKey = /^[A-Za-z0-9-]{16,64}$/.test(requestId)
+    ? createHash('sha256').update(`storefront-retry|${phone}|${requestId}`).digest('hex').slice(0, 40)
+    : '';
+  if (retryKey) {
+    const alreadySaved = await savedOrderResponse(retryKey, phone);
+    if (alreadySaved) return alreadySaved;
   }
 
   // Persistent IP + phone rate limits
@@ -380,8 +412,7 @@ export async function POST(request: Request) {
     ...(cogsBdt !== undefined ? { cogsBdt } : {}),
   };
 
-  const tokenId = `sf_${randomUUID()}`;
-  const idemKey = buildOrderIdempotencyKey({
+  const minuteKey = buildOrderIdempotencyKey({
     sessionId: `storefront_${phoneHash}_${Math.floor(Date.now() / 60_000)}`,
     phone,
     weight: pricing.primaryWeight,
@@ -392,6 +423,10 @@ export async function POST(request: Request) {
     totalBdt: pricing.totalBdt,
     deliveryArea: `${zoneResolved.deliveryZone}:${zoneResolved.canonicalDistrict}:${area}`,
   });
+  // Two separate guards: the token refuses an identical order in the same minute (second tab,
+  // lost retry id), and the idempotency key lets a retry find the order it already saved.
+  const tokenId = `sf_${minuteKey}`;
+  const idemKey = retryKey || minuteKey;
 
   const writeRes = await createServerOrderAtomically(
     orderDoc,
@@ -413,6 +448,11 @@ export async function POST(request: Request) {
         { code: 'admin_sdk_unavailable' }
       );
     }
+    // A twin request may have saved this order and taken the last jar or coupon use.
+    if (writeRes.conflict) {
+      const alreadySaved = await savedOrderResponse(idemKey, phone);
+      if (alreadySaved) return alreadySaved;
+    }
     if (writeRes.couponExhausted) {
       return localizedError(
         uiLang,
@@ -431,9 +471,18 @@ export async function POST(request: Request) {
         { outOfStock: true }
       );
     }
+    if (writeRes.conflict) {
+      return localizedError(
+        uiLang,
+        'This order could not be saved. If you just placed the same order, check order tracking before trying again.',
+        'অর্ডারটি সংরক্ষণ করা যায়নি। একই অর্ডার একটু আগে দিয়ে থাকলে আবার চেষ্টার আগে অর্ডার ট্র্যাক করে দেখুন।',
+        409,
+        { code: 'order_conflict' }
+      );
+    }
     return localizedError(
       uiLang,
-      writeRes.error || 'Could not save order right now.',
+      'Could not save order right now. Please try again.',
       'এই মুহূর্তে অর্ডার সংরক্ষণ করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।',
       500
     );

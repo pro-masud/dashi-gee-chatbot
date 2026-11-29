@@ -1,4 +1,4 @@
-import type { CollectionStatus, OrderStatus, SettlementStatus } from '../storeTypes';
+import type { CollectionStatus, OrderStatus, PaymentStatus, SettlementStatus } from '../storeTypes';
 
 /**
  * Order pipeline v2 — pure rules (no I/O).
@@ -63,6 +63,11 @@ export function canTransition(from: OrderStatus, to: OrderStatus): boolean {
   return from === to || allowedNextStatuses(from).includes(to);
 }
 
+/** The parcel has not left the store yet. */
+export function isAwaitingShipment(status: OrderStatus): boolean {
+  return ['pending', 'confirmed', 'processing', 'packaging', 'ready_to_ship'].includes(status);
+}
+
 /** Terminal states: no further status change is possible. */
 export function isTerminalStatus(status: OrderStatus): boolean {
   return allowedNextStatuses(status).length === 0;
@@ -115,7 +120,12 @@ export interface PipelineUpdateInput {
   collectionStatus?: CollectionStatus;
   collectedAmountBdt?: number;
   settlementStatus?: SettlementStatus;
+  /** Verification of an advance (bKash / Nagad) payment. */
+  paymentStatus?: PaymentStatus;
 }
+
+/** Values staff can set on an advance payment ('cod_due' belongs to cash orders only). */
+export const ADVANCE_PAYMENT_STATUSES: PaymentStatus[] = ['pending_verification', 'verified', 'failed'];
 
 export interface PipelineCurrentState {
   status: OrderStatus;

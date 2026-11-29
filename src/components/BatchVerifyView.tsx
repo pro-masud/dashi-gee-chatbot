@@ -1,6 +1,6 @@
 'use client';
 
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import {
   ArrowLeft,
@@ -32,20 +32,27 @@ export function BatchVerifyView({
   const [qrUrl, setQrUrl] = useState<string>('');
   const [loading, setLoading] = useState(false);
   const [notFound, setNotFound] = useState(false);
+  const [failed, setFailed] = useState(false);
+  // Only the newest lookup may update the screen.
+  const latestLookupRef = useRef(0);
 
   const bn = lang === 'bn';
 
   const lookupBatch = async (code: string) => {
     const clean = code.trim().toUpperCase();
+    const lookupId = ++latestLookupRef.current;
+    setFailed(false);
     if (!clean) {
       setBatch(null);
       setNotFound(false);
+      setLoading(false);
       return;
     }
     setLoading(true);
     setNotFound(false);
     try {
       const record = await fetchBatchRecord(clean);
+      if (lookupId !== latestLookupRef.current) return;
       if (!record || !record.batchCode) {
         setBatch(null);
         setNotFound(true);
@@ -57,13 +64,16 @@ export function BatchVerifyView({
           margin: 1,
           color: { dark: '#1E1710', light: '#FAF7F2' },
         });
+        if (lookupId !== latestLookupRef.current) return;
         setQrUrl(qrData);
       }
     } catch {
+      if (lookupId !== latestLookupRef.current) return;
+      // A failed lookup says nothing about the jar, so never report it as unregistered.
       setBatch(null);
-      setNotFound(true);
+      setFailed(true);
     } finally {
-      setLoading(false);
+      if (lookupId === latestLookupRef.current) setLoading(false);
     }
   };
 
@@ -126,7 +136,20 @@ export function BatchVerifyView({
         </button>
       </form>
 
-      {!loading && !batch && !notFound && (
+      {failed && !loading && (
+        <div role="alert" className="mt-8 rounded-2xl border border-red-300 bg-red-50 p-6 text-center sm:p-8">
+          <p className="font-display text-xl font-semibold text-red-800">
+            {bn ? 'এখন যাচাই করা যাচ্ছে না' : 'Could Not Verify Right Now'}
+          </p>
+          <p className="mt-2 text-sm text-red-800">
+            {bn
+              ? 'সংযোগ বা সার্ভারে সমস্যা হয়েছে। কিছুক্ষণ পর আবার যাচাই করুন।'
+              : 'There was a connection or server problem. Please try verifying again shortly.'}
+          </p>
+        </div>
+      )}
+
+      {!loading && !batch && !notFound && !failed && (
         <div className="mt-8 rounded-2xl border border-[rgb(var(--c-tint)/0.12)] bg-[var(--c-card)] p-6 text-center sm:p-8">
           <p className="font-display text-lg font-semibold text-[var(--c-ink)]">
             {bn ? 'ব্যাচ কোড দিয়ে যাচাই করুন' : 'Enter a Batch Code to Verify'}

@@ -38,6 +38,7 @@ import type {
 } from '../../lib/chatbot/types';
 import type { Lang } from '../../data/deshiGeeData';
 import { ChatMessageBubble } from './ChatMessageBubble';
+import { useScrollLock } from '../../lib/useScrollLock';
 
 const SESSION_STORAGE_KEY = 'deshi_gee_chat_session_v1';
 const MESSAGES_STORAGE_KEY = 'deshi_gee_chat_messages_v1';
@@ -404,16 +405,16 @@ export function ChatPanel({
     return () => window.removeEventListener('keydown', onKey);
   }, [open, minimized, onClose]);
 
+  // The panel covers the whole screen only on narrow viewports.
+  const [coversPage, setCoversPage] = useState(false);
   useEffect(() => {
-    if (!open || minimized) return;
-    const isMobile = typeof window !== 'undefined' && window.innerWidth < 640;
-    if (!isMobile) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = prev;
-    };
+    const narrow = window.matchMedia('(max-width: 639px)');
+    const update = () => setCoversPage(open && !minimized && narrow.matches);
+    update();
+    narrow.addEventListener('change', update);
+    return () => narrow.removeEventListener('change', update);
   }, [open, minimized]);
+  useScrollLock(coversPage);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;

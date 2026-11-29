@@ -11,6 +11,17 @@ function tsToIso(v: unknown): string | undefined {
     : undefined;
 }
 
+/** The payment screenshot of one order, which the list leaves out. Empty when none was attached. */
+export async function readPaymentProof(orderNumber: string): Promise<string> {
+  try {
+    const snap = await getAdminDb().collection('orders').doc(orderNumber).get();
+    return String(snap.data()?.paymentProofData || '');
+  } catch (err) {
+    if (isAdminSdkCredentialOrIamError(err)) throw new AdminSdkUnavailableError();
+    throw err;
+  }
+}
+
 /**
  * Orders for the admin list, read with the Admin SDK so role checks happen on the server.
  * Heavy fields (payment proof images) are dropped; timestamps become ISO strings.
