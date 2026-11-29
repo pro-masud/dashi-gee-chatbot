@@ -2,6 +2,39 @@
 
 Tarikh: 2026-11-29. Niche-r list audit-er somoyer obostha. P0 fix-er porer obostha porer section-e.
 
+## P3 fix-er obostha (commit kora hoy ni)
+
+Fix-er pore `npm test` 352/352 ar `npm run lint` pass. Tinta-i browser-e dekha.
+
+| Item | Obostha |
+| --- | --- |
+| 35. Skip link nei; FAQ-e `aria-controls` nei | Thik: Tab chaple "মূল অংশে যান" link ashe; FAQ button ar uttor jukto |
+| 36. Chat input-er placeholder kata porto | Thik: choto lekha, ek line-e dhore |
+| 37. Tab title load-er por bodle jeto | Thik: Bangla-y title ar bodlay na; English-e switch korle English title |
+
+## P2 fix-er obostha (commit kora hoy ni)
+
+Fix-er pore `npm test` 352/352 ar `npm run lint` pass. "Browser" mane browser-e dekha (likhte hoy emon request nokol kore).
+
+| Item | Obostha | Jachai |
+| --- | --- | --- |
+| 23. Dam duto line-e vange | Thik | Browser |
+| 24. Bangla page-e English | Thik: district-er naam Bangla, notice, error message, delivery note-er status | Browser, test |
+| 25. Choto touch target | Thik (24px-er niche kichu nei) | Browser |
+| 26. Label chara input | Thik: Batches & Coupons-e 0 ta; Ads & Tracking-er token input-e label | Browser; token input sudhu typecheck |
+| 27. Sticky bar form dheke rakhe | Code bodlate hoy ni: order section-e ele bar nijei lukay. Chat button kona-y theke jay | Browser |
+| 28. Footer-e contact nei | Bug na: settings-e phone/WhatsApp boshale footer-e dekhay. **Apnar kaj** | Code pore |
+| 29. Jar limit 20 vs 10 | Thik: store-er limit ar stock mane; cart-eo | Browser (10-e thame) |
+| 30. CMS hero home page-e ase na | Thik: title, highlight, subtitle, button, promise line | Unit test; live CMS diye na |
+| 31. Tracking link-e action fail | Thik: age phone number diye unlock korte hoy | Browser |
+| 32. Chat-er "Track order" | Thik: phone-e chat minimize hoy, order number bose | Sudhu typecheck |
+| 33. Ek click-e delete; approve = verified | Thik: delete/campaign/token-e confirmation; Approve ar "verified" boshay na | Review browser-e; baki typecheck |
+| 34. Order 500-e kata; daily summary | Onsho: "N of M" notice, 1,000 porjonto load, customer-e note, daily summary sudhu ajker order | Browser, unit test |
+
+- Item 34-e ekhono baki: 1,000-er beshi order dekhar pagination nei; chat log, ticket ar subscriber list-e kono shima nei.
+- Sathe thik hoyeche: Bangla "য়/ড়" duibhabe lekha district-er naam server ekhon dui rup-ei chene.
+- Purono test review-gulo "Verified buyer" hisebe mark kora ache (ager "Approve & Verify" button-er karone). Mucha dorkar.
+
 ## P1 fix-er obostha (commit kora hoy ni)
 
 Abar porikkha korar por `npm test` 337/337 ar `npm run lint` pass (baire-r network bondho rekhe).
