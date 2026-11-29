@@ -22,6 +22,7 @@ import {
 import {
   assessAddressCompleteness,
   resolveConfiguredDistrictAndZone,
+  isDeliveryFeeMissing,
   resolveZoneDeliveryFeeAndEta,
 } from './orderToken';
 import {
@@ -31,7 +32,7 @@ import {
   customerFacingStatus,
   isAwaitingShipment,
 } from '../orders/pipeline';
-import { resolveDeliveryFee } from '../orders/money';
+import { DELIVERY_FEE_MISSING, resolveDeliveryFee } from '../orders/money';
 import { maskSensitivePii } from './domain-guard';
 import {
   computePhase5AttributionAnalytics,
@@ -396,10 +397,10 @@ export async function fetchServerStoreSettingsWithMeta(): Promise<{
           price250g: loaded.price250g > 0,
           price500g: loaded.price500g > 0,
           price1kg: loaded.price1kg > 0,
-          insideDhakaFee: loaded.insideDhakaFee >= 0,
-          dhakaSuburbanFee: (loaded.dhakaSuburbanFee ?? 0) >= 0,
-          outsideDhakaFee: (loaded.outsideDhakaFee ?? 0) >= 0,
-          remoteDistrictFee: (loaded.remoteDistrictFee ?? 0) >= 0,
+          insideDhakaFee: loaded.insideDhakaFee > 0,
+          dhakaSuburbanFee: (loaded.dhakaSuburbanFee ?? 0) > 0,
+          outsideDhakaFee: (loaded.outsideDhakaFee ?? 0) > 0,
+          remoteDistrictFee: (loaded.remoteDistrictFee ?? 0) > 0,
         };
       }
       return {
@@ -1161,6 +1162,8 @@ export interface ManageOrderResult {
   currentSubtotalBdt?: number;
   currentDiscountBdt?: number;
   currentCouponCode?: string;
+  currentDeliveryZone?: DeliveryZone;
+  currentDeliveryFeeBdt?: number;
   suggestedDistrict?: string;
   updatedTotalBdt?: number;
   updatedDeliveryFeeBdt?: number;
@@ -1185,17 +1188,37 @@ export async function quoteOrderAddressChange(params: {
   subtotalBdt: number;
   discountBdt: number;
   couponCode?: string;
-}): Promise<{ deliveryFeeBdt: number; totalBdt: number; etaText: string }> {
+  /** The zone and charge the order has now; kept when the zone does not change and has no set fee. */
+  current?: { deliveryZone?: DeliveryZone; deliveryFeeBdt?: number };
+}): Promise<{
+  deliveryFeeBdt: number;
+  totalBdt: number;
+  etaText: string;
+  /** The new zone has no set charge, so the address change must not be applied. */
+  deliveryFeeMissing: boolean;
+}> {
   const zoneInfo = resolveZoneDeliveryFeeAndEta(params.settings, params.deliveryZone);
   // A free-delivery coupon used on the order keeps waiving the charge at the new address.
   const coupon = params.couponCode ? await fetchServerCouponByCode(params.couponCode) : null;
+  const unpriced = isDeliveryFeeMissing({
+    settings: params.settings,
+    deliveryZone: params.deliveryZone,
+    subtotalBdt: params.subtotalBdt,
+    couponFreeDelivery: coupon?.freeDelivery === true,
+  });
+  const current = params.current;
+  const keptFee =
+    unpriced && current?.deliveryZone === params.deliveryZone && typeof current.deliveryFeeBdt === 'number'
+      ? current.deliveryFeeBdt
+      : null;
   const { deliveryFeeBdt } = resolveDeliveryFee({
     subtotalBdt: params.subtotalBdt,
-    zoneFeeBdt: zoneInfo.feeBdt,
+    zoneFeeBdt: keptFee ?? zoneInfo.feeBdt,
     freeDeliveryThresholdBdt: params.settings.freeDeliveryThreshold,
     couponFreeDelivery: coupon?.freeDelivery === true,
   });
   return {
+    deliveryFeeMissing: unpriced && keptFee === null,
     deliveryFeeBdt,
     totalBdt: Math.max(1, params.subtotalBdt + deliveryFeeBdt - params.discountBdt),
     etaText: zoneInfo.etaText,
@@ -1360,6 +1383,8 @@ export async function manageServerOrder(params: ManageOrderParams): Promise<Mana
       currentSubtotalBdt: Number(tracking.subtotalBdt ?? tracking.totalBdt ?? 0),
       currentDiscountBdt: Number(tracking.discountBdt ?? 0),
       currentCouponCode: tracking.couponCode || '',
+      currentDeliveryZone: tracking.deliveryZone,
+      currentDeliveryFeeBdt: tracking.deliveryFeeBdt,
       messageEn: preDispatchEligible
         ? `Order ${cleanOrder} (${currentStatus}) is still pre-dispatch and eligible for address edit or cancellation.`
         : `Order ${cleanOrder} is already "${currentStatus}". Please contact customer support for changes.`,
@@ -1439,7 +1464,22 @@ export async function manageServerOrder(params: ManageOrderParams): Promise<Mana
       subtotalBdt,
       discountBdt,
       couponCode: tracking.couponCode,
+      current: { deliveryZone: tracking.deliveryZone, deliveryFeeBdt: tracking.deliveryFeeBdt },
     });
+    if (quote.deliveryFeeMissing) {
+      return {
+        ok: false,
+        eligible: true,
+        supportRequired: true,
+        code: DELIVERY_FEE_MISSING.code,
+        orderNumber: cleanOrder,
+        currentStatus,
+        messageEn:
+          'The delivery charge for the new area is not set yet, so the address was not changed. Please contact our support team.',
+        messageBn:
+          'নতুন এলাকার ডেলিভারি চার্জ এখনো নির্ধারিত হয়নি, তাই ঠিকানা পরিবর্তন করা হয়নি। অনুগ্রহ করে আমাদের সাপোর্ট টিমের সাথে যোগাযোগ করুন।',
+      };
+    }
     const nextDeliveryFee = quote.deliveryFeeBdt;
     const nextTotalBdt = quote.totalBdt;
 

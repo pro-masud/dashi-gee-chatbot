@@ -1130,6 +1130,10 @@ export function StorefrontProvider({
               setTrackPrefill({ order: orderNumber, phone });
               router.push('/track');
             }}
+            onRequestCallback={() => {
+              setDrawerOpen(false);
+              openCallbackRequest();
+            }}
           />
         </div>
       )}

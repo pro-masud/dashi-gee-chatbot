@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { DELIVERY_FEE_MISSING } from '../../../../src/lib/orders/money';
 import type { PaymentMethod, WeightKey } from '../../../../src/lib/storeTypes';
 import {
   checkRecentOrderFingerprint,
@@ -183,6 +184,18 @@ export async function POST(request: Request) {
         error: `The price for ${pricing.unpricedWeights.join(', ')} is not set yet. Please choose another jar size.`,
         code: 'price_not_configured',
         unpricedWeights: pricing.unpricedWeights,
+      },
+      { status: 409 }
+    );
+  }
+
+  if (pricing.deliveryFeeMissing) {
+    return NextResponse.json(
+      {
+        error: DELIVERY_FEE_MISSING.en,
+        errorBn: DELIVERY_FEE_MISSING.bn,
+        code: DELIVERY_FEE_MISSING.code,
+        deliveryZone: zoneResolved.deliveryZone,
       },
       { status: 409 }
     );

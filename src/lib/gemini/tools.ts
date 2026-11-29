@@ -1,6 +1,7 @@
 import { Type, type FunctionDeclaration } from '@google/genai';
 import {
   getConfirmedPriceForWeight,
+  getConfirmedDeliveryFeeForZone,
   isStorefrontOrderingReady,
   type BatchRecord,
   type PaymentMethod,
@@ -8,7 +9,7 @@ import {
   type WeightKey,
 } from '../storeTypes';
 import { CHATBOT_BUILD_CONFIG } from '../chatbot/build-config';
-import { resolveDeliveryFee } from '../orders/money';
+import { DELIVERY_FEE_MISSING, resolveDeliveryFee } from '../orders/money';
 import {
   convertBanglaDigitsToEnglish,
   normalizeWeight,
@@ -38,6 +39,7 @@ import {
   normalizeBangladeshPhone,
   normalizeVariantQuantities,
   resolveConfiguredDistrictAndZone,
+  isDeliveryFeeMissing,
   resolveZoneDeliveryFeeAndEta,
   tryCreateSignedOrderManageToken,
   tryCreateSignedOrderToken,
@@ -716,10 +718,16 @@ export async function executeChatbotTool(
     case 'quote_delivery':
     case 'get_delivery_information': {
       ctx.detectedIntent = 'delivery';
-      ctx.verifiedMonetaryAmounts.add(settings.insideDhakaFee);
-      ctx.verifiedMonetaryAmounts.add(settings.dhakaSuburbanFee ?? 100);
-      ctx.verifiedMonetaryAmounts.add(settings.outsideDhakaFee);
-      ctx.verifiedMonetaryAmounts.add(settings.remoteDistrictFee ?? 160);
+      // null = the owner has not set a charge for that zone, which is not the same as free.
+      const zoneFees = {
+        insideDhakaFeeBdt: getConfirmedDeliveryFeeForZone(settings, 'dhaka'),
+        dhakaSuburbanFeeBdt: getConfirmedDeliveryFeeForZone(settings, 'suburban'),
+        outsideDhakaFeeBdt: getConfirmedDeliveryFeeForZone(settings, 'nationwide'),
+        remoteDistrictFeeBdt: getConfirmedDeliveryFeeForZone(settings, 'remote'),
+      };
+      for (const fee of Object.values(zoneFees)) {
+        if (fee !== null) ctx.verifiedMonetaryAmounts.add(fee);
+      }
       ctx.verifiedMonetaryAmounts.add(settings.freeDeliveryThreshold);
 
       const districtArg = String(args.district || '').trim();
@@ -739,14 +747,25 @@ export async function executeChatbotTool(
             zoneFeeBdt: zInfo.feeBdt,
             freeDeliveryThresholdBdt: settings.freeDeliveryThreshold,
           }).freeDeliveryApplied;
+          const feeMissing = isDeliveryFeeMissing({
+            settings,
+            deliveryZone: zoneCheck.deliveryZone,
+            subtotalBdt,
+          });
           queriedResult = {
             valid: true,
             district: zoneCheck.canonicalDistrict,
             matchedBy: zoneCheck.matchedBy,
             zone: zoneCheck.deliveryZone,
-            feeBdt: free ? 0 : zInfo.feeBdt,
+            feeBdt: feeMissing ? null : free ? 0 : zInfo.feeBdt,
             freeDeliveryApplied: free,
             estimatedDelivery: zInfo.etaText,
+            ...(feeMissing
+              ? {
+                  deliveryFeeNotSet: true,
+                  message: ctx.replyLang === 'bn' ? DELIVERY_FEE_MISSING.bn : DELIVERY_FEE_MISSING.en,
+                }
+              : {}),
           };
         } else if (zoneCheck.needsClarification && zoneCheck.suggestedDistrict) {
           queriedResult = {
@@ -780,10 +799,10 @@ export async function executeChatbotTool(
       }
 
       return {
-        insideDhakaFeeBdt: settings.insideDhakaFee,
-        dhakaSuburbanFeeBdt: settings.dhakaSuburbanFee ?? 100,
-        outsideDhakaFeeBdt: settings.outsideDhakaFee,
-        remoteDistrictFeeBdt: settings.remoteDistrictFee ?? 160,
+        ...zoneFees,
+        unsetFeeNotice: Object.values(zoneFees).includes(null)
+          ? 'A null fee is not set yet. Never call it free or quote an amount; offer a callback.'
+          : undefined,
         freeDeliveryThresholdBdt: settings.freeDeliveryThreshold,
         estimatedDhakaDays: settings.estimatedDhakaDays,
         estimatedSuburbanDays: settings.estimatedSuburbanDays,
@@ -860,6 +879,18 @@ export async function executeChatbotTool(
             ctx.replyLang === 'bn'
               ? 'নির্বাচিত পণ্যের মূল্য নির্ধারিত হয়নি।'
               : 'Pricing for the selected products is not configured.',
+        };
+      }
+
+      if (pricing.deliveryFeeMissing) {
+        ctx.verifiedMonetaryAmounts.add(pricing.subtotalBdt);
+        return {
+          ok: false,
+          code: DELIVERY_FEE_MISSING.code,
+          deliveryFeeNotSet: true,
+          itemsSummary: pricing.itemsSummary,
+          subtotalBdt: pricing.subtotalBdt,
+          message: ctx.replyLang === 'bn' ? DELIVERY_FEE_MISSING.bn : DELIVERY_FEE_MISSING.en,
         };
       }
 
@@ -1293,7 +1324,25 @@ export async function executeChatbotTool(
         subtotalBdt,
         discountBdt,
         couponCode: checkRes.currentCouponCode,
+        current: {
+          deliveryZone: checkRes.currentDeliveryZone,
+          deliveryFeeBdt: checkRes.currentDeliveryFeeBdt,
+        },
       });
+      if (quote.deliveryFeeMissing) {
+        return {
+          ok: false,
+          eligible: true,
+          supportRequired: true,
+          code: DELIVERY_FEE_MISSING.code,
+          orderNumber: orderId,
+          currentStatus: checkRes.currentStatus,
+          message:
+            ctx.replyLang === 'bn'
+              ? 'নতুন এলাকার ডেলিভারি চার্জ এখনো নির্ধারিত হয়নি, তাই চ্যাট থেকে ঠিকানা পরিবর্তন করা যাচ্ছে না। অনুগ্রহ করে আমাদের সাপোর্ট টিমের সাথে যোগাযোগ করুন।'
+              : 'The delivery charge for the new area is not set yet, so the address cannot be changed from chat. Please contact our support team.',
+        };
+      }
       const proposedDeliveryFeeBdt = quote.deliveryFeeBdt;
       const proposedTotalBdt = quote.totalBdt;
 
@@ -1499,6 +1548,14 @@ export async function executeChatbotTool(
             ctx.replyLang === 'bn'
               ? 'নির্বাচিত পণ্যের মূল্য নির্ধারিত না থাকায় অর্ডার সারাংশ প্রস্তুত করা যায়নি।'
               : 'Pricing for the selected items is not configured. Order summary could not be prepared.',
+        };
+      }
+
+      if (pricing.deliveryFeeMissing) {
+        return {
+          ready: false,
+          reason: DELIVERY_FEE_MISSING.code,
+          message: ctx.replyLang === 'bn' ? DELIVERY_FEE_MISSING.bn : DELIVERY_FEE_MISSING.en,
         };
       }
 

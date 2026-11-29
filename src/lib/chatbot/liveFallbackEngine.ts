@@ -12,6 +12,7 @@ import {
 import { resolveConfiguredDistrictAndZone } from './orderToken';
 import {
   buildStoreFactsSnapshot,
+  formatZoneFee,
   getActiveApprovedClaimsText,
   type StoreFactsSnapshot,
 } from './storeFacts';
@@ -45,6 +46,55 @@ function pushAction(list: ChatActionItem[], action: ChatActionItem) {
   if (!list.some((a) => a.type === action.type && a.value === action.value)) {
     list.push(action);
   }
+}
+
+/** Closing line of a price answer; empty when the store has no free delivery offer. */
+function freeDeliveryLine(facts: StoreFactsSnapshot, bn: boolean): string {
+  const threshold = facts.delivery.freeDeliveryThresholdBdt;
+  if (threshold <= 0) return '';
+  return bn
+    ? `\n\n৳${threshold} বা তার বেশি অর্ডারে সারা দেশে ডেলিভারি ফ্রি!`
+    : `\n\nFree delivery nationwide on orders of ৳${threshold} or more!`;
+}
+
+function buildDeliveryOverview(facts: StoreFactsSnapshot, bn: boolean): string {
+  const d = facts.delivery;
+  const lang = bn ? 'bn' : 'en';
+  const zones: [string, number | null, string][] = [
+    [bn ? 'ঢাকা সিটির ভেতরে' : 'Inside Dhaka', d.insideDhakaFeeBdt, d.estimatedDhakaDays],
+    [
+      bn ? 'ঢাকা উপকণ্ঠ (সাভার, গাজীপুর, নারায়ণগঞ্জ)' : 'Dhaka Suburbs (Savar, Gazipur, Narayanganj)',
+      d.dhakaSuburbanFeeBdt,
+      d.estimatedSuburbanDays,
+    ],
+    [bn ? 'সারা বাংলাদেশ' : 'Nationwide', d.outsideDhakaFeeBdt, d.estimatedOutsideDays],
+    [
+      bn ? 'পার্বত্য ও উপকূলীয় জেলা' : 'Remote / Hill & Coastal Districts',
+      d.remoteDistrictFeeBdt,
+      d.estimatedRemoteDays,
+    ],
+  ];
+  const lines = zones.map(
+    ([label, fee, eta]) => `• ${label}: ${formatZoneFee(fee, lang)}${eta ? ` (${eta})` : ''}`
+  );
+  if (d.freeDeliveryThresholdBdt > 0) {
+    lines.push(
+      bn
+        ? `• ৳${d.freeDeliveryThresholdBdt} বা তার বেশি অর্ডারে ডেলিভারি ফ্রি!`
+        : `• Free delivery nationwide on orders of ৳${d.freeDeliveryThresholdBdt}+!`
+    );
+  }
+  if (zones.some(([, fee]) => fee === null)) {
+    lines.push(
+      bn
+        ? 'যে এলাকার চার্জ এখনো নির্ধারিত হয়নি, সেখানকার অর্ডারের জন্য কলব্যাক রিকোয়েস্ট করুন।'
+        : 'For an area whose charge is not set yet, please request a callback to order.'
+    );
+  }
+  const cutoff = bn ? d.cutoffNoticeBn : d.cutoffNoticeEn;
+  return [bn ? 'আমাদের ডেলিভারি চার্জ ও সময়সূচী:' : 'Delivery details:', ...lines, cutoff]
+    .filter(Boolean)
+    .join('\n');
 }
 
 export function generateLiveFallbackReply(params: {
@@ -211,10 +261,16 @@ export function generateLiveFallbackReply(params: {
     });
     addOrderAction();
     addWhatsAppAction();
-    const freeNoteBn = rec.qualifiesFreeDelivery
+    // A threshold of 0 means the store has no free delivery offer at all.
+    const hasFreeOffer = rec.freeDeliveryThresholdBdt > 0;
+    const freeNoteBn = !hasFreeOffer
+      ? ''
+      : rec.qualifiesFreeDelivery
       ? `এবং এটি সরাসরি ফ্রি ডেলিভারি (৳${rec.freeDeliveryThresholdBdt}+) সুবিধা পায়।`
       : `আরো ৳${rec.shortfallForFreeDeliveryBdt} বা তার বেশি যোগ করলে সারা দেশে ডেলিভারি ফ্রি হবে।`;
-    const freeNoteEn = rec.qualifiesFreeDelivery
+    const freeNoteEn = !hasFreeOffer
+      ? ''
+      : rec.qualifiesFreeDelivery
       ? `It also qualifies directly for free nationwide delivery (৳${rec.freeDeliveryThresholdBdt}+).`
       : `Add ৳${rec.shortfallForFreeDeliveryBdt} or more to unlock free nationwide delivery.`;
 
@@ -301,9 +357,7 @@ export function generateLiveFallbackReply(params: {
     addOrderAction();
     addWhatsAppAction();
     return {
-      replyText: isBn
-        ? `আমাদের ডেলিভারি চার্জ ও সময়সূচী:\n• ঢাকা সিটির ভেতরে: ৳${facts.delivery.insideDhakaFeeBdt} (${facts.delivery.estimatedDhakaDays})\n• ঢাকা উপকণ্ঠ (সাভার, গাজীপুর, নারায়ণগঞ্জ): ৳${facts.delivery.dhakaSuburbanFeeBdt} (${facts.delivery.estimatedSuburbanDays})\n• সারা বাংলাদেশ: ৳${facts.delivery.outsideDhakaFeeBdt} (${facts.delivery.estimatedOutsideDays})\n• পার্বত্য ও উপকূলীয় জেলা: ৳${facts.delivery.remoteDistrictFeeBdt} (${facts.delivery.estimatedRemoteDays})\n• ৳${facts.delivery.freeDeliveryThresholdBdt} বা তার বেশি অর্ডারে ডেলিভারি ফ্রি! ${facts.delivery.cutoffNoticeBn}`
-        : `Delivery details:\n• Inside Dhaka: ৳${facts.delivery.insideDhakaFeeBdt} (${facts.delivery.estimatedDhakaDays})\n• Dhaka Suburbs (Savar, Gazipur, Narayanganj): ৳${facts.delivery.dhakaSuburbanFeeBdt} (${facts.delivery.estimatedSuburbanDays})\n• Nationwide: ৳${facts.delivery.outsideDhakaFeeBdt} (${facts.delivery.estimatedOutsideDays})\n• Remote / Hill & Coastal Districts: ৳${facts.delivery.remoteDistrictFeeBdt} (${facts.delivery.estimatedRemoteDays})\n• Free delivery nationwide on orders of ৳${facts.delivery.freeDeliveryThresholdBdt}+! ${facts.delivery.cutoffNoticeEn}`,
+      replyText: buildDeliveryOverview(facts, isBn),
       intent: 'delivery',
       actions,
       suggestedReplies: buildContextualSuggestedReplies('delivery', replyLang, params.activeDraft),
@@ -360,8 +414,8 @@ export function generateLiveFallbackReply(params: {
     if (detectedWeight === '250g') {
       return {
         replyText: isBn
-          ? `আমাদের ২৫০ গ্রাম (250g) দেশী ঘিয়ের জারটির মূল্য ৳${facts.pricesBdt['250g']}। বর্তমান স্টকে ${facts.stockJars['250g']}টি জার উপলব্ধ আছে।\n\n৳${facts.delivery.freeDeliveryThresholdBdt} বা তার বেশি অর্ডারে সারা দেশে ডেলিভারি ফ্রি!`
-          : `Our 250g Deshi Gee jar is priced at ৳${facts.pricesBdt['250g']} (${facts.stockJars['250g']} jars in stock).\n\nFree delivery nationwide for orders of ৳${facts.delivery.freeDeliveryThresholdBdt} or more!`,
+          ? `আমাদের ২৫০ গ্রাম (250g) দেশী ঘিয়ের জারটির মূল্য ৳${facts.pricesBdt['250g']}। বর্তমান স্টকে ${facts.stockJars['250g']}টি জার উপলব্ধ আছে।${freeDeliveryLine(facts, true)}`
+          : `Our 250g Deshi Gee jar is priced at ৳${facts.pricesBdt['250g']} (${facts.stockJars['250g']} jars in stock).${freeDeliveryLine(facts, false)}`,
         intent: 'pricing',
         actions,
         productCards: cards,
@@ -372,8 +426,8 @@ export function generateLiveFallbackReply(params: {
     if (detectedWeight === '500g') {
       return {
         replyText: isBn
-          ? `আমাদের ৫০০ গ্রাম (500g) পারিবারিক সাইজের দেশী ঘিয়ের জারটির মূল্য ৳${facts.pricesBdt['500g']}। বর্তমান স্টকে ${facts.stockJars['500g']}টি জার উপলব্ধ আছে।\n\n৳${facts.delivery.freeDeliveryThresholdBdt} বা তার বেশি অর্ডারে সারা দেশে ডেলিভারি ফ্রি!`
-          : `Our 500g Family Kitchen Deshi Gee jar is priced at ৳${facts.pricesBdt['500g']} (${facts.stockJars['500g']} jars in stock).\n\nFree delivery nationwide for orders of ৳${facts.delivery.freeDeliveryThresholdBdt} or more!`,
+          ? `আমাদের ৫০০ গ্রাম (500g) পারিবারিক সাইজের দেশী ঘিয়ের জারটির মূল্য ৳${facts.pricesBdt['500g']}। বর্তমান স্টকে ${facts.stockJars['500g']}টি জার উপলব্ধ আছে।${freeDeliveryLine(facts, true)}`
+          : `Our 500g Family Kitchen Deshi Gee jar is priced at ৳${facts.pricesBdt['500g']} (${facts.stockJars['500g']} jars in stock).${freeDeliveryLine(facts, false)}`,
         intent: 'pricing',
         actions,
         productCards: cards,
@@ -384,8 +438,8 @@ export function generateLiveFallbackReply(params: {
     if (detectedWeight === '1kg') {
       return {
         replyText: isBn
-          ? `আমাদের ১ কেজি (1kg) দেশী ঘিয়ের জারটির মূল্য ৳${facts.pricesBdt['1kg']}। বর্তমান স্টকে ${facts.stockJars['1kg']}টি জার উপলব্ধ আছে।\n\n৳${facts.delivery.freeDeliveryThresholdBdt} বা তার বেশি অর্ডারে সারা দেশে ডেলিভারি ফ্রি!`
-          : `Our 1kg Deshi Gee jar is priced at ৳${facts.pricesBdt['1kg']} (${facts.stockJars['1kg']} jars in stock).\n\nFree delivery nationwide for orders of ৳${facts.delivery.freeDeliveryThresholdBdt} or more!`,
+          ? `আমাদের ১ কেজি (1kg) দেশী ঘিয়ের জারটির মূল্য ৳${facts.pricesBdt['1kg']}। বর্তমান স্টকে ${facts.stockJars['1kg']}টি জার উপলব্ধ আছে।${freeDeliveryLine(facts, true)}`
+          : `Our 1kg Deshi Gee jar is priced at ৳${facts.pricesBdt['1kg']} (${facts.stockJars['1kg']} jars in stock).${freeDeliveryLine(facts, false)}`,
         intent: 'pricing',
         actions,
         productCards: cards,
@@ -396,8 +450,8 @@ export function generateLiveFallbackReply(params: {
 
     return {
       replyText: isBn
-        ? `পাবনার ঐতিহ্যবাহী কাঠের বিলোনার গাওয়া ঘিয়ের বর্তমান মূল্য তালিকা:\n• ২৫০ গ্রাম: ৳${facts.pricesBdt['250g']} (স্টক: ${facts.stockJars['250g']}টি)\n• ৫০০ গ্রাম: ৳${facts.pricesBdt['500g']} (স্টক: ${facts.stockJars['500g']}টি)\n• ১ কেজি: ৳${facts.pricesBdt['1kg']} (স্টক: ${facts.stockJars['1kg']}টি)\n\n৳${facts.delivery.freeDeliveryThresholdBdt} বা তার বেশি অর্ডারে সারা দেশে ডেলিভারি ফ্রি!`
-        : `Current prices for Pabna Grass-Fed Bilona Cow Ghee:\n• 250g: ৳${facts.pricesBdt['250g']} (${facts.stockJars['250g']} in stock)\n• 500g: ৳${facts.pricesBdt['500g']} (${facts.stockJars['500g']} in stock)\n• 1kg: ৳${facts.pricesBdt['1kg']} (${facts.stockJars['1kg']} in stock)\n\nFree delivery nationwide on orders of ৳${facts.delivery.freeDeliveryThresholdBdt} or more!`,
+        ? `পাবনার ঐতিহ্যবাহী কাঠের বিলোনার গাওয়া ঘিয়ের বর্তমান মূল্য তালিকা:\n• ২৫০ গ্রাম: ৳${facts.pricesBdt['250g']} (স্টক: ${facts.stockJars['250g']}টি)\n• ৫০০ গ্রাম: ৳${facts.pricesBdt['500g']} (স্টক: ${facts.stockJars['500g']}টি)\n• ১ কেজি: ৳${facts.pricesBdt['1kg']} (স্টক: ${facts.stockJars['1kg']}টি)${freeDeliveryLine(facts, true)}`
+        : `Current prices for Pabna Grass-Fed Bilona Cow Ghee:\n• 250g: ৳${facts.pricesBdt['250g']} (${facts.stockJars['250g']} in stock)\n• 500g: ৳${facts.pricesBdt['500g']} (${facts.stockJars['500g']} in stock)\n• 1kg: ৳${facts.pricesBdt['1kg']} (${facts.stockJars['1kg']} in stock)${freeDeliveryLine(facts, false)}`,
       intent: 'pricing',
       actions,
       productCards: cards,

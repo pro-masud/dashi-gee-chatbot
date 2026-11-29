@@ -75,6 +75,8 @@ import type { CollectionStatus, CourierPartner, SettlementStatus } from '../lib/
 import { buildOrdersCsv } from '../lib/chatbot/supportEngine';
 import type { RefillReminderDoc } from '../lib/chatbot/types';
 import { formatBdt } from '../data/deshiGeeData';
+import { DELIVERY_FEE_FIELDS, isZoneMarkedFree, unsetDeliveryZones } from '../lib/orders/deliveryFees';
+import { mergeOrderPages, ORDER_PAGE, SUBSCRIBER_PAGE } from '../lib/orders/orderPages';
 import { AdminChatbotPanel } from './AdminChatbotPanel';
 import { AdminEcosystemPanel } from './AdminEcosystemPanel';
 import { HelpInfoButton } from './admin/AdminHelpModal';
@@ -177,7 +179,12 @@ export function AdminDashboardView({
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [reviews, setReviews] = useState<ReviewRecord[]>([]);
   const [ordersTotal, setOrdersTotal] = useState<number | null>(null);
-  const [orderLimit, setOrderLimit] = useState(500);
+  const [ordersHasMore, setOrdersHasMore] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [olderError, setOlderError] = useState('');
+  const olderLoadedRef = useRef(false);
+  const subscriberMaxRef = useRef(SUBSCRIBER_PAGE);
+  const [subscribersHaveMore, setSubscribersHaveMore] = useState(false);
   const [batches, setBatches] = useState<BatchRecord[]>([]);
   const [coupons, setCoupons] = useState<CouponRecord[]>([]);
   const [subscribers, setSubscribers] = useState<SubscriberRecord[]>([]);
@@ -269,7 +276,64 @@ export function AdminDashboardView({
     return () => window.removeEventListener('keydown', onKey);
   }, [mobileNavOpen, selectedOrder]);
 
-  const loadAdminWorkspace = async (limit = orderLimit) => {
+  /** One page of orders from the server API. Null when the API cannot serve it. */
+  const fetchOrderPageFromApi = async (idToken: string, after = '') => {
+    try {
+      const cursor = after ? `&after=${encodeURIComponent(after)}` : '';
+      const res = await fetch(`/api/admin/orders?limit=${ORDER_PAGE}${cursor}`, {
+        headers: { Authorization: `Bearer ${idToken}` },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok || !Array.isArray(data.orders)) return null;
+      return {
+        orders: data.orders as OrderRecord[],
+        totalCount: typeof data.totalCount === 'number' ? (data.totalCount as number) : null,
+        hasMore: data.hasMore === true,
+      };
+    } catch {
+      return null;
+    }
+  };
+
+  const loadOlderOrders = async () => {
+    const last = orders[orders.length - 1];
+    if (!user || !last || loadingOlder) return;
+    setLoadingOlder(true);
+    setOlderError('');
+    try {
+      const idToken = await user.getIdToken();
+      let page = await fetchOrderPageFromApi(idToken, last.orderNumber);
+      const isOwner = !myPerms || myPerms.includes('staff.manage');
+      if (!page && isOwner) {
+        const list = await fetchAdminOrders(ORDER_PAGE, last.orderNumber);
+        page = { orders: list, totalCount: ordersTotal, hasMore: list.length >= ORDER_PAGE };
+      }
+      if (!page) throw new Error('orders unavailable');
+      const older = page.orders;
+      olderLoadedRef.current = true;
+      setOrders((prev) => mergeOrderPages(prev, older));
+      setOrdersTotal(page.totalCount);
+      setOrdersHasMore(page.hasMore);
+    } catch {
+      setOlderError('Could not load older orders. Please try again.');
+    } finally {
+      setLoadingOlder(false);
+    }
+  };
+
+  const loadMoreSubscribers = async () => {
+    const max = subscriberMaxRef.current + SUBSCRIBER_PAGE;
+    try {
+      const list = await fetchAdminSubscribers(max);
+      subscriberMaxRef.current = max;
+      setSubscribers(list);
+      setSubscribersHaveMore(list.length >= max);
+    } catch (err) {
+      console.error('Failed loading subscribers:', err);
+    }
+  };
+
+  const loadAdminWorkspace = async () => {
     setLoadingData(true);
     try {
       const idToken = user ? await user.getIdToken().catch(() => '') : '';
@@ -289,33 +353,33 @@ export function AdminDashboardView({
       const isOwner = !perms || perms.includes('staff.manage');
 
       // Orders: server API first (role-checked). Owners fall back to the legacy client read.
-      let ordList: OrderRecord[] | null = null;
+      let page: Awaited<ReturnType<typeof fetchOrderPageFromApi>> = null;
       if (idToken && (!perms || perms.includes('orders.view'))) {
-        try {
-          const res = await fetch(`/api/admin/orders?limit=${limit}`, { headers: { Authorization: `Bearer ${idToken}` } });
-          const data = await res.json().catch(() => ({}));
-          if (res.ok && data.ok && Array.isArray(data.orders)) {
-            ordList = data.orders as OrderRecord[];
-            setOrdersTotal(typeof data.totalCount === 'number' ? data.totalCount : null);
-          }
-        } catch {
-          ordList = null;
-        }
+        page = await fetchOrderPageFromApi(idToken);
       }
-      if (!ordList && isOwner) ordList = await fetchAdminOrders();
-      setOrders(ordList || []);
+      if (!page && isOwner) {
+        const list = await fetchAdminOrders(ORDER_PAGE);
+        page = { orders: list, totalCount: null, hasMore: list.length >= ORDER_PAGE };
+      }
+      const firstPage = page?.orders || [];
+      // A refresh re-reads the newest page and keeps the older pages already loaded.
+      const keepOlder = olderLoadedRef.current && firstPage.length > 0;
+      setOrders((prev) => (keepOlder ? mergeOrderPages(firstPage, prev) : firstPage));
+      setOrdersTotal(page?.totalCount ?? null);
+      if (!keepOlder) setOrdersHasMore(page?.hasMore === true);
 
       if (isOwner) {
         const [revList, batchList, couponList, subList] = await Promise.all([
           fetchAdminReviews(),
           fetchAllBatches(),
           fetchAdminCoupons(),
-          fetchAdminSubscribers(),
+          fetchAdminSubscribers(subscriberMaxRef.current),
         ]);
         setReviews(revList);
         setBatches(batchList);
         setCoupons(couponList);
         setSubscribers(subList);
+        setSubscribersHaveMore(subList.length >= subscriberMaxRef.current);
 
         const whRes = idToken
           ? await fetch('/api/notifications/status', {
@@ -499,10 +563,13 @@ export function AdminDashboardView({
         stock250g: draftSettings.stock250g >= 0,
         stock500g: draftSettings.stock500g >= 0,
         stock1kg: draftSettings.stock1kg >= 0,
-        insideDhakaFee: draftSettings.insideDhakaFee >= 0,
-        outsideDhakaFee: draftSettings.outsideDhakaFee >= 0,
-        dhakaSuburbanFee: (draftSettings.dhakaSuburbanFee ?? 0) >= 0,
-        remoteDistrictFee: (draftSettings.remoteDistrictFee ?? 0) >= 0,
+        // A charge of 0 is "not set" unless the zone was marked free.
+        ...Object.fromEntries(
+          DELIVERY_FEE_FIELDS.map(({ field }) => [
+            field,
+            (draftSettings[field] ?? 0) > 0 || isZoneMarkedFree(draftSettings, field),
+          ])
+        ),
         freeDeliveryThreshold: draftSettings.freeDeliveryThreshold > 0,
       };
       const rawCutoff = draftSettings.dispatchCutoffHourBst;
@@ -548,6 +615,8 @@ export function AdminDashboardView({
       setSavingSettings(false);
     }
   };
+
+  const unsetZones = unsetDeliveryZones(settings);
 
   const countGroup = (key: Exclude<OrderFilterKey, 'all' | 'manual_review'>) =>
     orders.filter((o) => ORDER_FILTER_GROUPS[key].includes(o.status)).length;
@@ -1389,7 +1458,8 @@ export function AdminDashboardView({
           />
 
           {/* Needs attention */}
-          {(metrics.manualReview > 0 ||
+          {(unsetZones.length > 0 ||
+            metrics.manualReview > 0 ||
             lowStockVariants.length > 0 ||
             refillDueCount > 0 ||
             pendingReviewCount > 0) && (
@@ -1399,6 +1469,15 @@ export function AdminDashboardView({
                 Needs your attention
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
+                {unsetZones.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setTab('store')}
+                    className="rounded-full bg-white px-3 py-1.5 text-xs font-medium text-amber-900 ring-1 ring-amber-200 hover:bg-amber-100"
+                  >
+                    Delivery charge not set, orders refused: {unsetZones.join(', ')}
+                  </button>
+                )}
                 {metrics.manualReview > 0 && (
                   <button
                     type="button"
@@ -1563,30 +1642,29 @@ export function AdminDashboardView({
             }
           />
 
-          {ordersTotal !== null && ordersTotal > orders.length && (
-            <div
-              role="status"
-              className="no-print flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900"
-            >
+          {ordersHasMore ? (
+            <div className="no-print flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900">
               <span>
-                Showing the latest {orders.length} of {ordersTotal} orders. Search, the counts below and CSV
-                export cover only these.
+                Showing the latest {orders.length}
+                {ordersTotal !== null && ordersTotal > orders.length ? ` of ${ordersTotal}` : ''} orders.
+                Search, the counts below and CSV export cover only these.
+                {olderError && <span className="mt-1 block font-medium text-red-700">{olderError}</span>}
               </span>
-              {orderLimit < 1000 && (
-                <button
-                  type="button"
-                  disabled={loadingData}
-                  onClick={() => {
-                    setOrderLimit(1000);
-                    void loadAdminWorkspace(1000);
-                  }}
-                  className="min-h-[36px] rounded-lg border border-amber-400 bg-white px-3 font-medium disabled:opacity-60"
-                >
-                  Load up to 1,000
-                </button>
-              )}
+              <button
+                type="button"
+                disabled={loadingOlder || loadingData}
+                onClick={() => void loadOlderOrders()}
+                className="min-h-[36px] rounded-lg border border-amber-400 bg-white px-3 font-medium disabled:opacity-60"
+              >
+                {loadingOlder ? 'Loading…' : 'Load older orders'}
+              </button>
             </div>
-          )}
+          ) : ordersTotal !== null && ordersTotal > orders.length ? (
+            <div className="no-print rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+              {ordersTotal - orders.length} order(s) are not in this list, usually because they have no
+              order date. Running scripts/backfill-timestamps.mjs adds the missing dates.
+            </div>
+          ) : null}
 
           <div className="no-print space-y-3">
             <div className="relative max-w-md">
@@ -2302,30 +2380,58 @@ export function AdminDashboardView({
               bodyClassName="space-y-4 p-5"
             >
               <div className="grid grid-cols-2 gap-3">
-                <NumberField
-                  label="Dhaka city"
-                  prefix="৳"
-                  value={draftSettings.insideDhakaFee}
-                  onChange={(n) => setDraftSettings({ ...draftSettings, insideDhakaFee: n })}
-                />
-                <NumberField
-                  label="Dhaka suburban"
-                  prefix="৳"
-                  value={draftSettings.dhakaSuburbanFee ?? 0}
-                  onChange={(n) => setDraftSettings({ ...draftSettings, dhakaSuburbanFee: n })}
-                />
-                <NumberField
-                  label="Nationwide"
-                  prefix="৳"
-                  value={draftSettings.outsideDhakaFee}
-                  onChange={(n) => setDraftSettings({ ...draftSettings, outsideDhakaFee: n })}
-                />
-                <NumberField
-                  label="Remote districts"
-                  prefix="৳"
-                  value={draftSettings.remoteDistrictFee ?? 0}
-                  onChange={(n) => setDraftSettings({ ...draftSettings, remoteDistrictFee: n })}
-                />
+                {DELIVERY_FEE_FIELDS.map(({ field, label }) => {
+                  const value = draftSettings[field] ?? 0;
+                  const free = isZoneMarkedFree(draftSettings, field);
+                  return (
+                    <div key={field}>
+                      <NumberField
+                        label={label}
+                        prefix="৳"
+                        value={value}
+                        onChange={(n) => {
+                          // A new amount drops any earlier "free" mark.
+                          const marks = { ...draftSettings.ownerConfirmedFields };
+                          delete marks[field];
+                          setDraftSettings({
+                            ...draftSettings,
+                            [field]: n,
+                            ownerConfirmedFields: marks,
+                          });
+                        }}
+                      />
+                      {value === 0 && (
+                        <>
+                          <label className="mt-1.5 flex min-h-[32px] items-center gap-2 text-xs text-[#5C4B3C]">
+                            <input
+                              type="checkbox"
+                              checked={free}
+                              onChange={(e) => {
+                                // Unticking returns to the saved state, so nothing looks unsaved.
+                                const marks = { ...draftSettings.ownerConfirmedFields };
+                                const before = settings.ownerConfirmedFields?.[field];
+                                if (e.target.checked) marks[field] = true;
+                                else if (before === false) marks[field] = false;
+                                else delete marks[field];
+                                setDraftSettings({
+                                  ...draftSettings,
+                                  [field]: e.target.checked || settings[field] !== undefined ? 0 : undefined,
+                                  ownerConfirmedFields: marks,
+                                });
+                              }}
+                            />
+                            Free delivery in this zone
+                          </label>
+                          {!free && (
+                            <p className="text-xs font-medium text-amber-800">
+                              Not set: orders to this zone are refused.
+                            </p>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <TextField
@@ -2961,7 +3067,8 @@ export function AdminDashboardView({
             <div className="rounded-2xl border border-[rgba(30,23,16,0.12)] bg-[#FFFDF9] p-6">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="font-display text-lg font-semibold">
-                  Newsletter Subscribers ({subscribers.length})
+                  Newsletter Subscribers ({subscribers.length}
+                  {subscribersHaveMore ? '+' : ''})
                 </h2>
                 <HelpInfoButton section="subscribers" />
               </div>
@@ -2976,6 +3083,15 @@ export function AdminDashboardView({
                   <li className="py-4 text-[#635647]">No subscribers yet.</li>
                 )}
               </ul>
+              {subscribersHaveMore && (
+                <button
+                  type="button"
+                  onClick={() => void loadMoreSubscribers()}
+                  className="mt-3 min-h-[36px] rounded-lg border border-[rgba(30,23,16,0.18)] bg-white px-3 text-xs font-medium"
+                >
+                  Load more subscribers
+                </button>
+              )}
             </div>
           </div>
         </div>

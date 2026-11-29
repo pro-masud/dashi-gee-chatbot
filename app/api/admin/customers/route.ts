@@ -2,21 +2,24 @@ import { computeCustomers } from '../../../../src/lib/customers/customers';
 import { normalizeBangladeshPhone } from '../../../../src/lib/leads/leads';
 import { roleHasPermission } from '../../../../src/lib/auth/permissions';
 import { handleAdminError, jsonError, jsonOk, requireAdmin } from '../../../../src/lib/server/adminApi';
-import { listOrdersForAdmin, readCustomerNotes, saveCustomerNote } from '../../../../src/lib/server/ordersAdminRepository';
+import { listAllOrdersForAdmin, readCustomerNotes, saveCustomerNote } from '../../../../src/lib/server/ordersAdminRepository';
 
 export const dynamic = 'force-dynamic';
 
-const CUSTOMER_ORDER_LIMIT = 1000;
+const CUSTOMER_ORDER_LIMIT = 10_000;
 
 /** GET /api/admin/customers — customers derived from orders (money columns only with finance.view). */
 export async function GET(request: Request) {
   const auth = await requireAdmin(request, { permission: 'orders.view' });
   if ('response' in auth) return auth.response;
   try {
-    const [orders, notes] = await Promise.all([listOrdersForAdmin(CUSTOMER_ORDER_LIMIT), readCustomerNotes()]);
+    const [{ orders, truncated }, notes] = await Promise.all([
+      listAllOrdersForAdmin(CUSTOMER_ORDER_LIMIT),
+      readCustomerNotes(),
+    ]);
     const customers = computeCustomers(orders, { includeMoney: roleHasPermission(auth.actor.role, 'finance.view') });
     // Customers are derived from the latest orders only; say so when older ones were left out.
-    return jsonOk({ customers, notes, truncated: orders.length >= CUSTOMER_ORDER_LIMIT });
+    return jsonOk({ customers, notes, truncated });
   } catch (err) {
     return handleAdminError(err);
   }

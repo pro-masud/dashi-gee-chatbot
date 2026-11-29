@@ -2,7 +2,7 @@ import type { BatchRecord, StoreSettingsDoc } from '../storeTypes';
 import { getBusinessHoursStatus } from '../chatbot/security';
 import { CHATBOT_BUILD_CONFIG } from '../chatbot/build-config';
 import { formatKnowledgeDataFence } from '../chatbot/hybridRag';
-import { buildStoreFactsSnapshot, type StoreFactsSnapshot } from '../chatbot/storeFacts';
+import { buildStoreFactsSnapshot, formatZoneFee, type StoreFactsSnapshot } from '../chatbot/storeFacts';
 import type { ChatbotConfigDoc, ChatbotFaqDoc } from '../chatbot/types';
 
 export interface SystemPromptRuntimeData {
@@ -104,7 +104,7 @@ const SYSTEM_PROMPT_TEMPLATE = `
 - Directions: {{DIRECTIONS_LINK}}
 - Business Hours: {{HOURS}}
 - Delivery Table: {{DELIVERY_TABLE}}
-- Free Delivery Threshold: ৳{{FREE_DELIVERY_THRESHOLD}}
+- Free Delivery Threshold: {{FREE_DELIVERY_THRESHOLD}}
 - Payment Methods: {{PAYMENT_METHODS}}
 - Return Policy: {{RETURN_POLICY}}
 - Approved Claims: {{APPROVED_CLAIMS}}
@@ -151,7 +151,8 @@ export function buildSystemPrompt(runtimeData: SystemPromptRuntimeData): string 
         : 'Warm, respectful Bangladeshi hospitality tone.';
 
   const productTable = `250g = ৳${facts.pricesBdt['250g']} (Stock: ${facts.stockJars['250g']} jars) | 500g = ৳${facts.pricesBdt['500g']} (Stock: ${facts.stockJars['500g']} jars) | 1kg = ৳${facts.pricesBdt['1kg']} (Stock: ${facts.stockJars['1kg']} jars)`;
-  const deliveryTable = `Inside Dhaka = ৳${facts.delivery.insideDhakaFeeBdt} (${facts.delivery.estimatedDhakaDays}) | Dhaka Suburbs (Savar/Gazipur/Narayanganj) = ৳${facts.delivery.dhakaSuburbanFeeBdt} (${facts.delivery.estimatedSuburbanDays}) | Nationwide = ৳${facts.delivery.outsideDhakaFeeBdt} (${facts.delivery.estimatedOutsideDays}) | Remote/Hill/Coastal = ৳${facts.delivery.remoteDistrictFeeBdt} (${facts.delivery.estimatedRemoteDays}) | Cutoff: ${facts.delivery.cutoffNoticeEn}`;
+  const zoneFee = (fee: number | null) => formatZoneFee(fee, 'en');
+  const deliveryTable = `Inside Dhaka = ${zoneFee(facts.delivery.insideDhakaFeeBdt)} (${facts.delivery.estimatedDhakaDays}) | Dhaka Suburbs (Savar/Gazipur/Narayanganj) = ${zoneFee(facts.delivery.dhakaSuburbanFeeBdt)} (${facts.delivery.estimatedSuburbanDays}) | Nationwide = ${zoneFee(facts.delivery.outsideDhakaFeeBdt)} (${facts.delivery.estimatedOutsideDays}) | Remote/Hill/Coastal = ${zoneFee(facts.delivery.remoteDistrictFeeBdt)} (${facts.delivery.estimatedRemoteDays}) | Cutoff: ${facts.delivery.cutoffNoticeEn} | A charge marked "not set yet" is not free: never quote an amount for it and do not take the order; offer a callback.`;
   const paymentMethods = `Cash on Delivery (COD available nationwide); bKash (${facts.payments.bkashNumber}); Nagad (${facts.payments.nagadNumber})`;
 
   const fencedKnowledge = formatKnowledgeDataFence({
@@ -193,7 +194,10 @@ export function buildSystemPrompt(runtimeData: SystemPromptRuntimeData): string 
     '{{DIRECTIONS_LINK}}': facts.contact.directionsUrl || 'Unavailable',
     '{{HOURS}}': `${config.businessHours} | Current Time: ${hours.currentTimeBst} (${hours.isOpenNow ? 'OPEN' : 'CLOSED'})`,
     '{{DELIVERY_TABLE}}': deliveryTable,
-    '{{FREE_DELIVERY_THRESHOLD}}': String(facts.delivery.freeDeliveryThresholdBdt),
+    '{{FREE_DELIVERY_THRESHOLD}}':
+      facts.delivery.freeDeliveryThresholdBdt > 0
+        ? `৳${facts.delivery.freeDeliveryThresholdBdt}`
+        : 'No free delivery offer',
     '{{PAYMENT_METHODS}}': paymentMethods,
     '{{RETURN_POLICY}}': `${facts.policies.returnPolicy} ${facts.policies.replacementPolicy}`.trim(),
     '{{FAQ_LIST}}': fencedKnowledge,

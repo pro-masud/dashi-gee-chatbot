@@ -13,6 +13,13 @@ export interface DiscountTerms {
   freeDelivery?: boolean;
 }
 
+/** Shown when a charge is due for a zone the owner has not priced; such an order is refused. */
+export const DELIVERY_FEE_MISSING = {
+  code: 'delivery_fee_not_configured',
+  en: 'The delivery charge for this area is not set yet, so it cannot be ordered online. Please request a callback and our team will confirm the charge.',
+  bn: 'এই এলাকার ডেলিভারি চার্জ এখনো নির্ধারিত হয়নি, তাই অনলাইনে অর্ডার নেওয়া যাচ্ছে না। কলব্যাক রিকোয়েস্ট করুন, আমাদের টিম চার্জ জানিয়ে দেবে।',
+} as const;
+
 /** Delivery is free above the store's threshold (0 = no threshold) or with a free-delivery coupon. */
 export function resolveDeliveryFee(params: {
   subtotalBdt: number;

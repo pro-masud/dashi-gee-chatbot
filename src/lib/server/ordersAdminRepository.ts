@@ -32,21 +32,29 @@ export async function readPaymentProof(orderNumber: string): Promise<string> {
   }
 }
 
+/** The most orders one read returns. */
+export const ORDER_PAGE_MAX = 1000;
+
 /**
- * Orders for the admin list, read with the Admin SDK so role checks happen on the server.
- * Heavy fields (payment proof images) are dropped; timestamps become ISO strings.
+ * Orders for the admin list, newest first, read with the Admin SDK so role checks happen on the
+ * server. `after` is the order number of the last row already shown. Heavy fields (payment proof
+ * images) are dropped; timestamps become ISO strings.
  */
-export async function listOrdersForAdmin(limit = 500): Promise<OrderRecord[]> {
+export async function listOrdersForAdmin(limit = 500, after = ''): Promise<OrderRecord[]> {
   try {
-    const snap = await getAdminDb()
-      .collection('orders')
-      .orderBy('createdAt', 'desc')
-      .limit(Math.min(Math.max(limit, 1), 1000))
-      .get();
+    const orders = getAdminDb().collection('orders');
+    let query = orders.orderBy('createdAt', 'desc');
+    if (after) {
+      const cursor = await orders.doc(after).get();
+      if (!cursor.exists) return [];
+      query = query.startAfter(cursor);
+    }
+    const snap = await query.limit(Math.min(Math.max(limit, 1), ORDER_PAGE_MAX)).get();
     return snap.docs.map((doc) => {
       const d = doc.data();
       return {
         ...d,
+        orderNumber: String(d.orderNumber || doc.id),
         paymentProofData: '',
         createdAt: tsToIso(d.createdAt),
         updatedAt: tsToIso(d.updatedAt),
@@ -56,6 +64,23 @@ export async function listOrdersForAdmin(limit = 500): Promise<OrderRecord[]> {
     if (isAdminSdkCredentialOrIamError(err)) throw new AdminSdkUnavailableError();
     throw err;
   }
+}
+
+/** Orders read page by page up to `maxOrders`; `truncated` says older ones were left out. */
+export async function listAllOrdersForAdmin(
+  maxOrders = 10_000,
+  pageSize = ORDER_PAGE_MAX
+): Promise<{ orders: OrderRecord[]; truncated: boolean }> {
+  const orders: OrderRecord[] = [];
+  let after = '';
+  while (orders.length < maxOrders) {
+    const wanted = Math.min(pageSize, ORDER_PAGE_MAX, maxOrders - orders.length);
+    const page = await listOrdersForAdmin(wanted, after);
+    orders.push(...page);
+    if (page.length < wanted) return { orders, truncated: false };
+    after = page[page.length - 1].orderNumber;
+  }
+  return { orders, truncated: true };
 }
 
 export async function readCustomerNotes(): Promise<Record<string, { note: string; updatedAtIso: string; updatedBy: string }>> {

@@ -6,6 +6,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  limit,
   orderBy,
   query,
   serverTimestamp,
@@ -437,11 +438,16 @@ export async function deleteAdminChatbotKbDoc(docId: string): Promise<void> {
   }
 }
 
-export async function fetchAdminChatbotLogs(): Promise<ChatbotLogRecord[]> {
+/** How many rows each chatbot admin list reads at first, and adds per "load older". */
+export const ADMIN_LIST_PAGE = { logs: 300, tickets: 500, feedback: 200 } as const;
+
+export async function fetchAdminChatbotLogs(
+  max: number = ADMIN_LIST_PAGE.logs
+): Promise<ChatbotLogRecord[]> {
   try {
-    const q = query(collection(db, 'chatbot_logs'), orderBy('createdAt', 'desc'));
+    const q = query(collection(db, 'chatbot_logs'), orderBy('createdAt', 'desc'), limit(max));
     const snap = await getDocs(q);
-    return snap.docs.slice(0, 300).map((d) => ({
+    return snap.docs.map((d) => ({
       id: d.id,
       ...(d.data() as Omit<ChatbotLogRecord, 'id'>),
     }));
@@ -468,11 +474,14 @@ export async function deleteChatbotLogEntry(logId: string): Promise<void> {
   }
 }
 
-export async function fetchAdminSupportRequests(): Promise<ChatbotSupportRequestRecord[]> {
+export async function fetchAdminSupportRequests(
+  max: number = ADMIN_LIST_PAGE.tickets
+): Promise<ChatbotSupportRequestRecord[]> {
   try {
     const q = query(
       collection(db, 'chatbot_support_requests'),
-      orderBy('createdAt', 'desc')
+      orderBy('createdAt', 'desc'),
+      limit(max)
     );
     const snap = await getDocs(q);
     return snap.docs.map((d) => ({
@@ -498,11 +507,13 @@ export async function updateSupportRequestStatus(
   }
 }
 
-export async function fetchAdminChatbotFeedback(): Promise<ChatbotFeedbackDoc[]> {
+export async function fetchAdminChatbotFeedback(
+  max: number = ADMIN_LIST_PAGE.feedback
+): Promise<ChatbotFeedbackDoc[]> {
   try {
-    const q = query(collection(db, 'chatbot_feedback'), orderBy('createdAt', 'desc'));
+    const q = query(collection(db, 'chatbot_feedback'), orderBy('createdAt', 'desc'), limit(max));
     const snap = await getDocs(q);
-    return snap.docs.slice(0, 200).map((d) => ({
+    return snap.docs.map((d) => ({
       id: d.id,
       ...(d.data() as Omit<ChatbotFeedbackDoc, 'id'>),
     }));

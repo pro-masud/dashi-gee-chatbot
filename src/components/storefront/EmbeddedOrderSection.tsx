@@ -1,6 +1,6 @@
 'use client';
 
-import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   AlertCircle,
@@ -44,6 +44,7 @@ import {
   getFreshStockForWeight,
   validateFreshCheckoutInput,
 } from '../../data/freshStorefrontContent';
+import { DELIVERY_FEE_MISSING } from '../../lib/orders/money';
 import { trackStoreEvent } from '../../lib/analytics';
 import { checkoutRequestId, clearCheckoutAttempt } from '../../lib/orders/checkoutAttempt';
 import { ResilientImage } from '../ResilientImage';
@@ -77,6 +78,7 @@ export function EmbeddedOrderSection({
 }: EmbeddedOrderSectionProps) {
   const bn = lang === 'bn';
   const orderingReady = isStorefrontOrderingReady(settings);
+  const feeNoticeRef = useRef<HTMLDivElement>(null);
 
   const [customerName, setCustomerName] = useState('');
   const [phone, setPhone] = useState('');
@@ -138,6 +140,9 @@ export function EmbeddedOrderSection({
     appliedCoupon && (totals.subtotalBdt ?? 0) < (appliedCoupon.minSubtotalBdt ?? 0)
       ? appliedCoupon.minSubtotalBdt
       : 0;
+
+  // A charge is due for this area but the owner has not set it, so the order cannot be taken.
+  const feeMissing = orderingReady && totals.subtotalBdt !== null && totals.deliveryFeeBdt === null;
 
   const hasBkash = hasValidRealPhone(settings.bkashNumber);
   const hasNagad = hasValidRealPhone(settings.nagadNumber);
@@ -229,6 +234,13 @@ export function EmbeddedOrderSection({
           ? 'এই সাইজের মূল্য এখনো নির্ধারিত হয়নি। অনুগ্রহ করে অন্য সাইজ বেছে নিন।'
           : 'The price for this jar size is not set yet. Please choose another size.'
       );
+      return;
+    }
+
+    if (feeMissing) {
+      // The notice above the button already explains why; take the customer to it.
+      setFormError('');
+      feeNoticeRef.current?.focus();
       return;
     }
 
@@ -387,8 +399,8 @@ export function EmbeddedOrderSection({
                   >
                     {totals.deliveryFeeBdt === null
                       ? bn
-                        ? 'চেকআউটে নির্ধারিত'
-                        : 'Calculated at checkout'
+                        ? 'এখনো নির্ধারিত হয়নি'
+                        : 'Not set yet'
                       : totals.isFreeDelivery
                         ? bn
                           ? 'ফ্রি'
@@ -404,9 +416,13 @@ export function EmbeddedOrderSection({
                   <span className="shrink-0 font-display text-2xl font-extrabold whitespace-nowrap text-[#16673A] tabular-nums">
                     {totals.totalBdt !== null
                       ? formatPrice(totals.totalBdt)
-                      : bn
-                        ? 'মূল্য হালনাগাদ হচ্ছে'
-                        : 'Temporarily unavailable'}
+                      : feeMissing
+                        ? bn
+                          ? 'ডেলিভারি চার্জ বাকি'
+                          : 'Charge pending'
+                        : bn
+                          ? 'মূল্য হালনাগাদ হচ্ছে'
+                          : 'Temporarily unavailable'}
                   </span>
                 </div>
               </div>
@@ -948,6 +964,24 @@ export function EmbeddedOrderSection({
                   >
                     <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#D93F34]" />
                     <span>{formError}</span>
+                  </div>
+                )}
+
+                {feeMissing && (
+                  <div
+                    ref={feeNoticeRef}
+                    tabIndex={-1}
+                    role="status"
+                    className="rounded-xl border border-[#F0DCA8] bg-[#FFF9EA] px-4 py-3 text-sm font-medium text-[#6B4E00]"
+                  >
+                    <p>{DELIVERY_FEE_MISSING[lang]}</p>
+                    <button
+                      type="button"
+                      onClick={onOpenCallback}
+                      className="inline-flex min-h-[44px] items-center font-bold underline underline-offset-2"
+                    >
+                      {bn ? 'কলব্যাক অনুরোধ করুন' : 'Request a callback'}
+                    </button>
                   </div>
                 )}
 

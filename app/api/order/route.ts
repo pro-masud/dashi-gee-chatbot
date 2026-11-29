@@ -1,3 +1,4 @@
+import { DELIVERY_FEE_MISSING } from '../../../src/lib/orders/money';
 import { disabledSlotsInOrder } from '../../../src/lib/packages/packages';
 import { getEnabledSlotsBestEffort } from '../../../src/lib/server/packagesRepository';
 import { reportOrderEvent } from '../../../src/lib/server/metaCapi';
@@ -312,6 +313,18 @@ export async function POST(request: Request) {
         error: bn
           ? `${weightsList} জারের মূল্য এখনো নির্ধারিত হয়নি। অনুগ্রহ করে অন্য সাইজ বেছে নিন।`
           : `The price for ${weightsList} is not set yet. Please choose another jar size.`,
+      },
+      409
+    );
+  }
+
+  if (livePricing.deliveryFeeMissing) {
+    return jsonResp(
+      {
+        ok: false,
+        code: DELIVERY_FEE_MISSING.code,
+        deliveryZone: zoneCheck.deliveryZone,
+        error: bn ? DELIVERY_FEE_MISSING.bn : DELIVERY_FEE_MISSING.en,
       },
       409
     );

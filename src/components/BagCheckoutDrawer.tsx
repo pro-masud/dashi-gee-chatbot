@@ -44,7 +44,7 @@ import {
 } from '../data/deshiGeeData';
 import { trackStoreEvent } from '../lib/analytics';
 import { isValidBangladeshPhone, normalizeBangladeshPhone } from '../lib/phone';
-import { computeOrderMoney } from '../lib/orders/money';
+import { computeOrderMoney, DELIVERY_FEE_MISSING } from '../lib/orders/money';
 import { checkoutRequestId, clearCheckoutAttempt } from '../lib/orders/checkoutAttempt';
 import { ResilientImage } from './ResilientImage';
 
@@ -65,6 +65,7 @@ interface BagCheckoutDrawerProps {
   lastConfirmedOrder: OrderRecord | null;
   onOrderConfirmed: (order: OrderRecord) => void;
   onNavigateTrack: (orderNumber: string, phone: string) => void;
+  onRequestCallback: () => void;
 }
 
 type DrawerStep = 'bag' | 'checkout' | 'confirmed';
@@ -83,6 +84,7 @@ export function BagCheckoutDrawer({
   lastConfirmedOrder,
   onOrderConfirmed,
   onNavigateTrack,
+  onRequestCallback,
 }: BagCheckoutDrawerProps) {
   const [step, setStep] = useState<DrawerStep>('bag');
   const [confirmRemoveWeight, setConfirmRemoveWeight] = useState<WeightKey | null>(null);
@@ -101,6 +103,7 @@ export function BagCheckoutDrawer({
   const [couponLoading, setCouponLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
+  const feeNoticeRef = useRef<HTMLDivElement>(null);
   const [onlineGateways, setOnlineGateways] = useState<{
     sslcommerz: boolean;
     bkash: boolean;
@@ -334,6 +337,9 @@ export function BagCheckoutDrawer({
     coupon: eligibleCoupon,
   });
   const deliveryFee = cart.length === 0 ? 0 : money.deliveryFeeBdt;
+  // A charge is due for this area but the owner has not set it, so the order cannot be taken.
+  const feeMissing =
+    subtotal > 0 && confirmedZoneFee === null && !qualifiesFree && !eligibleCoupon?.freeDelivery;
 
   const estimatedDeliveryWindow =
     deliveryZone === 'dhaka'
@@ -493,6 +499,13 @@ export function BagCheckoutDrawer({
           ? 'অনলাইন অর্ডার এখন সাময়িকভাবে অনুপলব্ধ। কোনো অর্ডার তৈরি হয়নি — অনুগ্রহ করে কিছুক্ষণ পর আবার চেষ্টা করুন।'
           : 'Ordering is temporarily unavailable right now. No order was placed — please try again shortly.'
       );
+      return;
+    }
+
+    if (feeMissing) {
+      // The notice above the button already explains why; take the customer to it.
+      setFormError('');
+      feeNoticeRef.current?.focus();
       return;
     }
 
@@ -1271,7 +1284,15 @@ export function BagCheckoutDrawer({
                   {bn ? 'ডেলিভারি' : 'Delivery'} ({districtLabel(district, lang)})
                 </span>
                 <span className="font-mono tabular-nums">
-                  {deliveryFee === 0 ? (bn ? 'ফ্রি' : 'Free') : formatBdt(deliveryFee)}
+                  {feeMissing
+                    ? bn
+                      ? 'এখনো নির্ধারিত হয়নি'
+                      : 'Not set yet'
+                    : deliveryFee === 0
+                      ? bn
+                        ? 'ফ্রি'
+                        : 'Free'
+                      : formatBdt(deliveryFee)}
                 </span>
               </div>
               {totalDiscount > 0 && (
@@ -1285,10 +1306,28 @@ export function BagCheckoutDrawer({
               <div className="flex justify-between pt-1.5 text-base font-semibold text-[var(--c-ink)]">
                 <span>{bn ? 'সর্বমোট' : 'Final Payable'}</span>
                 <span className="font-mono tabular-nums text-[var(--c-gold-text)]">
-                  {formatBdt(grandTotal)}
+                  {feeMissing ? (bn ? 'চার্জ বাকি' : 'Charge pending') : formatBdt(grandTotal)}
                 </span>
               </div>
             </div>
+
+            {feeMissing && (
+              <div
+                ref={feeNoticeRef}
+                tabIndex={-1}
+                role="status"
+                className="mt-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900"
+              >
+                <p>{DELIVERY_FEE_MISSING[lang]}</p>
+                <button
+                  type="button"
+                  onClick={onRequestCallback}
+                  className="inline-flex min-h-[44px] items-center font-bold underline underline-offset-2"
+                >
+                  {bn ? 'কলব্যাক অনুরোধ করুন' : 'Request a callback'}
+                </button>
+              </div>
+            )}
 
             {step === 'checkout' && formError && (
               <div
@@ -1306,7 +1345,8 @@ export function BagCheckoutDrawer({
                 onClick={handleProceedCheckout}
                 className="btn-primary mt-3.5 min-h-[50px] w-full"
               >
-                {bn ? 'চেকআউটে এগিয়ে যান' : 'Proceed to Checkout'} · {formatBdt(grandTotal)}
+                {bn ? 'চেকআউটে এগিয়ে যান' : 'Proceed to Checkout'}
+                {feeMissing ? '' : ` · ${formatBdt(grandTotal)}`}
               </button>
             ) : (
               <button
@@ -1321,7 +1361,7 @@ export function BagCheckoutDrawer({
                     ? bn
                       ? 'অর্ডার জমা হচ্ছে...'
                       : 'Recording Order...'
-                    : `${bn ? 'অর্ডার নিশ্চিত করুন' : 'Place Order'} · ${formatBdt(grandTotal)}`}
+                    : `${bn ? 'অর্ডার নিশ্চিত করুন' : 'Place Order'}${feeMissing ? '' : ` · ${formatBdt(grandTotal)}`}`}
                 </span>
               </button>
             )}

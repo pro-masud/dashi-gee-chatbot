@@ -17,8 +17,11 @@ import {
   getDocFromServer,
   getDocs,
   getFirestore,
+  limit,
   orderBy,
   query,
+  QueryConstraint,
+  startAfter,
   serverTimestamp,
   setDoc,
   updateDoc,
@@ -27,6 +30,7 @@ import {
   runTransaction,
 } from 'firebase/firestore';
 import { mergeSettingsForSave, type StockConflict } from './inventory/staleSave';
+import { resolveFreeZones } from './orders/deliveryFees';
 import firebaseConfig from '../../firebase-applet-config.json';
 import { normalizeBangladeshPhone } from './phone';
 
@@ -298,6 +302,7 @@ export async function saveStoreSettings(
   const opened = openedWith as unknown as Record<string, unknown>;
   const ref = doc(db, 'store_settings', 'main');
   let saved: StoreSettingsDoc = settings;
+  let savesFreeZone = false;
 
   try {
     await runTransaction(db, async (tx) => {
@@ -312,11 +317,33 @@ export async function saveStoreSettings(
         }
         throw new StoreSettingsConflictError(merged.conflicts, latest as unknown as StoreSettingsDoc);
       }
-      saved = { ...settings, ...(merged.values as Partial<StoreSettingsDoc>) };
-      tx.set(ref, { ...withRequiredSettingsDefaults(merged.values), updatedAt: serverTimestamp() });
+      const freeZones = resolveFreeZones({
+        entered: settings,
+        opened: openedWith,
+        live,
+        saved: merged.values,
+      });
+      savesFreeZone = Object.keys(freeZones).length > 0;
+      saved = {
+        ...settings,
+        ...(merged.values as Partial<StoreSettingsDoc>),
+        // Zones with a charge are confirmed by their value, so only free zones carry a mark.
+        ownerConfirmedFields: freeZones,
+      };
+      // Written only when needed, so ordinary saves work with the previously deployed rules.
+      tx.set(ref, {
+        ...withRequiredSettingsDefaults(merged.values),
+        ...(savesFreeZone ? { ownerConfirmedFields: freeZones } : {}),
+        updatedAt: serverTimestamp(),
+      });
     });
   } catch (error) {
     if (error instanceof StoreSettingsConflictError) throw error;
+    if (savesFreeZone && (error as { code?: string })?.code === 'permission-denied') {
+      throw new Error(
+        'Nothing was saved. Free delivery for a zone needs the updated firestore.rules to be deployed first. Deploy the rules, or untick the free delivery box and save again.'
+      );
+    }
     handleFirestoreError(error, OperationType.WRITE, path);
   }
 
@@ -512,10 +539,15 @@ export async function subscribeNewsletterEmail(
 }
 
 // --- ADMIN OPERATIONS ---
-export async function fetchAdminOrders(): Promise<OrderRecord[]> {
+export async function fetchAdminOrders(pageSize = 500, after = ''): Promise<OrderRecord[]> {
   try {
-    const q = query(collection(db, 'orders'), orderBy('createdAt', 'desc'));
-    const snap = await getDocs(q);
+    const constraints: QueryConstraint[] = [orderBy('createdAt', 'desc')];
+    if (after) {
+      const cursor = await getDoc(doc(db, 'orders', after));
+      if (!cursor.exists()) return [];
+      constraints.push(startAfter(cursor));
+    }
+    const snap = await getDocs(query(collection(db, 'orders'), ...constraints, limit(pageSize)));
     return snap.docs.map((d) => d.data() as OrderRecord);
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, 'orders');
@@ -601,9 +633,9 @@ export async function saveAdminCoupon(coupon: CouponRecord): Promise<void> {
   }
 }
 
-export async function fetchAdminSubscribers(): Promise<SubscriberRecord[]> {
+export async function fetchAdminSubscribers(max = 500): Promise<SubscriberRecord[]> {
   try {
-    const snap = await getDocs(collection(db, 'subscribers'));
+    const snap = await getDocs(query(collection(db, 'subscribers'), limit(max)));
     return snap.docs.map((d) => ({
       id: d.id,
       ...(d.data() as Omit<SubscriberRecord, 'id'>),

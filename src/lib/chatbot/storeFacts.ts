@@ -31,10 +31,10 @@ export interface StoreFactsSnapshot {
     '1kg': number;
   };
   delivery: {
-    insideDhakaFeeBdt: number;
-    dhakaSuburbanFeeBdt: number;
-    outsideDhakaFeeBdt: number;
-    remoteDistrictFeeBdt: number;
+    insideDhakaFeeBdt: number | null;
+    dhakaSuburbanFeeBdt: number | null;
+    outsideDhakaFeeBdt: number | null;
+    remoteDistrictFeeBdt: number | null;
     freeDeliveryThresholdBdt: number;
     estimatedDhakaDays: string;
     estimatedSuburbanDays: string;
@@ -98,6 +98,13 @@ function isPlaceholderValue(val: string): boolean {
   return isPlaceholderContactValue(val);
 }
 
+/** How a zone's delivery charge is written in chat text; null means the owner has not set it. */
+export function formatZoneFee(feeBdt: number | null, lang: 'bn' | 'en'): string {
+  if (feeBdt === null) return lang === 'bn' ? 'এখনো নির্ধারিত হয়নি' : 'not set yet';
+  if (feeBdt === 0) return lang === 'bn' ? 'ফ্রি' : 'free';
+  return `৳${feeBdt}`;
+}
+
 export function detectStoreFactConflicts(params: {
   settings: StoreSettingsDoc;
   config: ChatbotConfigDoc;
@@ -148,10 +155,10 @@ export function buildStoreFactsSnapshot(params: {
   const price500g = getConfirmedPriceForWeight(settings, '500g') ?? 0;
   const price1kg = getConfirmedPriceForWeight(settings, '1kg') ?? 0;
 
-  const insideDhakaFee = getConfirmedDeliveryFeeForZone(settings, 'dhaka') ?? 0;
-  const dhakaSuburbanFee = getConfirmedDeliveryFeeForZone(settings, 'suburban') ?? 0;
-  const outsideDhakaFee = getConfirmedDeliveryFeeForZone(settings, 'nationwide') ?? 0;
-  const remoteDistrictFee = getConfirmedDeliveryFeeForZone(settings, 'remote') ?? 0;
+  const insideDhakaFee = getConfirmedDeliveryFeeForZone(settings, 'dhaka');
+  const dhakaSuburbanFee = getConfirmedDeliveryFeeForZone(settings, 'suburban');
+  const outsideDhakaFee = getConfirmedDeliveryFeeForZone(settings, 'nationwide');
+  const remoteDistrictFee = getConfirmedDeliveryFeeForZone(settings, 'remote');
 
   const freeDeliveryThreshold = isStoreFieldConfirmed(settings, 'freeDeliveryThreshold')
     ? Math.round(settings.freeDeliveryThreshold)
@@ -304,7 +311,7 @@ export function getSeededVerifiedMonetaryAmounts(facts: StoreFactsSnapshot): Set
     facts.delivery.remoteDistrictFeeBdt,
     facts.delivery.freeDeliveryThresholdBdt,
   ]) {
-    if (Number.isFinite(val) && val > 0) {
+    if (val !== null && Number.isFinite(val) && val > 0) {
       seeded.add(Math.round(val));
     }
   }

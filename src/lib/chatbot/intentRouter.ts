@@ -425,7 +425,7 @@ export function recommendJarVariant(
 
   const priceBdt = priceMap[effectiveWeight];
   const threshold = Math.round(settings.freeDeliveryThreshold);
-  const shortfall = Math.max(0, threshold - priceBdt);
+  const shortfall = threshold > 0 ? Math.max(0, threshold - priceBdt) : 0;
 
   const reasonMapEn: Record<WeightKey, string> = {
     '250g': 'Best first-time trial jar or solo kitchen starter size.',
@@ -451,7 +451,7 @@ export function recommendJarVariant(
     priceBdt,
     stockJars: stockMap[effectiveWeight],
     alternativeWeight,
-    qualifiesFreeDelivery: shortfall === 0,
+    qualifiesFreeDelivery: threshold > 0 && shortfall === 0,
     freeDeliveryThresholdBdt: threshold,
     shortfallForFreeDeliveryBdt: shortfall,
     reasonEn: `${reasonMapEn[effectiveWeight]}${outOfStockNoteEn}`,

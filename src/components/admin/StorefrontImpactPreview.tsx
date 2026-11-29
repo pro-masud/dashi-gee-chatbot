@@ -22,6 +22,7 @@ import {
   type WeightKey,
 } from '../../lib/storeTypes';
 import { formatBdt } from '../../data/deshiGeeData';
+import { DELIVERY_FEE_FIELDS, isZoneMarkedFree } from '../../lib/orders/deliveryFees';
 
 interface StorefrontImpactPreviewProps {
   savedSettings: StoreSettingsDoc;
@@ -93,15 +94,15 @@ export function StorefrontImpactPreview({
       'stock250g',
       'stock500g',
       'stock1kg',
-      'insideDhakaFee',
-      'dhakaSuburbanFee',
-      'outsideDhakaFee',
-      'remoteDistrictFee',
       'freeDeliveryThreshold',
     ];
     for (const f of numericFields) {
       const v = Number(draftSettings[f] || 0);
       confirmed[f] = Number.isFinite(v) && v > 0;
+    }
+    for (const { field } of DELIVERY_FEE_FIELDS) {
+      confirmed[field] =
+        Number(draftSettings[field] || 0) > 0 || isZoneMarkedFree(draftSettings, field);
     }
     return { ...draftSettings, ownerConfirmedFields: confirmed };
   }, [draftSettings]);
@@ -109,8 +110,13 @@ export function StorefrontImpactPreview({
   const diffs = useMemo<DiffItem[]>(() => {
     const changes: DiffItem[] = [];
     for (const item of TRACKED_FIELDS) {
-      const before = formatSettingVal(savedSettings[item.key], item.isCurrency);
-      const after = formatSettingVal(draftSettings[item.key], item.isCurrency);
+      const feeField = DELIVERY_FEE_FIELDS.find(({ field }) => field === item.key)?.field;
+      const show = (source: StoreSettingsDoc) =>
+        feeField && isZoneMarkedFree(source, feeField)
+          ? 'Free delivery'
+          : formatSettingVal(source[item.key], item.isCurrency);
+      const before = show(savedSettings);
+      const after = show(draftSettings);
       if (before !== after) {
         changes.push({
           label: item.label,

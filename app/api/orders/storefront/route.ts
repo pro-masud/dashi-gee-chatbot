@@ -1,5 +1,6 @@
 import { createHash } from 'crypto';
 import { NextResponse } from 'next/server';
+import { DELIVERY_FEE_MISSING } from '../../../../src/lib/orders/money';
 import {
   getEffectiveMaxJarsPerOrder,
   isStorefrontOrderingReady,
@@ -301,6 +302,13 @@ export async function POST(request: Request) {
       409,
       { code: 'price_not_configured', unpricedWeights: pricing.unpricedWeights }
     );
+  }
+
+  if (pricing.deliveryFeeMissing) {
+    return localizedError(uiLang, DELIVERY_FEE_MISSING.en, DELIVERY_FEE_MISSING.bn, 409, {
+      code: DELIVERY_FEE_MISSING.code,
+      deliveryZone: zoneResolved.deliveryZone,
+    });
   }
 
   if (!pricing.stockSufficient) {

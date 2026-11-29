@@ -17,9 +17,9 @@ import {
   REMOTE_DISTRICTS,
   resolveDeliveryZoneForDistrict,
 } from '../orders/deliveryZone';
-import { getConfirmedPriceForWeight } from '../storeTypes';
+import { getConfirmedDeliveryFeeForZone, getConfirmedPriceForWeight } from '../storeTypes';
 import { isValidBangladeshPhone, normalizeBangladeshPhone } from '../phone';
-import { computeOrderMoney } from '../orders/money';
+import { computeOrderMoney, resolveDeliveryFee } from '../orders/money';
 
 export interface VariantQuantities {
   '250g': number;
@@ -708,6 +708,25 @@ export function resolveZoneDeliveryFeeAndEta(
   };
 }
 
+/**
+ * True when delivery would be charged but the owner has not set the charge for this zone.
+ * A stored 0 counts as "not set" unless the owner marked the zone as free.
+ */
+export function isDeliveryFeeMissing(params: {
+  settings: StoreSettingsDoc;
+  deliveryZone: DeliveryZone;
+  subtotalBdt: number;
+  couponFreeDelivery?: boolean;
+}): boolean {
+  if (getConfirmedDeliveryFeeForZone(params.settings, params.deliveryZone) !== null) return false;
+  const { freeDeliveryApplied } = resolveDeliveryFee({
+    subtotalBdt: params.subtotalBdt,
+    zoneFeeBdt: 0,
+    freeDeliveryThresholdBdt: params.settings.freeDeliveryThreshold,
+  });
+  return !freeDeliveryApplied && params.couponFreeDelivery !== true;
+}
+
 export function computeOrderPricingInPoisha(params: {
   settings: StoreSettingsDoc;
   weight?: WeightKey;
@@ -739,6 +758,8 @@ export function computeOrderPricingInPoisha(params: {
   insufficientWeights: WeightKey[];
   /** Ordered sizes without an owner-confirmed price; such an order must be refused. */
   unpricedWeights: WeightKey[];
+  /** A delivery charge is due but not set for this zone; such an order must be refused. */
+  deliveryFeeMissing: boolean;
   estimatedDelivery: string;
   couponEvaluation: ReturnType<typeof evaluateCouponEligibility> | null;
 } {
@@ -837,6 +858,12 @@ export function computeOrderPricingInPoisha(params: {
     stockSufficient: insufficientWeights.length === 0,
     insufficientWeights,
     unpricedWeights,
+    deliveryFeeMissing: isDeliveryFeeMissing({
+      settings,
+      deliveryZone,
+      subtotalBdt,
+      couponFreeDelivery: couponEval?.valid === true && couponEval.freeDelivery === true,
+    }),
     estimatedDelivery: zoneInfo.etaText,
     couponEvaluation: couponEval,
   };

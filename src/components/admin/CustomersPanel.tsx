@@ -112,7 +112,7 @@ export function CustomersPanel({ getIdToken }: { getIdToken: () => Promise<strin
       <PageHeader
         title="Customers"
         description={`Everyone who ordered, grouped by phone number. Tags are calculated from real order history.${
-          truncated ? ' Only the latest 1,000 orders are counted, so older customers may be missing.' : ''
+          truncated ? ' Only the latest 10,000 orders are counted, so older customers may be missing.' : ''
         }`}
         actions={
           <>
