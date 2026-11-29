@@ -261,6 +261,17 @@ export async function POST(request: Request) {
     maxTotalQty: maxJarsAllowed,
   });
 
+  if (pricing.unpricedWeights.length > 0) {
+    const weightsList = pricing.unpricedWeights.join(', ');
+    return localizedError(
+      uiLang,
+      `The price for ${weightsList} is not set yet. Please choose another jar size.`,
+      `${weightsList} জারের মূল্য এখনো নির্ধারিত হয়নি। অনুগ্রহ করে অন্য সাইজ বেছে নিন।`,
+      409,
+      { code: 'price_not_configured', unpricedWeights: pricing.unpricedWeights }
+    );
+  }
+
   if (!pricing.stockSufficient) {
     const weightsList = pricing.insufficientWeights.join(', ');
     return localizedError(

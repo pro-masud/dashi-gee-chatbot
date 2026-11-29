@@ -1,4 +1,5 @@
 import { WeightKey } from '../lib/firebase';
+import { resolveDeliveryZoneForDistrict } from '../lib/orders/deliveryZone';
 
 export type Lang = 'en' | 'bn';
 
@@ -336,42 +337,12 @@ export const ALL_64_BANGLADESH_DISTRICTS = [
 
 export const BANGLADESH_DISTRICTS: string[] = [...ALL_64_BANGLADESH_DISTRICTS];
 
-const CLIENT_SUBURBAN_DISTRICTS = new Set([
-  'Gazipur',
-  'Narayanganj',
-  'Manikganj',
-  'Munshiganj',
-  'Narsingdi',
-]);
-
-const CLIENT_REMOTE_DISTRICTS = new Set([
-  'Bandarban',
-  'Rangamati',
-  'Khagrachhari',
-  'Cox’s Bazar',
-  'Bhola',
-]);
-
-const CLIENT_SUBURBAN_AREA_RX =
-  /(savar|সাভার|ashulia|আশুলিয়া|আশুলিয়া|keraniganj|কেরানীগঞ্জ|tongi|টঙ্গী|gazipur|গাজীপুর|narayanganj|নারায়ণগঞ্জ|নারায়ণগঞ্জ|dhamrai|ধামরাই|dohar|দোহার|nawabganj|নবাবগঞ্জ|fatullah|ফতুল্লা|demra|ডেমরা)/i;
-
 export function clientResolveZoneFromDistrictAndArea(
   district: string,
   area = '',
   address = ''
 ): 'dhaka' | 'suburban' | 'nationwide' | 'remote' {
-  const dist = String(district || '').trim();
-  const combined = `${area} ${address}`.trim();
-  if (dist === 'Dhaka') {
-    return CLIENT_SUBURBAN_AREA_RX.test(combined) ? 'suburban' : 'dhaka';
-  }
-  if (CLIENT_SUBURBAN_DISTRICTS.has(dist)) {
-    return 'suburban';
-  }
-  if (CLIENT_REMOTE_DISTRICTS.has(dist)) {
-    return 'remote';
-  }
-  return 'nationwide';
+  return resolveDeliveryZoneForDistrict(String(district || '').trim(), `${area} ${address}`);
 }
 
 export function clientAssessAddressCompleteness(

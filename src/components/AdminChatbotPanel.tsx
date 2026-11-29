@@ -1,6 +1,6 @@
 'use client';
 
-import { ChangeEvent, FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
+import { ChangeEvent, FormEvent, useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import {
   AlertTriangle,
   BarChart3,
@@ -326,12 +326,31 @@ export function AdminChatbotPanel({
     }[]
   >([]);
 
+  // Until the real config has loaded, the editor only holds built-in defaults,
+  // which must never be saved or published over the live configuration.
+  const [configLoaded, setConfigLoaded] = useState(false);
+  const configLoadedRef = useRef(false);
+
   const loadChatbotAdminData = useCallback(async (forceHealthRefresh = false) => {
     setLoading(true);
     try {
       const token = await auth.currentUser?.getIdToken().catch(() => '');
-      const [cfg, faqList, kbList, logList, verList, supList, fbList] = await Promise.all([
-        fetchDraftChatbotConfig(),
+      // Loaded on its own, and only once: a later refresh must not discard unsaved edits.
+      if (!configLoadedRef.current) {
+        const cfg = await fetchDraftChatbotConfig();
+        setDraftConfig(cfg);
+        setSavedClaimsFingerprint(
+          JSON.stringify({
+            approvedClaims: cfg.approvedClaims,
+            blockedClaims: cfg.blockedClaims || '',
+            approvedClaimsMeta: cfg.approvedClaimsMeta || [],
+          })
+        );
+        configLoadedRef.current = true;
+        setConfigLoaded(true);
+      }
+
+      const [faqList, kbList, logList, verList, supList, fbList] = await Promise.all([
         fetchAdminChatbotFaqs(),
         fetchAdminChatbotKbDocs(),
         fetchAdminChatbotLogs(),
@@ -339,14 +358,6 @@ export function AdminChatbotPanel({
         fetchAdminSupportRequests(),
         fetchAdminChatbotFeedback(),
       ]);
-      setDraftConfig(cfg);
-      setSavedClaimsFingerprint(
-        JSON.stringify({
-          approvedClaims: cfg.approvedClaims,
-          blockedClaims: cfg.blockedClaims || '',
-          approvedClaimsMeta: cfg.approvedClaimsMeta || [],
-        })
-      );
       setFaqs(faqList);
       setKbDocs(kbList);
       setLogs(logList);
@@ -1285,6 +1296,26 @@ export function AdminChatbotPanel({
       <div className="mt-8 flex items-center gap-2 text-xs text-[#635647]">
         <Loader2 className="h-4 w-4 animate-spin text-[#B47B2B]" />
         <span>Loading AI Chatbot Management...</span>
+      </div>
+    );
+  }
+
+  if (!configLoaded) {
+    return (
+      <div role="alert" className="mt-8 space-y-3 rounded-2xl border border-red-300 bg-red-50 p-5 text-sm text-red-800">
+        <p>
+          Could not load the chatbot settings, so editing and publishing are turned off. Nothing was changed.
+        </p>
+        <button
+          type="button"
+          onClick={() => {
+            setStatusMsg('');
+            void loadChatbotAdminData();
+          }}
+          className="min-h-[40px] rounded-lg bg-[#1E1710] px-4 py-2 text-xs font-medium text-[#FAF7F2]"
+        >
+          Try again
+        </button>
       </div>
     );
   }

@@ -66,6 +66,7 @@ import {
   saveAdminCoupon,
   saveBatchRecord,
   saveStoreSettings,
+  StoreSettingsConflictError,
   signInAdminWithGoogle,
   signOutAdmin,
   subscribeToAuth,
@@ -221,7 +222,7 @@ export function AdminDashboardView({
     code: '',
     discountPct: 0,
     minSubtotalBdt: 0,
-    active: false,
+    active: true,
     expiresAt: '',
     maxUses: 0,
     usedCount: 0,
@@ -511,12 +512,19 @@ export function AdminDashboardView({
       } else {
         delete settingsToSave.dispatchCutoffHourBst;
       }
-      await saveStoreSettings(settingsToSave);
-      onSettingsUpdated(settingsToSave);
+      const saved = await saveStoreSettings(settingsToSave, settings);
+      onSettingsUpdated(saved);
       setSettingsSavedMsg('Storefront pricing, stock, and delivery settings saved.');
     } catch (err) {
       let displayMsg = 'Failed to save store settings.';
-      if (err instanceof Error) {
+      if (err instanceof StoreSettingsConflictError) {
+        // Show the current numbers; the owner re-applies the change on top of them.
+        onSettingsUpdated(err.latest);
+        const changes = err.conflicts
+          .map((c) => `${c.key.replace('stock', '')}: was ${c.opened}, now ${c.live}`)
+          .join('; ');
+        displayMsg = `Nothing was saved because stock changed while this page was open (${changes}). The form now shows the latest values. Re-apply your changes and save again.`;
+      } else if (err instanceof Error) {
         try {
           const parsed = JSON.parse(err.message) as { error?: string };
           displayMsg = parsed.error || err.message;
@@ -885,6 +893,21 @@ export function AdminDashboardView({
     } catch (err) {
       setCouponMsg(err instanceof Error ? err.message : 'Could not save coupon.');
     }
+  };
+
+  const handleEditCoupon = (c: CouponRecord) => {
+    setCouponDraft({
+      ...c,
+      active: c.active !== false,
+      expiresAt: c.expiresAt || '',
+      startsAt: (c.startsAt || '').slice(0, 10),
+      maxUses: c.maxUses ?? 0,
+      maxDiscountBdt: c.maxDiscountBdt ?? 0,
+      freeDelivery: Boolean(c.freeDelivery),
+      stackableWithAdvance: c.stackableWithAdvance !== false,
+      descriptionEn: c.descriptionEn || '',
+    });
+    setCouponMsg(`Editing ${c.code}. Change what you need, then save.`);
   };
 
   const filteredOrders = useMemo(() => {
@@ -2556,7 +2579,7 @@ export function AdminDashboardView({
                   className="mt-1 w-full rounded border border-[rgba(30,23,16,0.18)] bg-white px-2.5 py-1.5 font-mono text-base sm:text-sm"
                 />
               </label>
-              <div className="flex items-end pb-1">
+              <div className="flex flex-col justify-end gap-2 pb-1">
                 <label className="flex items-center gap-2 text-xs text-[#635647]">
                   <input
                     type="checkbox"
@@ -2564,6 +2587,14 @@ export function AdminDashboardView({
                     onChange={(e) => setCouponDraft({ ...couponDraft, freeDelivery: e.target.checked })}
                   />
                   <span>Free delivery with this coupon</span>
+                </label>
+                <label className="flex items-center gap-2 text-xs text-[#635647]">
+                  <input
+                    type="checkbox"
+                    checked={couponDraft.active !== false}
+                    onChange={(e) => setCouponDraft({ ...couponDraft, active: e.target.checked })}
+                  />
+                  <span>Active (customers can use it)</span>
                 </label>
               </div>
             </div>
@@ -2590,6 +2621,19 @@ export function AdminDashboardView({
                     {c.maxUses ? ` · ${c.usedCount || 0}/${c.maxUses} used` : ''}
                     {c.startsAt ? ` · From ${c.startsAt.slice(0, 10)}` : ''}
                     {c.expiresAt ? ` · Exp ${c.expiresAt.slice(0, 10)}` : ''}
+                  </span>
+                  <span className="flex items-center gap-2">
+                    <span className={`font-medium ${c.active !== false ? 'text-[#1F6B3A]' : 'text-[#A3372C]'}`}>
+                      {c.active !== false ? 'Active' : 'Inactive'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleEditCoupon(c)}
+                      aria-label={`Edit coupon ${c.code}`}
+                      className="min-h-[32px] rounded-md border border-[rgba(30,23,16,0.18)] bg-white px-3 font-medium text-[#8A5A17]"
+                    >
+                      Edit
+                    </button>
                   </span>
                 </div>
               ))}

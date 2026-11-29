@@ -504,16 +504,11 @@ export function resolvePreferredFlagshipWeight(
   packageMeta: PublicPackages | null
 ): WeightKey {
   const order: WeightKey[] = ['1kg', '500g', '250g'];
-  const isAvailable = (w: WeightKey) => {
-    const enabled = packageMeta ? packageMeta[w]?.enabled !== false : true;
-    const stock = getFreshStockForWeight(settings, w);
-    const price = getConfirmedPriceForWeight(settings, w);
-    return enabled && (price === null || stock > 0);
-  };
-  const preferred = order.find(isAvailable);
-  if (preferred) return preferred;
-  const enabledFallback = order.find((w) => (packageMeta ? packageMeta[w]?.enabled !== false : true));
-  return enabledFallback || '1kg';
+  const enabled = order.filter((w) => (packageMeta ? packageMeta[w]?.enabled !== false : true));
+  const priced = enabled.filter((w) => getConfirmedPriceForWeight(settings, w) !== null);
+  const inStock = priced.find((w) => getFreshStockForWeight(settings, w) > 0);
+  // A priced size always beats an unpriced one, even when it is out of stock.
+  return inStock || priced[0] || enabled[0] || '1kg';
 }
 
 export interface CheckoutTotalsResult {

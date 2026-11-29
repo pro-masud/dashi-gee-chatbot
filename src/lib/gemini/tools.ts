@@ -846,7 +846,7 @@ export async function executeChatbotTool(
         coupon,
       });
 
-      if (pricing.subtotalBdt <= 0) {
+      if (pricing.subtotalBdt <= 0 || pricing.unpricedWeights.length > 0) {
         return {
           ok: false,
           orderingReady: false,
@@ -1480,7 +1480,7 @@ export async function executeChatbotTool(
         coupon,
       });
 
-      if (pricing.subtotalBdt <= 0) {
+      if (pricing.subtotalBdt <= 0 || pricing.unpricedWeights.length > 0) {
         return {
           ready: false,
           reason: 'pricing_not_configured',

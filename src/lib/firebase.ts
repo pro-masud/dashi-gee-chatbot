@@ -24,7 +24,9 @@ import {
   updateDoc,
   where,
   writeBatch,
+  runTransaction,
 } from 'firebase/firestore';
+import { mergeSettingsForSave, type StockConflict } from './inventory/staleSave';
 import firebaseConfig from '../../firebase-applet-config.json';
 
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
@@ -239,23 +241,23 @@ const FIRESTORE_STORE_SETTINGS_ALLOWED_KEYS = new Set([
   'activeBatchCode',
 ]);
 
-export async function saveStoreSettings(settings: StoreSettingsDoc): Promise<void> {
-  const path = 'store_settings/main';
-  const cleanSettings = stripUndefinedDeep(settings);
-  if (typeof window !== 'undefined') {
-    try {
-      localStorage.setItem('deshi_gee_cached_store_settings', JSON.stringify(cleanSettings));
-    } catch {}
-  }
+/** Thrown when stock moved while the settings form was open; nothing was written. */
+export class StoreSettingsConflictError extends Error {
+  readonly conflicts: StockConflict[];
+  /** The settings as they are in the database now. */
+  readonly latest: StoreSettingsDoc;
 
-  // Filter payload strictly to fields allowed by firestore.rules (hasOnly rule)
-  const firestorePayload: Record<string, unknown> = {};
-  for (const key of FIRESTORE_STORE_SETTINGS_ALLOWED_KEYS) {
-    const val = (cleanSettings as unknown as Record<string, unknown>)[key];
-    if (val !== undefined) {
-      firestorePayload[key] = val;
-    }
+  constructor(conflicts: StockConflict[], latest: StoreSettingsDoc) {
+    super('Stock changed while the settings form was open.');
+    this.name = 'StoreSettingsConflictError';
+    this.conflicts = conflicts;
+    this.latest = latest;
   }
+}
+
+/** Adds the string fields firestore.rules requires (hasAll) when they are missing. */
+function withRequiredSettingsDefaults(values: Record<string, unknown>): Record<string, unknown> {
+  const firestorePayload: Record<string, unknown> = { ...values };
 
   // Ensure required default string fields to satisfy firestore.rules hasAll
   if (typeof firestorePayload.productNameEn !== 'string' || !firestorePayload.productNameEn) {
@@ -279,13 +281,50 @@ export async function saveStoreSettings(settings: StoreSettingsDoc): Promise<voi
   if (typeof firestorePayload.instagramUrl !== 'string') firestorePayload.instagramUrl = '';
   if (typeof firestorePayload.activeBatchCode !== 'string') firestorePayload.activeBatchCode = '';
 
-  firestorePayload.updatedAt = serverTimestamp();
+  return firestorePayload;
+}
+
+/**
+ * Saves only what the owner changed since the form was loaded (`openedWith`), inside a transaction,
+ * so stock sold in the meantime is never written back. Returns the settings as saved.
+ */
+export async function saveStoreSettings(
+  settings: StoreSettingsDoc,
+  openedWith: StoreSettingsDoc
+): Promise<StoreSettingsDoc> {
+  const path = 'store_settings/main';
+  const entered = stripUndefinedDeep(settings) as unknown as Record<string, unknown>;
+  const opened = openedWith as unknown as Record<string, unknown>;
+  const ref = doc(db, 'store_settings', 'main');
+  let saved: StoreSettingsDoc = settings;
 
   try {
-    await setDoc(doc(db, 'store_settings', 'main'), firestorePayload);
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      const live = snap.exists() ? (snap.data() as Record<string, unknown>) : null;
+      // Only fields allowed by firestore.rules (hasOnly rule) are merged and written.
+      const merged = mergeSettingsForSave(FIRESTORE_STORE_SETTINGS_ALLOWED_KEYS, entered, opened, live);
+      if (!merged.ok) {
+        const latest: Record<string, unknown> = { ...opened };
+        for (const key of FIRESTORE_STORE_SETTINGS_ALLOWED_KEYS) {
+          if (live?.[key] !== undefined) latest[key] = live[key];
+        }
+        throw new StoreSettingsConflictError(merged.conflicts, latest as unknown as StoreSettingsDoc);
+      }
+      saved = { ...settings, ...(merged.values as Partial<StoreSettingsDoc>) };
+      tx.set(ref, { ...withRequiredSettingsDefaults(merged.values), updatedAt: serverTimestamp() });
+    });
   } catch (error) {
+    if (error instanceof StoreSettingsConflictError) throw error;
     handleFirestoreError(error, OperationType.WRITE, path);
   }
+
+  if (typeof window !== 'undefined') {
+    try {
+      localStorage.setItem('deshi_gee_cached_store_settings', JSON.stringify(saved));
+    } catch {}
+  }
+  return saved;
 }
 
 /**

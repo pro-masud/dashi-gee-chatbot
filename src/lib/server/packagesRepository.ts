@@ -11,9 +11,17 @@ import {
   type PackageSlot,
   type PackagesState,
 } from '../packages/packages';
+import { resolveStockWrite } from '../inventory/staleSave';
 import { isTestProcessRuntime } from './runtimeGuards';
 
 type Actor = { email: string; uid: string };
+
+export class StockConflictError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'StockConflictError';
+  }
+}
 
 function wrap<T>(fn: () => Promise<T>): Promise<T> {
   return fn().catch((err) => {
@@ -75,13 +83,18 @@ export async function readPackagesBestEffort(): Promise<PackagesState | null> {
   }
 }
 
-export async function savePackages(next: PackagesState, actor: Actor): Promise<PackagesState> {
+/** `openedStock` is the stock each size showed when the admin loaded the form. */
+export async function savePackages(
+  next: PackagesState,
+  openedStock: Record<PackageSlot, number>,
+  actor: Actor
+): Promise<PackagesState> {
   return wrap(async () => {
     const db = getAdminDb();
     const before = await readPackages();
     const nowIso = new Date().toISOString();
 
-    await db.runTransaction(async (tx) => {
+    return db.runTransaction(async (tx) => {
       const storeRef = db.collection('store_settings').doc('main');
       const finRef = db.collection('finance_settings').doc('main');
       const storeSnap = await tx.get(storeRef);
@@ -89,8 +102,18 @@ export async function savePackages(next: PackagesState, actor: Actor): Promise<P
 
       const storeUpdate: Record<string, unknown> = {};
       const finUpdate: Record<string, unknown> = { updatedAtIso: nowIso, updatedBy: actor.email };
+      const written = { ...next };
       for (const slot of PACKAGE_SLOTS) {
-        const p = next[slot];
+        const entered = next[slot];
+        const liveStock = Number(storeSnap.data()?.[stockKey(slot)]) || 0;
+        const stockWrite = resolveStockWrite(openedStock[slot], entered.stock, liveStock);
+        if (!stockWrite.ok) {
+          throw new StockConflictError(
+            `Nothing was saved: ${slot} stock changed from ${openedStock[slot]} to ${stockWrite.live} while this page was open. Check the latest numbers and save again.`
+          );
+        }
+        const p = { ...entered, stock: stockWrite.stock };
+        written[slot] = p;
         storeUpdate[priceKey(slot)] = sellingPrice(p);
         storeUpdate[stockKey(slot)] = p.stock;
         confirmed[priceKey(slot)] = true;
@@ -118,11 +141,11 @@ export async function savePackages(next: PackagesState, actor: Actor): Promise<P
         actorEmail: actor.email,
         actorUid: actor.uid,
         before,
-        after: next,
+        after: written,
         atIso: nowIso,
       });
+      return written;
     });
-    return next;
   });
 }
 

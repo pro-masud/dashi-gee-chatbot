@@ -11,6 +11,13 @@ import type {
 } from '../storeTypes';
 import { CHATBOT_BUILD_CONFIG } from './build-config';
 import { convertBanglaDigitsToEnglish } from './domain-guard';
+import {
+  DHAKA_SUBURBAN_AREA_KEYWORDS,
+  DHAKA_SUBURBAN_DISTRICTS,
+  REMOTE_DISTRICTS,
+  resolveDeliveryZoneForDistrict,
+} from '../orders/deliveryZone';
+import { getConfirmedPriceForWeight } from '../storeTypes';
 
 export interface VariantQuantities {
   '250g': number;
@@ -63,49 +70,7 @@ export interface SignedOrderTokenPayload extends OrderDraftInput {
 
 export const ALL_BD_DISTRICTS: string[] = [...ALL_64_BANGLADESH_DISTRICTS];
 
-export const DHAKA_SUBURBAN_DISTRICTS = new Set(['Gazipur', 'Narayanganj', 'Manikganj', 'Munshiganj', 'Narsingdi']);
-
-export const DHAKA_SUBURBAN_AREA_KEYWORDS = [
-  'savar',
-  'সাভার',
-  'ashulia',
-  'আশুলিয়া',
-  'আশুলিয়া',
-  'keraniganj',
-  'কেরানীগঞ্জ',
-  'tongi',
-  'টঙ্গী',
-  'gazipur',
-  'গাজীপুর',
-  'narayanganj',
-  'নারায়ণগঞ্জ',
-  'নারায়ণগঞ্জ',
-  'dhamrai',
-  'ধামরাই',
-  'dohar',
-  'দোহার',
-  'nawabganj',
-  'নবাবগঞ্জ',
-  'fatullah',
-  'ফতুল্লা',
-  'siddhirganj',
-  'সিদ্ধিরগঞ্জ',
-  'zindabazar', // no, only Dhaka outskirts:
-  'demra',
-  'ডেমরা',
-  'rupganj',
-  'রূপগঞ্জ',
-  'sonargaon',
-  'সোনারগাঁও',
-].filter((k) => k !== 'zindabazar');
-
-export const REMOTE_DISTRICTS = new Set([
-  'Bandarban',
-  'Rangamati',
-  'Khagrachhari',
-  'Cox’s Bazar',
-  'Bhola',
-]);
+export { DHAKA_SUBURBAN_AREA_KEYWORDS, DHAKA_SUBURBAN_DISTRICTS, REMOTE_DISTRICTS };
 
 const DISTRICT_ALIASES: Record<string, { district: string; suburbanArea?: boolean }> = {
   // Dhaka Metro & famous areas
@@ -480,26 +445,10 @@ export function resolveConfiguredDistrictAndZone(
     };
   }
 
-  const areaSaysSuburb = DHAKA_SUBURBAN_AREA_KEYWORDS.some((kw) => areaLower.includes(kw));
-  const zoneHint = String(deliveryZoneInput || '').toLowerCase() as DeliveryZone | '';
-
-  let deliveryZone: DeliveryZone;
-  if (REMOTE_DISTRICTS.has(canonical)) {
-    deliveryZone = 'remote';
-  } else if (
-    suburbanFromAlias ||
-    areaSaysSuburb ||
-    DHAKA_SUBURBAN_DISTRICTS.has(canonical) ||
-    zoneHint === 'suburban'
-  ) {
-    deliveryZone = 'suburban';
-  } else if (canonical === 'Dhaka') {
-    deliveryZone = 'dhaka';
-  } else if (zoneHint === 'remote') {
-    deliveryZone = 'remote';
-  } else {
-    deliveryZone = 'nationwide';
-  }
+  const deliveryZone = resolveDeliveryZoneForDistrict(canonical, areaLower, {
+    suburbanFromAlias,
+    zoneHint: deliveryZoneInput,
+  });
 
   return {
     valid: true,
@@ -788,6 +737,8 @@ export function computeOrderPricingInPoisha(params: {
   availableStock: number;
   stockSufficient: boolean;
   insufficientWeights: WeightKey[];
+  /** Ordered sizes without an owner-confirmed price; such an order must be refused. */
+  unpricedWeights: WeightKey[];
   estimatedDelivery: string;
   couponEvaluation: ReturnType<typeof evaluateCouponEligibility> | null;
 } {
@@ -838,6 +789,10 @@ export function computeOrderPricingInPoisha(params: {
   const subtotalPoisha =
     (norm.qty250g * p250 + norm.qty500g * p500 + norm.qty1kg * p1k) * 100;
   const subtotalBdt = Math.round(subtotalPoisha / 100);
+
+  const unpricedWeights = variantBreakdown
+    .map((line) => line.weight)
+    .filter((weight) => getConfirmedPriceForWeight(settings, weight) === null);
 
   const insufficientWeights: WeightKey[] = [];
   if (norm.qty250g > Math.round(settings.stock250g)) insufficientWeights.push('250g');
@@ -898,6 +853,7 @@ export function computeOrderPricingInPoisha(params: {
     availableStock,
     stockSufficient: insufficientWeights.length === 0,
     insufficientWeights,
+    unpricedWeights,
     estimatedDelivery: zoneInfo.etaText,
     couponEvaluation: couponEval,
   };

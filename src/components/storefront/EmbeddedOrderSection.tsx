@@ -95,8 +95,8 @@ export function EmbeddedOrderSection({
   const [confirmedOrder, setConfirmedOrder] = useState<OrderRecord | null>(null);
 
   const zone = useMemo(
-    () => clientResolveZoneFromDistrictAndArea(district, area),
-    [district, area]
+    () => clientResolveZoneFromDistrictAndArea(district, area, address),
+    [district, area, address]
   );
 
   const availableOptions = useMemo(
@@ -212,6 +212,15 @@ export function EmbeddedOrderSection({
         bn
           ? 'Ordering is temporarily unavailable — বর্তমানে স্টোরের লাইভ অর্ডার সাময়িকভাবে বন্ধ রয়েছে। কোনো অর্ডার তৈরি হয়নি বা টাকা কাটা হয়নি।'
           : 'Ordering is temporarily unavailable right now while live pricing and inventory are being confirmed. No order was placed and no payment was charged.'
+      );
+      return;
+    }
+
+    if (getConfirmedPriceForWeight(settings, selectedWeight) === null) {
+      setFormError(
+        bn
+          ? 'এই সাইজের মূল্য এখনো নির্ধারিত হয়নি। অনুগ্রহ করে অন্য সাইজ বেছে নিন।'
+          : 'The price for this jar size is not set yet. Please choose another size.'
       );
       return;
     }
@@ -558,12 +567,14 @@ export function EmbeddedOrderSection({
                       const unitPrice = getConfirmedPriceForWeight(settings, opt.weight);
                       const stock = getFreshStockForWeight(settings, opt.weight);
                       const outOfStock = orderingReady && unitPrice !== null && stock <= 0;
+                      const unpriced = orderingReady && unitPrice === null;
+                      const unavailable = outOfStock || unpriced;
 
                       return (
                         <button
                           key={opt.weight}
                           type="button"
-                          disabled={outOfStock}
+                          disabled={unavailable}
                           onClick={() => {
                             onSelectWeight(opt.weight);
                             setFormError('');
@@ -572,7 +583,7 @@ export function EmbeddedOrderSection({
                             active
                               ? 'border-[#1F8A4C] bg-[#F1F9F3] shadow-[0_6px_18px_rgba(31,138,76,0.14)]'
                               : 'border-[#E7E3D3] bg-[#FFFDF9] hover:border-[#1F8A4C]/50'
-                          } ${outOfStock ? 'cursor-not-allowed opacity-50' : ''}`}
+                          } ${unavailable ? 'cursor-not-allowed opacity-50' : ''}`}
                         >
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-sm font-bold text-[#14231A]">
@@ -591,7 +602,11 @@ export function EmbeddedOrderSection({
                               </span>
                             )}
                             <span className="text-[11px] leading-snug text-[#56645A]">
-                              {outOfStock
+                              {unpriced
+                                ? bn
+                                  ? 'মূল্য নির্ধারিত হয়নি'
+                                  : 'Price not set'
+                                : outOfStock
                                 ? bn
                                   ? 'স্টক শেষ'
                                   : 'Out of stock'

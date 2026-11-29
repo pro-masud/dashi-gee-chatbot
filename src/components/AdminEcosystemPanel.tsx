@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useRef } from 'react';
 import {
   AlertTriangle,
   Bell,
@@ -290,23 +290,36 @@ export function AdminEcosystemPanel({
     return base ? `${base.replace(/\/+$/, '')}${path}` : path;
   };
 
+  // Until the saved settings have loaded, the form only holds defaults,
+  // which must never be saved over the real configuration.
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
+  const settingsLoadedRef = useRef(false);
+
   const loadIntegrations = useCallback(async () => {
-    const token = await getIdToken();
-    if (!token) return;
-    const res = await fetch('/api/admin/integrations', {
-      headers: { Authorization: `Bearer ${token}` },
-      cache: 'no-store',
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      showBanner('error', data.error || 'Failed to load integration configuration.');
-      return;
+    try {
+      const token = await getIdToken();
+      if (!token) return;
+      const res = await fetch('/api/admin/integrations', {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: 'no-store',
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showBanner('error', data.error || 'Failed to load integration configuration.');
+        return;
+      }
+      setStorageReady(data.storageReady !== false);
+      setStorageNotice(data.storageNotice || '');
+      setReadiness(data.readiness || null);
+      // storageReady === false means the server answered with defaults, not the saved settings.
+      if (data.storageReady === false || !data.settings || !data.rules) return;
+      setSettings(data.settings);
+      setRules(data.rules);
+      settingsLoadedRef.current = true;
+      setSettingsLoaded(true);
+    } catch {
+      showBanner('error', 'Failed to load integration configuration.');
     }
-    setStorageReady(data.storageReady !== false);
-    setStorageNotice(data.storageNotice || '');
-    setReadiness(data.readiness || null);
-    if (data.settings) setSettings(data.settings);
-    if (data.rules) setRules(data.rules);
   }, [getIdToken]);
 
   const loadHistory = useCallback(async () => {
@@ -352,6 +365,10 @@ export function AdminEcosystemPanel({
     settings?: Partial<IntegrationSettingsDoc>;
     rules?: Partial<NotificationRulesDoc>;
   }) => {
+    if (!settingsLoadedRef.current) {
+      showBanner('error', 'Nothing was saved: the saved settings have not loaded yet. Retry loading first.');
+      return;
+    }
     setSaving(true);
     setBanner(null);
     try {
@@ -643,6 +660,19 @@ export function AdminEcosystemPanel({
             className="text-[11px] font-semibold underline"
           >
             Dismiss
+          </button>
+        </div>
+      )}
+
+      {!loading && !settingsLoaded && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-800">
+          <span>Saved settings could not be loaded. The values shown are defaults, so saving is turned off.</span>
+          <button
+            type="button"
+            onClick={() => void refreshAll()}
+            className="min-h-[40px] rounded-lg border border-red-300 bg-white px-4 text-xs font-semibold"
+          >
+            Try again
           </button>
         </div>
       )}
@@ -1252,7 +1282,7 @@ export function AdminEcosystemPanel({
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
-                  disabled={saving}
+                  disabled={saving || !settingsLoaded}
                   onClick={() => void handleSave({ settings: { telegram: settings.telegram } })}
                   className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#1E1710] px-4 py-2 text-xs font-medium text-[#FAF7F2] hover:bg-[#35291E] disabled:opacity-50"
                 >
@@ -1412,7 +1442,7 @@ export function AdminEcosystemPanel({
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
-                  disabled={saving}
+                  disabled={saving || !settingsLoaded}
                   onClick={() => void handleSave({ settings: { discord: settings.discord } })}
                   className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#1E1710] px-4 py-2 text-xs font-medium text-[#FAF7F2] hover:bg-[#35291E] disabled:opacity-50"
                 >
@@ -1618,7 +1648,7 @@ export function AdminEcosystemPanel({
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
-                  disabled={saving}
+                  disabled={saving || !settingsLoaded}
                   onClick={() => void handleSave({ settings: { whatsapp: settings.whatsapp } })}
                   className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#1E1710] px-4 py-2 text-xs font-medium text-[#FAF7F2] hover:bg-[#35291E] disabled:opacity-50"
                 >
@@ -1835,7 +1865,7 @@ export function AdminEcosystemPanel({
 
                 <button
                   type="button"
-                  disabled={saving}
+                  disabled={saving || !settingsLoaded}
                   onClick={() => void handleSave({ rules })}
                   className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#1E1710] px-4 py-2 text-xs font-medium text-[#FAF7F2] hover:bg-[#35291E] disabled:opacity-50"
                 >

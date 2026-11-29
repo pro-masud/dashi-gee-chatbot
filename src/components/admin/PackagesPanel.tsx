@@ -84,8 +84,18 @@ export function PackagesPanel({ getIdToken }: { getIdToken: () => Promise<string
     setMsg('');
     setError('');
     try {
-      const res = await authedFetch('/api/admin/packages', { method: 'PUT', body: JSON.stringify(draft) });
+      const openedStock = Object.fromEntries(PACKAGE_SLOTS.map((s) => [s, saved[s].stock]));
+      const res = await authedFetch('/api/admin/packages', {
+        method: 'PUT',
+        body: JSON.stringify({ ...draft, openedStock }),
+      });
       const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; packages?: PackagesState };
+      if (res.status === 409) {
+        // Stock moved while editing: show the latest numbers along with the reason.
+        await load();
+        setError(data.error || 'Stock changed while this page was open. Nothing was saved.');
+        return;
+      }
       if (!res.ok || !data.ok || !data.packages) {
         setError(data.error || 'Could not save packages.');
         return;

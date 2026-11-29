@@ -177,6 +177,17 @@ export async function POST(request: Request) {
     maxTotalQty: 50,
   });
 
+  if (pricing.unpricedWeights.length > 0) {
+    return NextResponse.json(
+      {
+        error: `The price for ${pricing.unpricedWeights.join(', ')} is not set yet. Please choose another jar size.`,
+        code: 'price_not_configured',
+        unpricedWeights: pricing.unpricedWeights,
+      },
+      { status: 409 }
+    );
+  }
+
   if (!pricing.stockSufficient) {
     return NextResponse.json(
       {
