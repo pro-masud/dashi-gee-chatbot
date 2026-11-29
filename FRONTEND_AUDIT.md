@@ -26,6 +26,22 @@ Jante hobe:
 - `firestore.rules` emulator-e chalano hoy ni (ei PC-te Java / Firebase emulator nei).
 - Reviews, coupons ar batches list-e ekhono shima nei.
 
+## Hisab report-er shima
+
+`npm test` 367/367, `npm run lint` ar `npm run build` pass.
+
+| Kothay | Age | Ekhon | Jachai |
+| --- | --- | --- | --- |
+| Profit report | 5,000 order, notice chara | Page kore sob, 20,000 porjonto; par hole shotorkota | Nokol DB (6,200 order); shotorkota browser-e nokol response diye |
+| Khoroch-er list | 1,000, notice chara | 10,000 porjonto; par hole shotorkota | Nokol DB (1,300) |
+| COD hisab | Notun 2,000 order, notice chara | 20,000 porjonto; par hole shotorkota | Nokol DB (6,200); browser |
+| Settlement history | 50, notice chara | 50-i, beshi thakle lekha thake | Nokol DB; browser |
+| Overview-er order ginti | Sudhu load kora order, notice chara | Ashompurno hole shotorkota ar order page-e jawar button | Unit test; browser |
+
+- Profit ar COD ekhon payment screenshot load kore na.
+- Order barle ei duto page khulte Firestore read beshi lagbe.
+- Asol Firebase-e jachai kora hoy ni (ei PC-te Google credential nei).
+
 ## P3 fix-er obostha
 
 Fix-er pore `npm test` 352/352 ar `npm run lint` pass. Tinta-i browser-e dekha.
