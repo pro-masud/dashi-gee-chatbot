@@ -5,12 +5,13 @@ import { ErrorBoundary } from '../src/components/ErrorBoundary';
 import { StorefrontProvider } from '../src/components/StorefrontProvider';
 import { fetchServerStoreSettingsWithMeta } from '../src/lib/chatbot/firestoreRest';
 import { buildStorefrontStructuredData } from '../src/lib/seo';
+import { SITE_TITLE, SITE_TITLE_BN } from '../src/lib/siteTitle';
 
 export const metadata: Metadata = {
   metadataBase: new URL(
     process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000'
   ),
-  title: 'Deshi Gee — খাঁটি গাওয়া ঘির বিশ্বস্ত ঠিকানা | Pure Artisanal Cow Ghee',
+  title: SITE_TITLE,
   description:
     'দেশি গরুর খাঁটি দুধের ক্রিম থেকে ধীরে জ্বাল দিয়ে তৈরি দানাদার ও সুঘ্রাণযুক্ত খাঁটি গাওয়া ঘি। সারা বাংলাদেশে হোম ডেলিভারি ও ক্যাশ অন ডেলিভারি।',
   icons: {
@@ -20,7 +21,7 @@ export const metadata: Metadata = {
   openGraph: {
     type: 'website',
     siteName: 'Deshi Gee',
-    title: 'Deshi Gee — খাঁটি গাওয়া ঘির বিশ্বস্ত ঠিকানা',
+    title: SITE_TITLE_BN,
     description:
       'ধীরে জ্বাল দেওয়া, দানাদার আর খাঁটি সুঘ্রাণে ভরা Deshi Gee গাওয়া ঘি। পণ্য হাতে পেয়ে দেখে, ঘ্রাণ নিয়ে তারপর পরিশোধ করুন।',
     images: [
@@ -32,7 +33,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Deshi Gee — খাঁটি গাওয়া ঘির বিশ্বস্ত ঠিকানা',
+    title: SITE_TITLE_BN,
     description:
       'দেশি গরুর দুধ থেকে ঐতিহ্যবাহী উপায়ে তৈরি দানাদার খাঁটি গাওয়া ঘি।',
   },

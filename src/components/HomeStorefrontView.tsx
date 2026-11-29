@@ -33,6 +33,7 @@ import {
 } from '../lib/firebase';
 import {
   BANGLADESH_DISTRICTS,
+  districtLabel,
   formatBdt,
   toBengaliDigits,
 } from '../data/deshiGeeData';
@@ -53,7 +54,7 @@ import {
   getFreshStockForWeight,
   resolvePreferredFlagshipWeight,
 } from '../data/freshStorefrontContent';
-import { visibleFaqs } from '../lib/cms/cms';
+import { resolveHeroText, visibleFaqs } from '../lib/cms/cms';
 import { ResilientImage } from './ResilientImage';
 import { useStorefront } from './StorefrontProvider';
 import { EmbeddedOrderSection } from './storefront/EmbeddedOrderSection';
@@ -142,6 +143,18 @@ export function HomeStorefrontView() {
     }
     return FRESH_FAQS;
   }, [cms]);
+
+  const heroText = useMemo(
+    () =>
+      resolveHeroText(cms, lang, {
+        title: HERO_CONTENT.headlinePrefix[lang],
+        accent: HERO_CONTENT.headlineHighlight[lang],
+        subtitle: HERO_CONTENT.subheadline[lang],
+        cta: HERO_CONTENT.ctaLabel[lang],
+        promises: HERO_CONTENT.trustChecks.map((item) => item[lang]),
+      }),
+    [cms, lang]
+  );
 
   const approvedReviews = useMemo(() => reviews.slice(0, 3), [reviews]);
 
@@ -270,13 +283,13 @@ export function HomeStorefrontView() {
             </div>
 
             <h1 className="font-display text-[2rem] font-extrabold leading-[1.24] text-[#14231A] sm:text-[2.75rem] lg:text-[3.15rem]">
-              {HERO_CONTENT.headlinePrefix[lang]}
+              {heroText.title}
               <br />
-              <span className="dg-highlight-brush">{HERO_CONTENT.headlineHighlight[lang]}</span>
+              <span className="dg-highlight-brush">{heroText.accent}</span>
             </h1>
 
             <p className="mx-auto max-w-xl text-base leading-relaxed text-[#56645A] sm:text-lg lg:mx-0">
-              {HERO_CONTENT.subheadline[lang]}
+              {heroText.subtitle}
             </p>
 
             {/* Flagship 1kg Price Card + Interactive Jar Size Selector */}
@@ -331,7 +344,7 @@ export function HomeStorefrontView() {
                       </strong>
                       <span className="block text-xs text-[#56645A]">
                         {bn
-                          ? 'Ordering is temporarily unavailable — লাইভ স্টক চালু হলেই অর্ডার করতে পারবেন।'
+                          ? 'লাইভ স্টক চালু হলেই অর্ডার করতে পারবেন।'
                           : 'Live jar pricing is being confirmed by the store owner.'}
                       </span>
                     </div>
@@ -368,16 +381,16 @@ export function HomeStorefrontView() {
                   }}
                   className="dg-btn-emerald text-lg"
                 >
-                  <span>{HERO_CONTENT.ctaLabel[lang]}</span>
+                  <span>{heroText.cta}</span>
                   <ArrowRight className="h-5 w-5" />
                 </a>
               </div>
 
               <ul className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-sm font-semibold text-[#16673A] lg:justify-start">
-                {HERO_CONTENT.trustChecks.map((item, i) => (
+                {heroText.promises.map((text, i) => (
                   <li key={i} className="inline-flex items-center gap-1.5">
                     <Check className="h-4 w-4 text-[#1F8A4C]" />
-                    <span>{item[lang]}</span>
+                    <span>{text}</span>
                   </li>
                 ))}
               </ul>
@@ -750,7 +763,7 @@ export function HomeStorefrontView() {
                   >
                     {BANGLADESH_DISTRICTS.map((d) => (
                       <option key={d} value={d}>
-                        {d}
+                        {districtLabel(d, lang)}
                       </option>
                     ))}
                   </select>
@@ -919,7 +932,9 @@ export function HomeStorefrontView() {
                 >
                   <button
                     type="button"
+                    id={`faq-button-${idx}`}
                     aria-expanded={isOpen}
+                    aria-controls={`faq-panel-${idx}`}
                     onClick={() => setOpenFaqIdx(isOpen ? null : idx)}
                     className="flex min-h-[58px] w-full items-center justify-between gap-4 px-5 py-4 text-left text-base font-bold text-[#14231A] sm:px-6"
                   >
@@ -930,11 +945,15 @@ export function HomeStorefrontView() {
                       }`}
                     />
                   </button>
-                  {isOpen && (
-                    <div className="border-t border-[#E7E3D3]/80 px-5 py-4 text-[15px] leading-relaxed text-[#56645A] sm:px-6">
-                      {item.a[lang]}
-                    </div>
-                  )}
+                  <div
+                    id={`faq-panel-${idx}`}
+                    role="region"
+                    aria-labelledby={`faq-button-${idx}`}
+                    hidden={!isOpen}
+                    className="border-t border-[#E7E3D3]/80 px-5 py-4 text-[15px] leading-relaxed text-[#56645A] sm:px-6"
+                  >
+                    {item.a[lang]}
+                  </div>
                 </div>
               );
             })}

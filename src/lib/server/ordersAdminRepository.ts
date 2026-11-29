@@ -11,6 +11,16 @@ function tsToIso(v: unknown): string | undefined {
     : undefined;
 }
 
+/** Total number of orders, or null when it cannot be counted. */
+export async function countOrders(): Promise<number | null> {
+  try {
+    const snap = await getAdminDb().collection('orders').count().get();
+    return snap.data().count;
+  } catch {
+    return null;
+  }
+}
+
 /** The payment screenshot of one order, which the list leaves out. Empty when none was attached. */
 export async function readPaymentProof(orderNumber: string): Promise<string> {
   try {

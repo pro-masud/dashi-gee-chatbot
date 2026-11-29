@@ -114,6 +114,7 @@ import {
   ToggleField,
 } from './admin/ui';
 import { useStorefront } from './StorefrontProvider';
+import { dhakaDay, summarizeOrdersForDay } from '../lib/dashboard/stats';
 
 interface AdminDashboardViewProps {
   settings: StoreSettingsDoc;
@@ -175,6 +176,8 @@ export function AdminDashboardView({
 
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [reviews, setReviews] = useState<ReviewRecord[]>([]);
+  const [ordersTotal, setOrdersTotal] = useState<number | null>(null);
+  const [orderLimit, setOrderLimit] = useState(500);
   const [batches, setBatches] = useState<BatchRecord[]>([]);
   const [coupons, setCoupons] = useState<CouponRecord[]>([]);
   const [subscribers, setSubscribers] = useState<SubscriberRecord[]>([]);
@@ -266,7 +269,7 @@ export function AdminDashboardView({
     return () => window.removeEventListener('keydown', onKey);
   }, [mobileNavOpen, selectedOrder]);
 
-  const loadAdminWorkspace = async () => {
+  const loadAdminWorkspace = async (limit = orderLimit) => {
     setLoadingData(true);
     try {
       const idToken = user ? await user.getIdToken().catch(() => '') : '';
@@ -289,9 +292,12 @@ export function AdminDashboardView({
       let ordList: OrderRecord[] | null = null;
       if (idToken && (!perms || perms.includes('orders.view'))) {
         try {
-          const res = await fetch('/api/admin/orders?limit=500', { headers: { Authorization: `Bearer ${idToken}` } });
+          const res = await fetch(`/api/admin/orders?limit=${limit}`, { headers: { Authorization: `Bearer ${idToken}` } });
           const data = await res.json().catch(() => ({}));
-          if (res.ok && data.ok && Array.isArray(data.orders)) ordList = data.orders as OrderRecord[];
+          if (res.ok && data.ok && Array.isArray(data.orders)) {
+            ordList = data.orders as OrderRecord[];
+            setOrdersTotal(typeof data.totalCount === 'number' ? data.totalCount : null);
+          }
         } catch {
           ordList = null;
         }
@@ -883,6 +889,30 @@ export function AdminDashboardView({
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
+  };
+
+  const [moderationMsg, setModerationMsg] = useState('');
+
+  const moderateReview = async (rev: ReviewRecord, status: 'approved' | 'rejected') => {
+    setModerationMsg('');
+    try {
+      // The verified-buyer mark comes from the order-checked review flow, never from moderation.
+      await moderateAdminReview(rev.id, status, rev.verifiedPurchase);
+      setReviews((prev) => prev.map((r) => (r.id === rev.id ? { ...r, status } : r)));
+    } catch {
+      setModerationMsg('Could not update the review. Check your connection and permissions.');
+    }
+  };
+
+  const deleteReview = async (rev: ReviewRecord) => {
+    if (!window.confirm(`Delete the review by ${rev.customerName}? This cannot be undone.`)) return;
+    setModerationMsg('');
+    try {
+      await deleteAdminReview(rev.id);
+      setReviews((prev) => prev.filter((r) => r.id !== rev.id));
+    } catch {
+      setModerationMsg('Could not delete the review. Check your connection and permissions.');
+    }
   };
 
   const handleSaveBatch = async (e: FormEvent) => {
@@ -1532,6 +1562,31 @@ export function AdminDashboardView({
               </>
             }
           />
+
+          {ordersTotal !== null && ordersTotal > orders.length && (
+            <div
+              role="status"
+              className="no-print flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900"
+            >
+              <span>
+                Showing the latest {orders.length} of {ordersTotal} orders. Search, the counts below and CSV
+                export cover only these.
+              </span>
+              {orderLimit < 1000 && (
+                <button
+                  type="button"
+                  disabled={loadingData}
+                  onClick={() => {
+                    setOrderLimit(1000);
+                    void loadAdminWorkspace(1000);
+                  }}
+                  className="min-h-[36px] rounded-lg border border-amber-400 bg-white px-3 font-medium disabled:opacity-60"
+                >
+                  Load up to 1,000
+                </button>
+              )}
+            </div>
+          )}
 
           <div className="no-print space-y-3">
             <div className="relative max-w-md">
@@ -2445,8 +2500,9 @@ export function AdminDashboardView({
             </div>
             <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
               <div>
-                <label className="text-[#635647]">Batch Code</label>
+                <label htmlFor="bc-field-1" className="text-[#635647]">Batch Code</label>
                 <input
+                  id="bc-field-1"
                   type="text"
                   value={batchDraft.batchCode}
                   onChange={(e) =>
@@ -2456,8 +2512,9 @@ export function AdminDashboardView({
                 />
               </div>
               <div>
-                <label className="text-[#635647]">Origin District</label>
+                <label htmlFor="bc-field-2" className="text-[#635647]">Origin District</label>
                 <input
+                  id="bc-field-2"
                   type="text"
                   value={batchDraft.originDistrict}
                   onChange={(e) =>
@@ -2467,8 +2524,9 @@ export function AdminDashboardView({
                 />
               </div>
               <div>
-                <label className="text-[#635647]">Production Date</label>
+                <label htmlFor="bc-field-3" className="text-[#635647]">Production Date</label>
                 <input
+                  id="bc-field-3"
                   type="text"
                   value={batchDraft.productionDate}
                   onChange={(e) =>
@@ -2478,8 +2536,9 @@ export function AdminDashboardView({
                 />
               </div>
               <div>
-                <label className="text-[#635647]">Expiry Date</label>
+                <label htmlFor="bc-field-4" className="text-[#635647]">Expiry Date</label>
                 <input
+                  id="bc-field-4"
                   type="text"
                   value={batchDraft.expiryDate}
                   onChange={(e) =>
@@ -2490,8 +2549,9 @@ export function AdminDashboardView({
               </div>
             </div>
             <div className="text-xs">
-              <label className="text-[#635647]">Regulatory Licence Details</label>
+              <label htmlFor="bc-field-5" className="text-[#635647]">Regulatory Licence Details</label>
               <input
+                id="bc-field-5"
                 type="text"
                 value={batchDraft.licenceDetails}
                 onChange={(e) =>
@@ -2501,8 +2561,9 @@ export function AdminDashboardView({
               />
             </div>
             <div className="text-xs">
-              <label className="text-[#635647]">Lab Report PDF URL</label>
+              <label htmlFor="bc-field-6" className="text-[#635647]">Lab Report PDF URL</label>
               <input
+                id="bc-field-6"
                 type="url"
                 value={batchDraft.labReportUrl}
                 onChange={(e) =>
@@ -2582,8 +2643,9 @@ export function AdminDashboardView({
             </div>
             <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-3">
               <div>
-                <label className="text-[#635647]">Code</label>
+                <label htmlFor="bc-field-7" className="text-[#635647]">Code</label>
                 <input
+                  id="bc-field-7"
                   type="text"
                   value={couponDraft.code}
                   onChange={(e) =>
@@ -2593,8 +2655,9 @@ export function AdminDashboardView({
                 />
               </div>
               <div>
-                <label className="text-[#635647]">Discount %</label>
+                <label htmlFor="bc-field-8" className="text-[#635647]">Discount %</label>
                 <input
+                  id="bc-field-8"
                   type="number"
                   min={1}
                   max={50}
@@ -2606,8 +2669,9 @@ export function AdminDashboardView({
                 />
               </div>
               <div>
-                <label className="text-[#635647]">Min Subtotal (৳)</label>
+                <label htmlFor="bc-field-9" className="text-[#635647]">Min Subtotal (৳)</label>
                 <input
+                  id="bc-field-9"
                   type="number"
                   min={0}
                   value={couponDraft.minSubtotalBdt}
@@ -2621,8 +2685,9 @@ export function AdminDashboardView({
                 />
               </div>
               <div>
-                <label className="text-[#635647]">Expires At (ISO, optional)</label>
+                <label htmlFor="bc-field-10" className="text-[#635647]">Expires At (ISO, optional)</label>
                 <input
+                  id="bc-field-10"
                   type="text"
                   value={couponDraft.expiresAt || ''}
                   onChange={(e) =>
@@ -2633,8 +2698,9 @@ export function AdminDashboardView({
                 />
               </div>
               <div>
-                <label className="text-[#635647]">Max Uses (0 = unlimited)</label>
+                <label htmlFor="bc-field-11" className="text-[#635647]">Max Uses (0 = unlimited)</label>
                 <input
+                  id="bc-field-11"
                   type="number"
                   min={0}
                   value={couponDraft.maxUses ?? 0}
@@ -2754,6 +2820,11 @@ export function AdminDashboardView({
               </h2>
               <HelpInfoButton section="reviews" />
             </div>
+            {moderationMsg && (
+              <p role="alert" className="text-xs font-medium text-red-800">
+                {moderationMsg}
+              </p>
+            )}
             {reviews.map((rev) => (
               <div
                 key={rev.id}
@@ -2766,46 +2837,30 @@ export function AdminDashboardView({
                       <span className="text-[#635647]">{rev.district}</span>
                     </p>
                     <p className="font-mono text-xs text-[#8A5A17]">
-                      Rating: {rev.rating}/5 · Status: {rev.status.toUpperCase()}
+                      Rating: {rev.rating}/5 · Status: {rev.status.toUpperCase()} ·{' '}
+                      {rev.verifiedPurchase
+                        ? `Verified buyer${rev.orderNumber ? ` (${rev.orderNumber})` : ''}`
+                        : 'Not a verified buyer'}
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
-                      onClick={async () => {
-                        await moderateAdminReview(rev.id, 'approved', true);
-                        setReviews((prev) =>
-                          prev.map((r) =>
-                            r.id === rev.id
-                              ? { ...r, status: 'approved', verifiedPurchase: true }
-                              : r
-                          )
-                        );
-                      }}
+                      onClick={() => void moderateReview(rev, 'approved')}
                       className="rounded-lg bg-[#1E1710] px-3 py-1.5 text-xs font-medium text-[#FAF7F2]"
                     >
-                      Approve &amp; Verify
+                      Approve
                     </button>
                     <button
                       type="button"
-                      onClick={async () => {
-                        await moderateAdminReview(rev.id, 'rejected', rev.verifiedPurchase);
-                        setReviews((prev) =>
-                          prev.map((r) =>
-                            r.id === rev.id ? { ...r, status: 'rejected' } : r
-                          )
-                        );
-                      }}
+                      onClick={() => void moderateReview(rev, 'rejected')}
                       className="rounded-lg border border-[rgba(30,23,16,0.2)] px-3 py-1.5 text-xs"
                     >
                       Reject
                     </button>
                     <button
                       type="button"
-                      onClick={async () => {
-                        await deleteAdminReview(rev.id);
-                        setReviews((prev) => prev.filter((r) => r.id !== rev.id));
-                      }}
+                      onClick={() => void deleteReview(rev)}
                       aria-label="Delete review"
                       className="p-1.5 text-red-700"
                     >
@@ -2939,11 +2994,7 @@ export function AdminDashboardView({
         <AdminEcosystemPanel
           getIdToken={async () => (user ? user.getIdToken() : '')}
           onOpenChatbot={() => setTab('chatbot')}
-          orderMetrics={{
-            total: metrics.total,
-            pending: metrics.pending,
-            totalSales: metrics.totalSales,
-          }}
+          orderMetrics={summarizeOrdersForDay(orders, dhakaDay(Date.now()))}
         />
       )}
       </section>

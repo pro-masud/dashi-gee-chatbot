@@ -28,6 +28,7 @@ import {
 } from '../lib/firebase';
 import {
   BANGLADESH_DISTRICTS,
+  districtLabel,
   Lang,
   clientAssessAddressCompleteness,
   formatBdt,
@@ -86,6 +87,9 @@ export function TrackOrderView({
   const [errorMsg, setErrorMsg] = useState('');
   const [searched, setSearched] = useState(false);
   const [result, setResult] = useState<TrackingRecord | null>(null);
+  const [unlockPhone, setUnlockPhone] = useState('');
+  const [unlockBusy, setUnlockBusy] = useState(false);
+  const [unlockError, setUnlockError] = useState('');
 
   // Pre-dispatch self-serve state
   const [showEditForm, setShowEditForm] = useState(false);
@@ -168,6 +172,8 @@ export function TrackOrderView({
           .then((found) => {
             if (found) {
               setResult(found);
+              // A link proves nothing about the visitor; never reuse a phone from an earlier search.
+              setVerifiedPhone('');
               setOrderInput(found.orderNumber);
               setErrorMsg('');
             } else {
@@ -327,6 +333,43 @@ export function TrackOrderView({
     }
   }, [initialOrderNumber, initialPhone]);
 
+  // The chat's "Track order" button can send a new order number while this page is already open.
+  useEffect(() => {
+    if (initialOrderNumber) setOrderInput(initialOrderNumber);
+  }, [initialOrderNumber]);
+
+  const handleUnlockActions = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!result || unlockBusy) return;
+    const phone = normalizeBangladeshPhone(unlockPhone);
+    if (!isValidBangladeshPhone(phone)) {
+      setUnlockError(
+        bn
+          ? 'অর্ডারের সময় দেওয়া ১১ সংখ্যার মোবাইল নম্বরটি লিখুন।'
+          : 'Enter the 11-digit mobile number used at checkout.'
+      );
+      return;
+    }
+    setUnlockBusy(true);
+    setUnlockError('');
+    try {
+      const record = await trackOrderLookup(result.orderNumber, phone);
+      if (record) {
+        setVerifiedPhone(phone);
+        setPhoneInput(phone);
+        if (record.district) setEditDistrict(record.district);
+      } else {
+        setUnlockError(
+          bn ? 'এই নম্বরটি অর্ডারের সাথে মিলছে না।' : 'That number does not match this order.'
+        );
+      }
+    } catch (err) {
+      setUnlockError(trackingErrorMessage(err, bn));
+    } finally {
+      setUnlockBusy(false);
+    }
+  };
+
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     runLookup(orderInput, phoneInput);
@@ -334,6 +377,8 @@ export function TrackOrderView({
 
   const canSelfServeModify =
     result !== null && (result.status === 'pending' || result.status === 'confirmed');
+  // A tracking link shows the order without proving who is looking; changes need the checkout phone.
+  const actionsLocked = result !== null && !verifiedPhone;
 
   const handleSaveAddressChange = async (e: FormEvent) => {
     e.preventDefault();
@@ -578,7 +623,11 @@ export function TrackOrderView({
     } catch (err) {
       setTicketFeedback({
         type: 'err',
-        text: err instanceof Error ? err.message : 'Support ticket submission failed.',
+        text: bn
+          ? 'টিকিট জমা দেওয়া যায়নি। তথ্যগুলো যাচাই করে আবার চেষ্টা করুন।'
+          : err instanceof Error
+            ? err.message
+            : 'Support ticket submission failed.',
       });
     } finally {
       setTicketBusy(false);
@@ -877,6 +926,7 @@ export function TrackOrderView({
 
           {result.status !== 'cancelled' &&
             result.paymentStatus !== 'verified' &&
+            !actionsLocked &&
             (onlineGateways.sslcommerz || onlineGateways.bkash) && (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[rgba(180,123,43,0.3)] bg-[var(--c-bg)] px-4 py-3 text-xs">
                 <span className="font-medium text-[var(--c-ink)]">
@@ -1019,7 +1069,45 @@ export function TrackOrderView({
           )}
 
           {/* Pre-Dispatch Self-Serve Management */}
-          {canSelfServeModify ? (
+          {actionsLocked ? (
+            <form
+              onSubmit={handleUnlockActions}
+              className="space-y-3 border-t border-[rgb(var(--c-tint)/0.10)] pt-5"
+            >
+              <p className="text-sm font-semibold text-[var(--c-ink)]">
+                {bn
+                  ? 'অর্ডার পরিবর্তন, সাপোর্ট বা রিভিউয়ের জন্য মোবাইল নম্বর দিন'
+                  : 'Enter your mobile number to manage this order'}
+              </p>
+              <p className="text-xs text-[var(--c-muted)]">
+                {bn
+                  ? 'অর্ডারের সময় যে নম্বরটি দিয়েছিলেন সেটি লিখুন।'
+                  : 'Use the number you gave at checkout.'}
+                {result.maskedPhone ? ` (${result.maskedPhone})` : ''}
+              </p>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <input
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
+                  value={unlockPhone}
+                  onChange={(e) => setUnlockPhone(e.target.value)}
+                  placeholder="017XXXXXXXX"
+                  aria-label={bn ? 'চেকআউটের মোবাইল নম্বর' : 'Checkout mobile number'}
+                  className="min-h-[46px] w-full rounded-xl border border-[rgb(var(--c-tint)/0.16)] bg-[var(--c-card)] px-4 py-2.5 font-mono text-base text-[var(--c-ink)] focus:border-[#B47B2B] focus:outline-none sm:max-w-xs sm:text-sm"
+                />
+                <button type="submit" disabled={unlockBusy} className="btn-primary min-h-[46px] px-6">
+                  {unlockBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                  <span>{bn ? 'নিশ্চিত করুন' : 'Confirm'}</span>
+                </button>
+              </div>
+              {unlockError && (
+                <p role="alert" className="text-xs font-medium text-red-700">
+                  {unlockError}
+                </p>
+              )}
+            </form>
+          ) : canSelfServeModify ? (
             <div className="space-y-4 border-t border-[rgb(var(--c-tint)/0.10)] pt-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs font-medium text-[var(--c-muted)]">
@@ -1070,7 +1158,7 @@ export function TrackOrderView({
                       >
                         {BANGLADESH_DISTRICTS.map((d) => (
                           <option key={d} value={d}>
-                            {d}
+                            {districtLabel(d, lang)}
                           </option>
                         ))}
                       </select>
@@ -1222,6 +1310,7 @@ export function TrackOrderView({
           )}
 
           {/* Report Issue / Upload Private Evidence / Open Support Ticket */}
+          {!actionsLocked && (
           <div className="border-t border-[rgb(var(--c-tint)/0.10)] pt-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -1392,9 +1481,10 @@ export function TrackOrderView({
               </form>
             )}
           </div>
+          )}
 
           {/* T3.3 After-Delivery Retention Features (Delivered Orders Only) */}
-          {result.status === 'delivered' && (
+          {!actionsLocked && result.status === 'delivered' && (
             <div className="space-y-5 border-t border-[rgb(var(--c-tint)/0.10)] pt-5">
               {/* 1. One-Click Reorder */}
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[rgba(180,123,43,0.35)] bg-[var(--c-surface)]/70 p-4">

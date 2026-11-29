@@ -21,6 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import { useScrollLock } from '../lib/useScrollLock';
+import { tabTitle } from '../lib/siteTitle';
 import {
   BatchRecord,
   DEFAULT_STORE_SETTINGS,
@@ -31,6 +32,7 @@ import {
   fetchApprovedReviews,
   fetchBatchRecord,
   fetchStoreSettings,
+  getEffectiveMaxJarsPerOrder,
   hasValidRealContact,
   hasValidRealPhone,
   hasValidRealUrl,
@@ -239,10 +241,7 @@ export function StorefrontProvider({
       // ignore
     }
     if (!isAdminRoute) {
-      document.title =
-        lang === 'bn'
-          ? 'দেশী ঘি — পাবনার খাঁটি কাঠের বিলোনার গাওয়া ঘি'
-          : 'Deshi Gee — Pure Pabna Grass-Fed Bilona Cow Ghee';
+      document.title = tabTitle(lang);
     }
   }, [lang, hydratedStorage, isAdminRoute]);
 
@@ -433,7 +432,10 @@ export function StorefrontProvider({
                   ? settings.stock500g
                   : settings.stock1kg;
             const targetQty = item.qty + delta;
-            const cappedQty = delta > 0 ? Math.min(stock, targetQty) : targetQty;
+            // The whole bag, not each size, must stay within the per-order limit.
+            const otherJars = prev.reduce((sum, other) => (other.weight === weight ? sum : sum + other.qty), 0);
+            const roomInOrder = Math.max(item.qty, getEffectiveMaxJarsPerOrder(settings) - otherJars);
+            const cappedQty = delta > 0 ? Math.min(stock, roomInOrder, targetQty) : targetQty;
             return { ...item, qty: cappedQty };
           })
           .filter((item) => item.qty > 0)
@@ -494,11 +496,7 @@ export function StorefrontProvider({
       if (!res.ok) {
         setCbResult({
           ok: false,
-          msg:
-            data.error ||
-            (bn
-              ? 'অনুরোধ জমা দেওয়া যায়নি। সঠিক মোবাইল নম্বর (01XXXXXXXXX) দিন।'
-              : 'Could not submit request. Please enter a valid BD mobile number (01XXXXXXXXX).'),
+          msg: bn ? 'অনুরোধ জমা দেওয়া যায়নি। সঠিক মোবাইল নম্বর (01XXXXXXXXX) দিন।' : data.error || 'Could not submit request. Please enter a valid BD mobile number (01XXXXXXXXX).',
         });
       } else {
         setCbResult({
@@ -556,6 +554,12 @@ export function StorefrontProvider({
         </div>
       ) : (
         <div id="top" className="min-h-screen bg-[var(--c-bg)] text-[var(--c-ink)]">
+          <a
+            href="#main-content"
+            className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:rounded-lg focus:bg-white focus:px-4 focus:py-3 focus:text-sm focus:font-bold focus:text-[#0C3F22] focus:shadow-lg"
+          >
+            {bn ? 'মূল অংশে যান' : 'Skip to main content'}
+          </a>
           {/* SLIM DEEP FOREST GREEN ANNOUNCEMENT STRIP */}
           {!hideAnnouncement && (
             <div
@@ -686,7 +690,7 @@ export function StorefrontProvider({
                   type="button"
                   onClick={() => setLang((l) => (l === 'bn' ? 'en' : 'bn'))}
                   aria-label="Switch language between Bangla and English"
-                  className="inline-flex min-h-[40px] shrink-0 items-center justify-center whitespace-nowrap rounded-lg border border-[#E7E3D3] bg-white px-3 text-xs font-bold text-[#0C3F22] transition-colors hover:border-[#1F8A4C] hover:bg-[#F4FAF5]"
+                  className="inline-flex min-h-[44px] shrink-0 items-center justify-center whitespace-nowrap rounded-lg border border-[#E7E3D3] bg-white px-3 text-xs font-bold text-[#0C3F22] transition-colors hover:border-[#1F8A4C] hover:bg-[#F4FAF5]"
                 >
                   {lang === 'bn' ? 'EN' : 'বাংলা'}
                 </button>
@@ -821,7 +825,9 @@ export function StorefrontProvider({
           </header>
 
           {/* ACTIVE PAGE CONTENT */}
-          {children}
+          <div id="main-content" tabIndex={-1} className="outline-none">
+            {children}
+          </div>
 
           {/* MINIMAL DARK FOREST FOOTER (#08291A) */}
           <footer className="bg-[#08291A] py-12 text-center text-sm text-[#A9C5B2]">
@@ -851,7 +857,7 @@ export function StorefrontProvider({
                 {phoneConfigured && (
                   <a
                     href={`tel:${settings.supportPhone.replace(/[^0-9+]/g, '')}`}
-                    className="font-mono font-semibold text-[#FFD21F] hover:underline"
+                    className="inline-flex min-h-[44px] items-center font-mono font-semibold text-[#FFD21F] hover:underline"
                   >
                     {settings.supportPhone}
                   </a>
@@ -861,7 +867,7 @@ export function StorefrontProvider({
                     href={whatsappChatHref}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="font-semibold text-[#FFD21F] hover:underline"
+                    className="inline-flex min-h-[44px] items-center font-semibold text-[#FFD21F] hover:underline"
                   >
                     WhatsApp
                   </a>
@@ -871,7 +877,7 @@ export function StorefrontProvider({
                     href={settings.facebookUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="font-semibold text-[#FFD21F] hover:underline"
+                    className="inline-flex min-h-[44px] items-center font-semibold text-[#FFD21F] hover:underline"
                   >
                     Facebook
                   </a>
@@ -880,7 +886,7 @@ export function StorefrontProvider({
                   <button
                     type="button"
                     onClick={openCallbackRequest}
-                    className="font-semibold text-[#FFD21F] underline underline-offset-4 hover:text-white"
+                    className="inline-flex min-h-[44px] items-center font-semibold text-[#FFD21F] underline underline-offset-4 hover:text-white"
                   >
                     {bn ? 'কলব্যাক অনুরোধ করুন' : 'Request a Callback'}
                   </button>
@@ -889,11 +895,11 @@ export function StorefrontProvider({
 
               {/* Subtle Utility Links */}
               <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 border-t border-white/10 pt-4 text-xs text-[#A9C5B2]">
-                <Link href="/track" className="hover:text-white">
+                <Link href="/track" className="inline-flex min-h-[44px] items-center hover:text-white">
                   {bn ? 'অর্ডার ট্র্যাক' : 'Track Order'}
                 </Link>
                 <span aria-hidden="true">·</span>
-                <Link href="/batch" className="hover:text-white">
+                <Link href="/batch" className="inline-flex min-h-[44px] items-center hover:text-white">
                   {bn ? 'ব্যাচ যাচাই' : 'Verify Batch'}
                 </Link>
                 {ENABLE_POLICY_DRAFTS && (

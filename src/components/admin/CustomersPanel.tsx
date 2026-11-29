@@ -19,6 +19,7 @@ export function CustomersPanel({ getIdToken }: { getIdToken: () => Promise<strin
 
   const [customers, setCustomers] = useState<CustomerRow[]>([]);
   const [notes, setNotes] = useState<Notes>({});
+  const [truncated, setTruncated] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [q, setQ] = useState('');
@@ -46,13 +47,14 @@ export function CustomersPanel({ getIdToken }: { getIdToken: () => Promise<strin
     setError('');
     try {
       const res = await authedFetch('/api/admin/customers');
-      const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; customers?: CustomerRow[]; notes?: Notes };
+      const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; customers?: CustomerRow[]; notes?: Notes; truncated?: boolean };
       if (!res.ok || !data.ok) {
         setError(data.error || `Could not load customers (HTTP ${res.status}).`);
         return;
       }
       setCustomers(data.customers || []);
       setNotes(data.notes || {});
+      setTruncated(Boolean(data.truncated));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Network error.');
     } finally {
@@ -109,7 +111,9 @@ export function CustomersPanel({ getIdToken }: { getIdToken: () => Promise<strin
     <div className="space-y-6">
       <PageHeader
         title="Customers"
-        description="Everyone who ordered, grouped by phone number. Tags are calculated from real order history."
+        description={`Everyone who ordered, grouped by phone number. Tags are calculated from real order history.${
+          truncated ? ' Only the latest 1,000 orders are counted, so older customers may be missing.' : ''
+        }`}
         actions={
           <>
             <button type="button" onClick={exportCsv} disabled={filtered.length === 0} className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[rgba(30,23,16,0.14)] bg-white px-3.5 text-xs font-medium hover:bg-[#F4EFE6] disabled:opacity-50">

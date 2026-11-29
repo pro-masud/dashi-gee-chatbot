@@ -535,7 +535,7 @@ export function computeFreshCheckoutTotals(params: {
   paymentMethod?: PaymentMethod;
   coupon?: (DiscountTerms & { minSubtotalBdt?: number }) | null;
 }): CheckoutTotalsResult {
-  const safeQty = Math.max(1, Math.min(20, Math.floor(params.qty || 1)));
+  const safeQty = Math.max(1, Math.min(100, Math.floor(params.qty || 1)));
   const unitPriceBdt = getConfirmedPriceForWeight(params.settings, params.weight);
   const baseDeliveryFee = getConfirmedDeliveryFeeForZone(params.settings, params.zone);
 

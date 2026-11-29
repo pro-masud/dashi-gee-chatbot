@@ -264,6 +264,10 @@ const DISTRICT_ALIASES: Record<string, { district: string; suburbanArea?: boolea
   ঠাকুরগাঁও: { district: 'Thakurgaon' },
 };
 
+const DISTRICT_ALIAS_LOOKUP = new Map(
+  Object.entries(DISTRICT_ALIASES).map(([name, target]) => [name.normalize('NFC'), target])
+);
+
 function levenshteinDistance(a: string, b: string): number {
   const m = a.length;
   const n = b.length;
@@ -367,14 +371,15 @@ export function resolveConfiguredDistrictAndZone(
       needsClarification: false,
     };
   }
-  const lower = clean.toLowerCase();
+  // Bangla letters such as য় and ড় have two Unicode spellings; compare them in one form.
+  const lower = clean.toLowerCase().normalize('NFC');
   const areaLower = convertBanglaDigitsToEnglish(areaOrAddressInput || '').toLowerCase();
 
   let canonical = '';
   let suburbanFromAlias = false;
   let matchedBy: 'exact' | 'alias' | 'fuzzy' = 'exact';
 
-  const aliasHit = DISTRICT_ALIASES[lower];
+  const aliasHit = DISTRICT_ALIAS_LOOKUP.get(lower);
   if (aliasHit) {
     canonical = aliasHit.district;
     suburbanFromAlias = Boolean(aliasHit.suburbanArea);

@@ -149,6 +149,7 @@ export function MarketingPanel({ getIdToken }: { getIdToken: () => Promise<strin
               )}
               <input
                 type="password"
+                aria-label="Conversions API access token"
                 autoComplete="off"
                 value={newToken}
                 onChange={(e) => setNewToken(e.target.value)}
@@ -168,7 +169,11 @@ export function MarketingPanel({ getIdToken }: { getIdToken: () => Promise<strin
               <span role="status" className="text-xs font-medium text-[#8A5A17]">{msg}</span>
               <div className="flex gap-2">
                 {state?.hasToken && (
-                  <button type="button" disabled={saving} onClick={(e) => void save(e as unknown as FormEvent, true)} className="rounded-lg border border-[rgba(30,23,16,0.14)] px-3 py-2 text-xs font-medium hover:bg-[#F4EFE6] disabled:opacity-50">
+                  <button type="button" disabled={saving} onClick={(e) => {
+                    if (window.confirm('Remove the saved access token? Server-side conversion events stop until a new one is saved.')) {
+                      void save(e as unknown as FormEvent, true);
+                    }
+                  }} className="rounded-lg border border-[rgba(30,23,16,0.14)] px-3 py-2 text-xs font-medium hover:bg-[#F4EFE6] disabled:opacity-50">
                     Remove token
                   </button>
                 )}

@@ -2,6 +2,15 @@ import type { PaymentMethod, PaymentStatus, StoreSettingsDoc } from '../storeTyp
 import { getBusinessHoursStatus } from './security';
 import type { ChatbotConfigDoc, SupportPriority } from './types';
 
+const STATUS_LABEL_BN: Record<string, string> = {
+  pending: 'অপেক্ষমাণ',
+  confirmed: 'নিশ্চিত',
+  processing: 'প্রস্তুত হচ্ছে',
+  shipped: 'কুরিয়ারে পাঠানো হয়েছে',
+  delivered: 'ডেলিভারি সম্পন্ন',
+  cancelled: 'বাতিল',
+};
+
 export const ALLOWED_EVIDENCE_MIME_TYPES = [
   'image/jpeg',
   'image/png',
@@ -350,7 +359,7 @@ export function evaluateOrderDelayStatus(params: {
       expectedMaxHours,
       recommendEscalation: true,
       statusNoteEn: `Current stage is "${status}" with expected window "${params.estimatedDelivery}". If it has passed this window, you can submit an urgent delivery follow-up below.`,
-      statusNoteBn: `অর্ডারটি বর্তমানে "${status}" ধাপে আছে (সম্ভাব্য সময়: ${params.estimatedDelivery})। নির্ধারিত সময় পেরিয়ে গেলে নিচে জরুরি সাপোর্ট টিকিট খুলতে পারেন।`,
+      statusNoteBn: `অর্ডারটি বর্তমানে "${STATUS_LABEL_BN[status] || status}" ধাপে আছে (সম্ভাব্য সময়: ${params.estimatedDelivery})। নির্ধারিত সময় পেরিয়ে গেলে নিচে জরুরি সাপোর্ট টিকিট খুলতে পারেন।`,
     };
   }
 
@@ -367,7 +376,7 @@ export function evaluateOrderDelayStatus(params: {
       : `Elapsed time is ~${elapsedHours}h within the expected ${params.estimatedDelivery} window (${status}).`,
     statusNoteBn: isDelayed
       ? `প্রায় ${elapsedHours} ঘণ্টা পেরিয়ে গেছে, যা সাধারণ ${expectedMaxHours} ঘণ্টার ডেলিভারি সময়ের বেশি। অনুগ্রহ করে Urgent Late Delivery টিকিট খুলুন।`
-      : `অর্ডারটি "${status}" অবস্থায় আছে (সম্ভাব্য সময়: ${params.estimatedDelivery})।`,
+      : `অর্ডারটি "${STATUS_LABEL_BN[status] || status}" অবস্থায় আছে (সম্ভাব্য সময়: ${params.estimatedDelivery})।`,
   };
 }
 

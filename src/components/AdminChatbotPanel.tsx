@@ -1804,7 +1804,11 @@ export function AdminChatbotPanel({
                 <button
                   type="button"
                   disabled={retentionBusy}
-                  onClick={() => handleRunRetentionCampaign(false)}
+                  onClick={() => {
+                    if (window.confirm('Send this campaign to every eligible customer now? Sent messages cannot be recalled.')) {
+                      void handleRunRetentionCampaign(false);
+                    }
+                  }}
                   className="inline-flex items-center gap-1.5 rounded-lg bg-[#1E1710] px-3 py-1.5 text-[11px] font-medium text-[#FAF7F2] hover:bg-[#35291E] disabled:opacity-50"
                 >
                   <Send className="h-3 w-3 text-[#D89B2B]" />
@@ -3057,8 +3061,13 @@ export function AdminChatbotPanel({
                     <button
                       type="button"
                       onClick={async () => {
-                        await deleteAdminChatbotFaq(faq.id);
-                        setFaqs((prev) => prev.filter((f) => f.id !== faq.id));
+                        if (!window.confirm('Delete this FAQ? This cannot be undone.')) return;
+                        try {
+                          await deleteAdminChatbotFaq(faq.id);
+                          setFaqs((prev) => prev.filter((f) => f.id !== faq.id));
+                        } catch {
+                          setStatusMsg('Could not delete the FAQ.');
+                        }
                       }}
                       aria-label="Delete FAQ"
                       className="p-1.5 text-red-700"
@@ -3300,8 +3309,13 @@ export function AdminChatbotPanel({
                     <button
                       type="button"
                       onClick={async () => {
-                        await deleteAdminChatbotKbDoc(docItem.id);
-                        setKbDocs((prev) => prev.filter((d) => d.id !== docItem.id));
+                        if (!window.confirm(`Delete "${docItem.title}" from the knowledge base? This cannot be undone.`)) return;
+                        try {
+                          await deleteAdminChatbotKbDoc(docItem.id);
+                          setKbDocs((prev) => prev.filter((d) => d.id !== docItem.id));
+                        } catch {
+                          setStatusMsg('Could not delete the knowledge document.');
+                        }
                       }}
                       aria-label="Delete knowledge doc"
                       className="p-1.5 text-red-700"

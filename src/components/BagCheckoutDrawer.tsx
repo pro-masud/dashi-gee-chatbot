@@ -38,6 +38,7 @@ import {
   Lang,
   clientAssessAddressCompleteness,
   clientResolveZoneFromDistrictAndArea,
+  districtLabel,
   formatBdt,
   toBengaliDigits,
 } from '../data/deshiGeeData';
@@ -629,11 +630,9 @@ export function BagCheckoutDrawer({
       setStep('confirmed');
     } catch (err) {
       setFormError(
-        err instanceof Error
-          ? err.message
-          : bn
-            ? 'নেটওয়ার্ক সমস্যার কারণে অর্ডার সম্পন্ন হয়নি। আবার চেষ্টা করুন।'
-            : 'Network or database error submitting order. Please try again.'
+        bn
+          ? 'নেটওয়ার্ক সমস্যার কারণে অর্ডার সম্পন্ন হয়নি। আবার চেষ্টা করুন।'
+          : 'Network problem while placing your order. Please try again.'
       );
     } finally {
       setSubmitting(false);
@@ -1083,7 +1082,7 @@ export function BagCheckoutDrawer({
                 >
                   {BANGLADESH_DISTRICTS.map((d) => (
                     <option key={d} value={d}>
-                      {d}
+                      {districtLabel(d, lang)}
                     </option>
                   ))}
                 </select>
@@ -1196,7 +1195,7 @@ export function BagCheckoutDrawer({
                 >
                   {BANGLADESH_DISTRICTS.map((d) => (
                     <option key={d} value={d}>
-                      {d}
+                      {districtLabel(d, lang)}
                     </option>
                   ))}
                 </select>
@@ -1269,7 +1268,7 @@ export function BagCheckoutDrawer({
               </div>
               <div className="flex justify-between text-[var(--c-muted)]">
                 <span>
-                  {bn ? 'ডেলিভারি' : 'Delivery'} ({district})
+                  {bn ? 'ডেলিভারি' : 'Delivery'} ({districtLabel(district, lang)})
                 </span>
                 <span className="font-mono tabular-nums">
                   {deliveryFee === 0 ? (bn ? 'ফ্রি' : 'Free') : formatBdt(deliveryFee)}

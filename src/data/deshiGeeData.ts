@@ -388,6 +388,78 @@ export function clientAssessAddressCompleteness(
   return { complete: true };
 }
 
+/** Bangla display names; the stored value of a district is always its English name. */
+const DISTRICT_NAMES_BN: Record<string, string> = {
+  Dhaka: 'ঢাকা',
+  Chattogram: 'চট্টগ্রাম',
+  Gazipur: 'গাজীপুর',
+  Narayanganj: 'নারায়ণগঞ্জ',
+  Sylhet: 'সিলেট',
+  Rajshahi: 'রাজশাহী',
+  Khulna: 'খুলনা',
+  Barishal: 'বরিশাল',
+  Rangpur: 'রংপুর',
+  Mymensingh: 'ময়মনসিংহ',
+  Cumilla: 'কুমিল্লা',
+  Bogura: 'বগুড়া',
+  Pabna: 'পাবনা',
+  Sirajganj: 'সিরাজগঞ্জ',
+  Jashore: 'যশোর',
+  'Cox’s Bazar': 'কক্সবাজার',
+  Tangail: 'টাঙ্গাইল',
+  Narsingdi: 'নরসিংদী',
+  Faridpur: 'ফরিদপুর',
+  Dinajpur: 'দিনাজপুর',
+  Noakhali: 'নোয়াখালী',
+  Feni: 'ফেনী',
+  Kushtia: 'কুষ্টিয়া',
+  Brahmanbaria: 'ব্রাহ্মণবাড়িয়া',
+  Bagerhat: 'বাগেরহাট',
+  Bandarban: 'বান্দরবান',
+  Barguna: 'বরগুনা',
+  Bhola: 'ভোলা',
+  Chandpur: 'চাঁদপুর',
+  Chapainawabganj: 'চাঁপাইনবাবগঞ্জ',
+  Chuadanga: 'চুয়াডাঙ্গা',
+  Gaibandha: 'গাইবান্ধা',
+  Gopalganj: 'গোপালগঞ্জ',
+  Habiganj: 'হবিগঞ্জ',
+  Jamalpur: 'জামালপুর',
+  Jhalokati: 'ঝালকাঠি',
+  Jhenaidah: 'ঝিনাইদহ',
+  Joypurhat: 'জয়পুরহাট',
+  Khagrachhari: 'খাগড়াছড়ি',
+  Kishoreganj: 'কিশোরগঞ্জ',
+  Kurigram: 'কুড়িগ্রাম',
+  Lakshmipur: 'লক্ষ্মীপুর',
+  Lalmonirhat: 'লালমনিরহাট',
+  Madaripur: 'মাদারীপুর',
+  Magura: 'মাগুরা',
+  Manikganj: 'মানিকগঞ্জ',
+  Meherpur: 'মেহেরপুর',
+  Moulvibazar: 'মৌলভীবাজার',
+  Munshiganj: 'মুন্সীগঞ্জ',
+  Naogaon: 'নওগাঁ',
+  Narail: 'নড়াইল',
+  Natore: 'নাটোর',
+  Netrokona: 'নেত্রকোণা',
+  Nilphamari: 'নীলফামারী',
+  Panchagarh: 'পঞ্চগড়',
+  Patuakhali: 'পটুয়াখালী',
+  Pirojpur: 'পিরোজপুর',
+  Rajbari: 'রাজবাড়ী',
+  Rangamati: 'রাঙ্গামাটি',
+  Satkhira: 'সাতক্ষীরা',
+  Shariatpur: 'শরীয়তপুর',
+  Sherpur: 'শেরপুর',
+  Sunamganj: 'সুনামগঞ্জ',
+  Thakurgaon: 'ঠাকুরগাঁও',
+};
+
+export function districtLabel(district: string, lang: Lang): string {
+  return lang === 'bn' ? DISTRICT_NAMES_BN[district] || district : district;
+}
+
 export function formatBdt(amount: number): string {
   return `৳ ${Math.round(amount).toLocaleString('en-US')}`;
 }

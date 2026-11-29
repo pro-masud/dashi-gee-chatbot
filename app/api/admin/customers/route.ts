@@ -6,14 +6,17 @@ import { listOrdersForAdmin, readCustomerNotes, saveCustomerNote } from '../../.
 
 export const dynamic = 'force-dynamic';
 
+const CUSTOMER_ORDER_LIMIT = 1000;
+
 /** GET /api/admin/customers — customers derived from orders (money columns only with finance.view). */
 export async function GET(request: Request) {
   const auth = await requireAdmin(request, { permission: 'orders.view' });
   if ('response' in auth) return auth.response;
   try {
-    const [orders, notes] = await Promise.all([listOrdersForAdmin(1000), readCustomerNotes()]);
+    const [orders, notes] = await Promise.all([listOrdersForAdmin(CUSTOMER_ORDER_LIMIT), readCustomerNotes()]);
     const customers = computeCustomers(orders, { includeMoney: roleHasPermission(auth.actor.role, 'finance.view') });
-    return jsonOk({ customers, notes });
+    // Customers are derived from the latest orders only; say so when older ones were left out.
+    return jsonOk({ customers, notes, truncated: orders.length >= CUSTOMER_ORDER_LIMIT });
   } catch (err) {
     return handleAdminError(err);
   }

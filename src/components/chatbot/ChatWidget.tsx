@@ -102,7 +102,11 @@ export function ChatWidget({
           minimized={minimized}
           onMinimize={() => setMinimized(true)}
           onClose={handleCloseChat}
-          onNavigateTrack={onNavigateTrack}
+          onNavigateTrack={(orderNumber) => {
+            // On a phone the panel covers the whole screen, so it steps aside for the tracking page.
+            if (window.innerWidth < 640) setMinimized(true);
+            onNavigateTrack(orderNumber);
+          }}
         />
       )}
     </>

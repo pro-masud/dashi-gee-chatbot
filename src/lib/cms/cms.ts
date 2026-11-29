@@ -190,6 +190,28 @@ export function isAnnouncementHidden(a: CmsAnnouncement): boolean {
   return a.enabled === false && Boolean(a.textEn || a.textBn);
 }
 
+export interface HeroText {
+  title: string;
+  accent: string;
+  subtitle: string;
+  cta: string;
+  promises: string[];
+}
+
+/** Hero text for the storefront: what the owner published, or the built-in text for any empty field. */
+export function resolveHeroText(cms: CmsContent | null, lang: 'en' | 'bn', builtIn: HeroText): HeroText {
+  const hero = cms?.hero;
+  const published = (bnText?: string, enText?: string) => (lang === 'bn' ? bnText : enText) || '';
+  const promises = cms ? visibleHighlights(cms.highlights, lang) : [];
+  return {
+    title: published(hero?.titleBn, hero?.titleEn) || builtIn.title,
+    accent: published(hero?.accentBn, hero?.accentEn) || builtIn.accent,
+    subtitle: published(hero?.subtitleBn, hero?.subtitleEn) || builtIn.subtitle,
+    cta: published(hero?.ctaBn, hero?.ctaEn) || builtIn.cta,
+    promises: promises.length > 0 ? promises : builtIn.promises,
+  };
+}
+
 export function visibleFaqs(faqs: CmsFaq[]): CmsFaq[] {
   return faqs.filter((f) => f.visible);
 }

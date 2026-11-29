@@ -34,6 +34,24 @@ export function dhakaDay(ms: number): string {
   return new Date(ms + DHAKA_OFFSET_MS).toISOString().slice(0, 10);
 }
 
+/** Orders placed on one Asia/Dhaka calendar day; cancelled orders do not count as sales. */
+export function summarizeOrdersForDay(
+  orders: { createdAt?: unknown; status: string; totalBdt: number }[],
+  day: string
+): { total: number; pending: number; totalSales: number } {
+  const ofDay = orders.filter((order) => {
+    const ms = orderCreatedAtMs(order.createdAt);
+    return ms !== null && dhakaDay(ms) === day;
+  });
+  return {
+    total: ofDay.length,
+    pending: ofDay.filter((order) => order.status === 'pending').length,
+    totalSales: ofDay
+      .filter((order) => order.status !== 'cancelled')
+      .reduce((sum, order) => sum + (Number(order.totalBdt) || 0), 0),
+  };
+}
+
 export function shiftDay(key: string, days: number): string {
   return new Date(new Date(`${key}T00:00:00Z`).getTime() + days * 86_400_000).toISOString().slice(0, 10);
 }

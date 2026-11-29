@@ -1595,11 +1595,7 @@ export function ChatPanel({
             }
             onKeyDown={handleKeyDown}
             maxLength={CHATBOT_BUILD_CONFIG.MAX_MESSAGE_CHARS}
-            placeholder={
-              bn
-                ? 'দাম, অর্ডার বা ডেলিভারি সম্পর্কে লিখুন...'
-                : 'Ask in English, বাংলা, or Banglish...'
-            }
+            placeholder={bn ? 'আপনার প্রশ্ন লিখুন...' : 'Type your question...'}
             className="max-h-28 min-h-[44px] flex-1 resize-none rounded-xl border border-[rgb(var(--c-tint)/0.18)] bg-[var(--c-bg)] px-3.5 py-2.5 text-base sm:text-sm text-[var(--c-ink)] placeholder:text-[var(--c-muted)]/70 focus:border-[#B47B2B] focus:outline-none disabled:opacity-50"
           />
           <button

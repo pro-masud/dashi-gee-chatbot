@@ -1,6 +1,6 @@
 import { roleHasPermission } from '../../../../src/lib/auth/permissions';
 import { handleAdminError, jsonError, jsonOk, requireAdmin } from '../../../../src/lib/server/adminApi';
-import { listOrdersForAdmin, readPaymentProof } from '../../../../src/lib/server/ordersAdminRepository';
+import { countOrders, listOrdersForAdmin, readPaymentProof } from '../../../../src/lib/server/ordersAdminRepository';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,7 +22,11 @@ export async function GET(request: Request) {
       if (!/^DG-[0-9]{4,8}$/.test(proofFor)) return jsonError('Invalid order number.', 400);
       return jsonOk({ paymentProofData: await readPaymentProof(proofFor) });
     }
-    return jsonOk({ orders: await listOrdersForAdmin(Number.isFinite(limit) ? limit : 500) });
+    const [orders, totalCount] = await Promise.all([
+      listOrdersForAdmin(Number.isFinite(limit) ? limit : 500),
+      countOrders(),
+    ]);
+    return jsonOk({ orders, totalCount });
   } catch (err) {
     return handleAdminError(err);
   }

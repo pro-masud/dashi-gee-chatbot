@@ -1,6 +1,6 @@
 'use client';
 
-import { FormEvent, useMemo, useState } from 'react';
+import { FormEvent, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   AlertCircle,
@@ -24,11 +24,13 @@ import {
   WeightKey,
   getConfirmedPriceForWeight,
   hasValidRealPhone,
+  getEffectiveMaxJarsPerOrder,
   isStorefrontOrderingReady,
 } from '../../lib/firebase';
 import {
   BANGLADESH_DISTRICTS,
   clientResolveZoneFromDistrictAndArea,
+  districtLabel,
   formatBdt,
   toBengaliDigits,
 } from '../../data/deshiGeeData';
@@ -111,7 +113,13 @@ export function EmbeddedOrderSection({
   const selectedOption =
     FRESH_WEIGHT_OPTIONS.find((o) => o.weight === selectedWeight) || FRESH_WEIGHT_OPTIONS[0];
   const currentStock = getFreshStockForWeight(settings, selectedWeight);
-  const maxOrderable = Math.min(20, orderingReady && currentStock > 0 ? currentStock : 10);
+  const maxJars = getEffectiveMaxJarsPerOrder(settings);
+  const maxOrderable = Math.min(maxJars, orderingReady && currentStock > 0 ? currentStock : maxJars);
+
+  // A smaller limit (another jar size, less stock) pulls the chosen quantity down with it.
+  useEffect(() => {
+    if (qty > maxOrderable) onChangeQty(maxOrderable);
+  }, [qty, maxOrderable, onChangeQty]);
 
   const totals = useMemo(
     () =>
@@ -209,7 +217,7 @@ export function EmbeddedOrderSection({
     if (!orderingReady) {
       setUnavailableMsg(
         bn
-          ? 'Ordering is temporarily unavailable — বর্তমানে স্টোরের লাইভ অর্ডার সাময়িকভাবে বন্ধ রয়েছে। কোনো অর্ডার তৈরি হয়নি বা টাকা কাটা হয়নি।'
+          ? 'বর্তমানে স্টোরের লাইভ অর্ডার সাময়িকভাবে বন্ধ রয়েছে। কোনো অর্ডার তৈরি হয়নি বা টাকা কাটা হয়নি।'
           : 'Ordering is temporarily unavailable right now while live pricing and inventory are being confirmed. No order was placed and no payment was charged.'
       );
       return;
@@ -265,7 +273,7 @@ export function EmbeddedOrderSection({
       ) {
         setUnavailableMsg(
           bn
-            ? 'Ordering is temporarily unavailable — অর্ডার সার্ভিস সাময়িকভাবে অনুপলব্ধ। কোনো অর্ডার তৈরি হয়নি এবং কোনো টাকা কাটা হয়নি।'
+            ? 'অর্ডার সার্ভিস সাময়িকভাবে অনুপলব্ধ। কোনো অর্ডার তৈরি হয়নি এবং কোনো টাকা কাটা হয়নি।'
             : 'Ordering is temporarily unavailable right now. No order was placed and no payment was charged.'
         );
         return;
@@ -350,7 +358,7 @@ export function EmbeddedOrderSection({
                     {bn ? 'Deshi Gee খাঁটি গাওয়া ঘি' : 'Deshi Gee Pure Cow Ghee'} (
                     {bn ? selectedOption.labelBn : selectedOption.labelEn}) × {formatNum(qty)}
                   </span>
-                  <span className="font-mono font-bold text-[#14231A] tabular-nums">
+                  <span className="shrink-0 font-mono font-bold whitespace-nowrap text-[#14231A] tabular-nums">
                     {totals.subtotalBdt !== null
                       ? formatPrice(totals.subtotalBdt)
                       : bn
@@ -362,7 +370,7 @@ export function EmbeddedOrderSection({
                 {totals.discountBdt > 0 && (
                   <div className="flex items-center justify-between gap-4 border-b border-dashed border-[#E7E3D3] pb-3 text-[#16673A]">
                     <span>{bn ? 'ছাড়' : 'Discount'}</span>
-                    <span className="font-mono font-bold tabular-nums">
+                    <span className="shrink-0 font-mono font-bold whitespace-nowrap tabular-nums">
                       -{formatPrice(totals.discountBdt)}
                     </span>
                   </div>
@@ -370,10 +378,10 @@ export function EmbeddedOrderSection({
 
                 <div className="flex items-center justify-between gap-4 border-b border-dashed border-[#E7E3D3] pb-3">
                   <span className="text-[#56645A]">
-                    {bn ? 'ডেলিভারি চার্জ' : 'Delivery charge'} ({district})
+                    {bn ? 'ডেলিভারি চার্জ' : 'Delivery charge'} ({districtLabel(district, lang)})
                   </span>
                   <span
-                    className={`font-mono font-bold tabular-nums ${
+                    className={`shrink-0 font-mono font-bold whitespace-nowrap tabular-nums ${
                       totals.isFreeDelivery ? 'text-[#1F8A4C]' : 'text-[#14231A]'
                     }`}
                   >
@@ -393,7 +401,7 @@ export function EmbeddedOrderSection({
                   <span className="text-lg font-bold text-[#14231A]">
                     {bn ? 'সর্বমোট প্রদেয়' : 'Total Payable'}
                   </span>
-                  <span className="font-display text-2xl font-extrabold text-[#16673A] tabular-nums">
+                  <span className="shrink-0 font-display text-2xl font-extrabold whitespace-nowrap text-[#16673A] tabular-nums">
                     {totals.totalBdt !== null
                       ? formatPrice(totals.totalBdt)
                       : bn
@@ -435,7 +443,7 @@ export function EmbeddedOrderSection({
                     <button
                       type="button"
                       onClick={onOpenCallback}
-                      className="text-left underline decoration-[#1F8A4C]/50 underline-offset-2 hover:text-[#0C3F22]"
+                      className="inline-flex min-h-[44px] items-center text-left underline decoration-[#1F8A4C]/50 underline-offset-2 hover:text-[#0C3F22]"
                     >
                       {bn ? 'সরাসরি কলব্যাক অনুরোধ করুন' : 'Request a direct callback'}
                     </button>
@@ -523,7 +531,7 @@ export function EmbeddedOrderSection({
                       <div className="space-y-2">
                         <p className="font-bold text-[#0C3F22]">
                           {bn
-                            ? 'অনলাইন অর্ডারিং সাময়িকভাবে বন্ধ রয়েছে (Ordering is temporarily unavailable)'
+                            ? 'অনলাইন অর্ডারিং সাময়িকভাবে বন্ধ রয়েছে'
                             : 'Ordering is temporarily unavailable'}
                         </p>
                         <p className="text-xs leading-relaxed text-[#56645A]">
@@ -729,7 +737,7 @@ export function EmbeddedOrderSection({
                       >
                         {BANGLADESH_DISTRICTS.map((d) => (
                           <option key={d} value={d}>
-                            {d}
+                            {districtLabel(d, lang)}
                           </option>
                         ))}
                       </select>
@@ -790,7 +798,7 @@ export function EmbeddedOrderSection({
                     <button
                       type="button"
                       onClick={() => setShowCoupon(true)}
-                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#16673A] hover:text-[#0C3F22]"
+                      className="inline-flex min-h-[44px] items-center gap-1.5 text-xs font-semibold text-[#16673A] hover:text-[#0C3F22]"
                     >
                       <Tag className="h-3.5 w-3.5" />
                       <span>{bn ? 'প্রোমো কোড আছে?' : 'Have a promo code?'}</span>
@@ -969,7 +977,7 @@ export function EmbeddedOrderSection({
                   {bn ? 'আগে থেকেই অর্ডার করেছেন?' : 'Already placed an order?'}{' '}
                   <Link
                     href="/track"
-                    className="font-semibold text-[#16673A] underline underline-offset-2 hover:text-[#0C3F22]"
+                    className="-my-3 inline-block py-3 font-semibold text-[#16673A] underline underline-offset-2 hover:text-[#0C3F22]"
                   >
                     {bn ? 'এখান থেকে ট্র্যাক করুন' : 'Track your parcel here'}
                   </Link>
