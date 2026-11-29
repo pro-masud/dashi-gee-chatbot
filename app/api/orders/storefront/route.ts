@@ -29,6 +29,7 @@ import {
   resolveConfiguredDistrictAndZone,
 } from '../../../../src/lib/chatbot/orderToken';
 import { extractClientIp, hashIdentifier } from '../../../../src/lib/chatbot/rateLimit';
+import { toCustomerOrder } from '../../../../src/lib/orders/customerOrder';
 import { disabledSlotsInOrder } from '../../../../src/lib/packages/packages';
 import { getEnabledSlotsBestEffort } from '../../../../src/lib/server/packagesRepository';
 import { reportOrderEvent } from '../../../../src/lib/server/metaCapi';
@@ -64,13 +65,11 @@ async function savedOrderResponse(idemKey: string, phone: string) {
   if (!existing.found || !existing.orderNumber) return null;
   const order = await fetchServerOrderForAdmin(existing.orderNumber, '');
   if (!order || order.phone !== phone) return null;
-  // Internal fields stay on the server.
-  const { cogsBdt, riskScore, riskSignals, trackingTokenHash, paymentProofData, ...customerOrder } = order;
   return NextResponse.json(
     {
       ok: true,
       duplicatePrevented: true,
-      order: customerOrder,
+      order: toCustomerOrder(order),
       trackingHref: `/track?order=${encodeURIComponent(order.orderNumber)}`,
       notificationStatus: 'already_processed',
     },
@@ -525,10 +524,7 @@ export async function POST(request: Request) {
   return NextResponse.json(
     {
       ok: true,
-      order: {
-        ...orderDoc,
-        webhookStatus: notifyResult.webhookStatus,
-      },
+      order: toCustomerOrder(orderDoc),
       dispatchCutoffNote: dispatchWindow.noticeEn,
       dispatchCutoffNoteBn: dispatchWindow.noticeBn,
       trackingToken: writeRes.trackingToken || undefined,

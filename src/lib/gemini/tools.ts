@@ -8,6 +8,7 @@ import {
   type WeightKey,
 } from '../storeTypes';
 import { CHATBOT_BUILD_CONFIG } from '../chatbot/build-config';
+import { resolveDeliveryFee } from '../orders/money';
 import {
   convertBanglaDigitsToEnglish,
   normalizeWeight,
@@ -19,6 +20,7 @@ import {
   fetchServerCouponByCode,
   fetchServerOrderTracking,
   manageServerOrder,
+  quoteOrderAddressChange,
   upsertRefillReminder,
 } from '../chatbot/firestoreRest';
 import { runHybridKnowledgeSearch } from '../chatbot/hybridRag';
@@ -732,7 +734,11 @@ export async function executeChatbotTool(
       if (zoneCheck) {
         if (zoneCheck.valid) {
           const zInfo = resolveZoneDeliveryFeeAndEta(settings, zoneCheck.deliveryZone);
-          const free = subtotalBdt >= settings.freeDeliveryThreshold;
+          const free = resolveDeliveryFee({
+            subtotalBdt,
+            zoneFeeBdt: zInfo.feeBdt,
+            freeDeliveryThresholdBdt: settings.freeDeliveryThreshold,
+          }).freeDeliveryApplied;
           queriedResult = {
             valid: true,
             district: zoneCheck.canonicalDistrict,
@@ -1281,10 +1287,15 @@ export async function executeChatbotTool(
 
       const subtotalBdt = Number(checkRes.currentSubtotalBdt ?? checkRes.currentTotalBdt ?? 0);
       const discountBdt = Number(checkRes.currentDiscountBdt ?? 0);
-      const zoneInfo = resolveZoneDeliveryFeeAndEta(settings, resolvedDistrict.deliveryZone);
-      const freeDelivery = subtotalBdt >= Math.round(settings.freeDeliveryThreshold);
-      const proposedDeliveryFeeBdt = freeDelivery ? 0 : zoneInfo.feeBdt;
-      const proposedTotalBdt = Math.max(1, subtotalBdt + proposedDeliveryFeeBdt - discountBdt);
+      const quote = await quoteOrderAddressChange({
+        settings,
+        deliveryZone: resolvedDistrict.deliveryZone,
+        subtotalBdt,
+        discountBdt,
+        couponCode: checkRes.currentCouponCode,
+      });
+      const proposedDeliveryFeeBdt = quote.deliveryFeeBdt;
+      const proposedTotalBdt = quote.totalBdt;
 
       ctx.verifiedMonetaryAmounts.add(proposedDeliveryFeeBdt);
       ctx.verifiedMonetaryAmounts.add(proposedTotalBdt);
@@ -1340,7 +1351,7 @@ export async function executeChatbotTool(
         proposedZone: resolvedDistrict.deliveryZone,
         proposedDeliveryFeeBdt,
         proposedTotalBdt,
-        estimatedDelivery: zoneInfo.etaText,
+        estimatedDelivery: quote.etaText,
         message:
           ctx.replyLang === 'bn'
             ? `নতুন ঠিকানা (${areaInput}, ${resolvedDistrict.canonicalDistrict}) অনুযায়ী ডেলিভারি চার্জ ৳${proposedDeliveryFeeBdt} ও নতুন সর্বমোট ৳${proposedTotalBdt}। পরিবর্তনটি কার্যকর করতে নিচের কার্ডে **ঠিকানা আপডেট নিশ্চিত করুন** বাটনে ক্লিক করুন।`

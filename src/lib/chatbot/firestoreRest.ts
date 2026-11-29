@@ -31,6 +31,7 @@ import {
   customerFacingStatus,
   isAwaitingShipment,
 } from '../orders/pipeline';
+import { resolveDeliveryFee } from '../orders/money';
 import { maskSensitivePii } from './domain-guard';
 import {
   computePhase5AttributionAnalytics,
@@ -1159,6 +1160,7 @@ export interface ManageOrderResult {
   currentTotalBdt?: number;
   currentSubtotalBdt?: number;
   currentDiscountBdt?: number;
+  currentCouponCode?: string;
   suggestedDistrict?: string;
   updatedTotalBdt?: number;
   updatedDeliveryFeeBdt?: number;
@@ -1174,6 +1176,30 @@ export interface ManageOrderResult {
   refundNoticeBn?: string;
   messageEn: string;
   messageBn: string;
+}
+
+/** Delivery charge and total of an existing order once its address moves to another zone. */
+export async function quoteOrderAddressChange(params: {
+  settings: StoreSettingsDoc;
+  deliveryZone: DeliveryZone;
+  subtotalBdt: number;
+  discountBdt: number;
+  couponCode?: string;
+}): Promise<{ deliveryFeeBdt: number; totalBdt: number; etaText: string }> {
+  const zoneInfo = resolveZoneDeliveryFeeAndEta(params.settings, params.deliveryZone);
+  // A free-delivery coupon used on the order keeps waiving the charge at the new address.
+  const coupon = params.couponCode ? await fetchServerCouponByCode(params.couponCode) : null;
+  const { deliveryFeeBdt } = resolveDeliveryFee({
+    subtotalBdt: params.subtotalBdt,
+    zoneFeeBdt: zoneInfo.feeBdt,
+    freeDeliveryThresholdBdt: params.settings.freeDeliveryThreshold,
+    couponFreeDelivery: coupon?.freeDelivery === true,
+  });
+  return {
+    deliveryFeeBdt,
+    totalBdt: Math.max(1, params.subtotalBdt + deliveryFeeBdt - params.discountBdt),
+    etaText: zoneInfo.etaText,
+  };
 }
 
 /** Marks an already cancelled order as rejected, without touching its status or the stock. */
@@ -1333,6 +1359,7 @@ export async function manageServerOrder(params: ManageOrderParams): Promise<Mana
       currentTotalBdt: Number(tracking.totalBdt || 0),
       currentSubtotalBdt: Number(tracking.subtotalBdt ?? tracking.totalBdt ?? 0),
       currentDiscountBdt: Number(tracking.discountBdt ?? 0),
+      currentCouponCode: tracking.couponCode || '',
       messageEn: preDispatchEligible
         ? `Order ${cleanOrder} (${currentStatus}) is still pre-dispatch and eligible for address edit or cancellation.`
         : `Order ${cleanOrder} is already "${currentStatus}". Please contact customer support for changes.`,
@@ -1406,10 +1433,15 @@ export async function manageServerOrder(params: ManageOrderParams): Promise<Mana
 
     const subtotalBdt = Number(tracking.subtotalBdt ?? tracking.totalBdt);
     const discountBdt = Number(tracking.discountBdt ?? 0);
-    const zoneInfo = resolveZoneDeliveryFeeAndEta(settings, resolved.deliveryZone);
-    const freeDelivery = subtotalBdt >= Math.round(settings.freeDeliveryThreshold);
-    const nextDeliveryFee = freeDelivery ? 0 : zoneInfo.feeBdt;
-    const nextTotalBdt = Math.max(1, subtotalBdt + nextDeliveryFee - discountBdt);
+    const quote = await quoteOrderAddressChange({
+      settings,
+      deliveryZone: resolved.deliveryZone,
+      subtotalBdt,
+      discountBdt,
+      couponCode: tracking.couponCode,
+    });
+    const nextDeliveryFee = quote.deliveryFeeBdt;
+    const nextTotalBdt = quote.totalBdt;
 
     if (memEnabled) {
       const mem = globalFirestoreTestHooks.__deshiGeeOrderMemoryState!;
@@ -1421,13 +1453,13 @@ export async function manageServerOrder(params: ManageOrderParams): Promise<Mana
         ord.deliveryZone = resolved.deliveryZone;
         ord.deliveryFeeBdt = nextDeliveryFee;
         ord.totalBdt = nextTotalBdt;
-        ord.estimatedDelivery = zoneInfo.etaText;
+        ord.estimatedDelivery = quote.etaText;
       }
       tracking.district = resolved.canonicalDistrict;
       tracking.deliveryZone = resolved.deliveryZone;
       tracking.deliveryFeeBdt = nextDeliveryFee;
       tracking.totalBdt = nextTotalBdt;
-      tracking.estimatedDelivery = zoneInfo.etaText;
+      tracking.estimatedDelivery = quote.etaText;
       mem.auditLogs.push({
         id: auditId,
         orderNumber: cleanOrder,
@@ -1455,7 +1487,7 @@ export async function manageServerOrder(params: ManageOrderParams): Promise<Mana
                   deliveryZone: resolved.deliveryZone,
                   deliveryFeeBdt: nextDeliveryFee,
                   totalBdt: nextTotalBdt,
-                  estimatedDelivery: zoneInfo.etaText,
+                  estimatedDelivery: quote.etaText,
                   status: currentStatus,
                 }),
               },
@@ -1482,7 +1514,7 @@ export async function manageServerOrder(params: ManageOrderParams): Promise<Mana
                   deliveryZone: resolved.deliveryZone,
                   deliveryFeeBdt: nextDeliveryFee,
                   totalBdt: nextTotalBdt,
-                  estimatedDelivery: zoneInfo.etaText,
+                  estimatedDelivery: quote.etaText,
                   status: currentStatus,
                 }),
               },
@@ -1543,9 +1575,9 @@ export async function manageServerOrder(params: ManageOrderParams): Promise<Mana
       updatedDeliveryFeeBdt: nextDeliveryFee,
       updatedZone: resolved.deliveryZone,
       updatedDistrict: resolved.canonicalDistrict,
-      estimatedDelivery: zoneInfo.etaText,
-      messageEn: `Delivery address updated to ${areaClean}, ${resolved.canonicalDistrict}. Recalculated total: ৳${nextTotalBdt} (${zoneInfo.etaText}).`,
-      messageBn: `ডেলিভারি ঠিকানা ${areaClean}, ${resolved.canonicalDistrict}-এ আপডেট হয়েছে। নতুন সর্বমোট ৳${nextTotalBdt} (${zoneInfo.etaText})।`,
+      estimatedDelivery: quote.etaText,
+      messageEn: `Delivery address updated to ${areaClean}, ${resolved.canonicalDistrict}. Recalculated total: ৳${nextTotalBdt} (${quote.etaText}).`,
+      messageBn: `ডেলিভারি ঠিকানা ${areaClean}, ${resolved.canonicalDistrict}-এ আপডেট হয়েছে। নতুন সর্বমোট ৳${nextTotalBdt} (${quote.etaText})।`,
     };
   }
 

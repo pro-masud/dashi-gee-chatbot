@@ -13,6 +13,21 @@ export interface DiscountTerms {
   freeDelivery?: boolean;
 }
 
+/** Delivery is free above the store's threshold (0 = no threshold) or with a free-delivery coupon. */
+export function resolveDeliveryFee(params: {
+  subtotalBdt: number;
+  zoneFeeBdt: number;
+  freeDeliveryThresholdBdt: number;
+  couponFreeDelivery?: boolean;
+}): { deliveryFeeBdt: number; freeDeliveryApplied: boolean } {
+  const threshold = Math.round(Number(params.freeDeliveryThresholdBdt) || 0);
+  const freeDeliveryApplied = threshold > 0 && params.subtotalBdt >= threshold;
+  return {
+    deliveryFeeBdt: freeDeliveryApplied || params.couponFreeDelivery ? 0 : params.zoneFeeBdt,
+    freeDeliveryApplied,
+  };
+}
+
 export function computeOrderMoney(params: {
   subtotalBdt: number;
   /** Delivery charge for the zone before any waiver. */
@@ -30,9 +45,12 @@ export function computeOrderMoney(params: {
   const { subtotalBdt, paymentMethod, coupon } = params;
   const subtotalPoisha = subtotalBdt * 100;
 
-  const threshold = Math.round(Number(params.freeDeliveryThresholdBdt) || 0);
-  const freeDeliveryApplied = threshold > 0 && subtotalBdt >= threshold;
-  const deliveryFeeBdt = freeDeliveryApplied || coupon?.freeDelivery ? 0 : params.zoneFeeBdt;
+  const { deliveryFeeBdt, freeDeliveryApplied } = resolveDeliveryFee({
+    subtotalBdt,
+    zoneFeeBdt: params.zoneFeeBdt,
+    freeDeliveryThresholdBdt: params.freeDeliveryThresholdBdt,
+    couponFreeDelivery: Boolean(coupon?.freeDelivery),
+  });
 
   const couponPct = coupon ? coupon.discountPct || 0 : 0;
   const allowAdvanceStack = coupon ? coupon.stackableWithAdvance !== false : true;
