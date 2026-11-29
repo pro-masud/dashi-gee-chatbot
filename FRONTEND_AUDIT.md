@@ -43,8 +43,8 @@ Abar porikkha korar por `npm test` 337/337 ar `npm run lint` pass (baire-r netwo
 - **Baki (apnar kaj): purono record-e timestamp bosano.** Deploy-er por, Google credential soho machine-e:
   1. `node scripts/backfill-timestamps.mjs` (sudhu ginti dekhay, kichu lekhe na)
   2. ginti thik mone hole `node scripts/backfill-timestamps.mjs --apply`
-- **P1: Customer thikana bodlale delivery free hoye jete pare**, karon `freeDeliveryThreshold` 0 holeo "free" dhore. `src/lib/chatbot/firestoreRest.ts` (edit_address). Shesh dekhar somoy live settings-e eta 0 chilo.
-- **P1: Order successful hole customer-er kache `cogsBdt` (kena dam) ar `riskScore` jacche.** `app/api/orders/storefront/route.ts`.
+- ✅ **Fix hoyeche (P1): thikana bodlale delivery free hoye jeto.** Free-delivery-r shima 0 thakle ar "free" dhore na; free-delivery coupon thakle chhar thake. Chatbot-er delivery charge bola ar thikana bodlanor preview-teo ek-i bug chilo, tino jaygay ekhon ek-i niyom (`resolveDeliveryFee`, `src/lib/orders/money.ts`). Test-e jachai kora.
+- ✅ **Fix hoyeche (P1): order successful hole customer-er kache kena dam o risk score jeto.** Response-e ekhon sudhu customer-er dorkari field jay (`src/lib/orders/customerOrder.ts`). Test ar nokol DB-te jachai kora.
 
 ## P0 fix-er obostha
 
