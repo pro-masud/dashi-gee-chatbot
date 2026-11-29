@@ -2,7 +2,51 @@
 
 Tarikh: 2026-11-29. Niche-r list audit-er somoyer obostha. P0 fix-er porer obostha porer section-e.
 
-## P0 fix-er obostha (commit kora hoy ni)
+## P1 fix-er obostha (commit kora hoy ni)
+
+Abar porikkha korar por `npm test` 337/337 ar `npm run lint` pass (baire-r network bondho rekhe).
+
+- **Browser** = browser-e dekha; server-er uttor nokol kora hoyeche jekhane likhte hoto.
+- **Nokol DB** = Firestore-er jaygay memory-te nokol database boshiye code chalano. Asol Firebase na, ar `firestore.rules`-er sudhu field-er naam milano hoyeche.
+
+| Item | Obostha | Jachai |
+| --- | --- | --- |
+| 7. Mobile menu | Thik | Browser (scroll, landscape, rotate) |
+| 8. Phone number | Thik | Unit test, browser |
+| 9. Tracking error | Thik (server-er read fail-o ekhon 503) | Test, browser, nokol DB |
+| 10. Cart button | Thik | Browser |
+| 11. Purchase event | Thik | Browser, nokol Pixel; asol Pixel na |
+| 12. Chobi | 4.9 MB theke 387 KB | Browser |
+| 13. Coupon total | Thik | Unit test, browser |
+| 14. Order retry | Thik (reload ar bhasha bodlaleo) | Test, browser, nokol DB |
+| 15. Batch verify error | Thik | Browser |
+| 16. CSV formula | Thik | Unit test |
+| 17. Knowledge chunk | Thik | Nokol DB |
+| 18. Payment verify | Thik, sudhu owner | Nokol DB, browser |
+| 19. Courier save | Thik | Mock test |
+| 20. Reject & Cancel | Thik | Test, browser |
+| 21. Payment screenshot | Thik (owner/accountant) | Nokol DB, browser |
+| 22. Batch overwrite | Thik | Nokol DB, form browser-e |
+
+### Abar porikkhay P1-er modhye ja vul chilo (thik kora hoyeche)
+
+1. Reload ba duto tab theke ek-i order duibar save hote parto.
+2. Age theke cancel hoya order "Reject" korle review queue-tei theke jeto.
+3. Database read fail korle tracking tokhono "order nei" bolto.
+4. Mobile menu khola obosthay phone ghurale page atke jeto.
+5. Vul batch code likhle "connection somossa" dekhato.
+6. Sudhu payment verify korle status-er somoy-o bodle jeto.
+
+### P1-er baire notun ja paoa geche (fix kora hoy ni)
+
+- ✅ **Fix hoyeche (P0): production-e server diye lekha order-e `createdAt` / `updatedAt` boshto na.** `src/lib/server/adminRepository.ts` ekhon server time boshay. Order, tracking, audit log, review, chat log ar feedback ek-i pothe lekha hoy. Nokol DB-te jachai kora; fix soriye dile ek-i check fail kore. Asol Firebase-e jachai kora hoy ni.
+- **Baki (apnar kaj): purono record-e timestamp bosano.** Deploy-er por, Google credential soho machine-e:
+  1. `node scripts/backfill-timestamps.mjs` (sudhu ginti dekhay, kichu lekhe na)
+  2. ginti thik mone hole `node scripts/backfill-timestamps.mjs --apply`
+- **P1: Customer thikana bodlale delivery free hoye jete pare**, karon `freeDeliveryThreshold` 0 holeo "free" dhore. `src/lib/chatbot/firestoreRest.ts` (edit_address). Shesh dekhar somoy live settings-e eta 0 chilo.
+- **P1: Order successful hole customer-er kache `cogsBdt` (kena dam) ar `riskScore` jacche.** `app/api/orders/storefront/route.ts`.
+
+## P0 fix-er obostha
 
 | Item | Obostha | Jachai |
 | --- | --- | --- |
