@@ -11,7 +11,12 @@ import {
   type FinanceSettings,
   type ProfitOrderInput,
 } from '../finance/profit';
+import { readAllDocs } from './readPages';
 import { isTestProcessRuntime } from './runtimeGuards';
+
+/** Safety ceilings of one report; reaching one is reported to the admin, never hidden. */
+export const EXPENSE_MAX = 10_000;
+export const PROFIT_ORDER_MAX = 20_000;
 
 /**
  * Server-only persistence for finance data (Admin SDK). These collections are not reachable from
@@ -72,16 +77,19 @@ export async function saveFinanceSettings(
   });
 }
 
-export async function listExpenses(from: string, to: string): Promise<ExpenseRecord[]> {
+export async function listExpenses(
+  from: string,
+  to: string,
+  max = EXPENSE_MAX
+): Promise<{ expenses: ExpenseRecord[]; truncated: boolean }> {
   return wrap(async () => {
-    const snap = await getAdminDb()
+    const query = getAdminDb()
       .collection('expenses')
       .where('date', '>=', from)
       .where('date', '<=', to)
-      .orderBy('date', 'desc')
-      .limit(1000)
-      .get();
-    return snap.docs.map((doc) => {
+      .orderBy('date', 'desc');
+    const { docs, truncated } = await readAllDocs(query, max);
+    const expenses: ExpenseRecord[] = docs.map((doc) => {
       const d = doc.data();
       return {
         id: doc.id,
@@ -93,6 +101,7 @@ export async function listExpenses(from: string, to: string): Promise<ExpenseRec
         createdAtIso: String(d.createdAtIso || ''),
       };
     });
+    return { expenses, truncated };
   });
 }
 
@@ -150,17 +159,22 @@ export async function deleteExpense(
   });
 }
 
-export async function listOrdersForProfit(from: string, to: string): Promise<ProfitOrderInput[]> {
+export async function listOrdersForProfit(
+  from: string,
+  to: string,
+  max = PROFIT_ORDER_MAX
+): Promise<{ orders: ProfitOrderInput[]; truncated: boolean }> {
   return wrap(async () => {
     const { start, endExclusive } = dhakaRangeToDates(from, to);
-    const snap = await getAdminDb()
+    // Only the fields the profit maths needs: payment screenshots are large.
+    const query = getAdminDb()
       .collection('orders')
       .where('createdAt', '>=', Timestamp.fromDate(start))
       .where('createdAt', '<', Timestamp.fromDate(endExclusive))
       .orderBy('createdAt', 'asc')
-      .limit(5000)
-      .get();
-    return snap.docs.map((doc) => {
+      .select('orderNumber', 'status', 'totalBdt', 'cogsBdt', 'createdAt');
+    const { docs, truncated } = await readAllDocs(query, max);
+    const orders: ProfitOrderInput[] = docs.map((doc) => {
       const d = doc.data();
       const created = d.createdAt && typeof d.createdAt.toDate === 'function' ? d.createdAt.toDate() : null;
       return {
@@ -171,6 +185,7 @@ export async function listOrdersForProfit(from: string, to: string): Promise<Pro
         createdAtIso: created ? created.toISOString() : '',
       };
     });
+    return { orders, truncated };
   });
 }
 

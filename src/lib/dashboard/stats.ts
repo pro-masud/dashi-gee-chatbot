@@ -116,6 +116,17 @@ export interface DashboardStats {
   packageSales: { slot: '250g' | '500g' | '1kg'; jars: number }[];
 }
 
+/**
+ * When only part of the order list is loaded, the Dhaka day of its oldest order, if the range
+ * starting at `from` reaches back that far (its counts would then be short). Otherwise null.
+ */
+export function partialCountsSince(oldestLoadedCreatedAt: unknown, from: string): string | null {
+  const ms = orderCreatedAtMs(oldestLoadedCreatedAt);
+  if (ms === null) return null;
+  const day = dhakaDay(ms);
+  return from <= day ? day : null;
+}
+
 export function computeDashboardStats(orders: StatsOrder[], from: string, to: string): DashboardStats {
   const dayMap = new Map<string, DayPoint>();
   for (let k = from; k <= to; k = shiftDay(k, 1)) {

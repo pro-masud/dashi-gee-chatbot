@@ -23,6 +23,7 @@ interface FinanceResponse {
   report?: ProfitReport;
   expenses?: ExpenseRecord[];
   settings?: FinanceSettings;
+  truncated?: { orders: boolean; expenses: boolean };
 }
 
 function shiftDate(key: string, days: number): string {
@@ -56,6 +57,7 @@ export function ProfitExpensesPanel({ getIdToken }: { getIdToken: () => Promise<
   const [error, setError] = useState('');
   const [report, setReport] = useState<ProfitReport | null>(null);
   const [expenses, setExpenses] = useState<ExpenseRecord[]>([]);
+  const [truncated, setTruncated] = useState({ orders: false, expenses: false });
   const [settings, setSettings] = useState<FinanceSettings>({ cogs250g: 0, cogs500g: 0, cogs1kg: 0 });
   const [settingsDraft, setSettingsDraft] = useState<FinanceSettings>(settings);
   const [settingsMsg, setSettingsMsg] = useState('');
@@ -103,6 +105,7 @@ export function ProfitExpensesPanel({ getIdToken }: { getIdToken: () => Promise<
       }
       setReport(data.report);
       setExpenses(data.expenses || []);
+      setTruncated(data.truncated || { orders: false, expenses: false });
       if (data.settings) {
         setSettings(data.settings);
         setSettingsDraft(data.settings);
@@ -248,6 +251,16 @@ export function ProfitExpensesPanel({ getIdToken }: { getIdToken: () => Promise<
         <div role="alert" className="flex items-start gap-2 rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-800">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{error}</span>
+        </div>
+      )}
+
+      {(truncated.orders || truncated.expenses) && !error && (
+        <div role="alert" className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>
+            This date range has too many {truncated.orders && truncated.expenses ? 'orders and expenses' : truncated.orders ? 'orders' : 'expenses'}{' '}
+            to read at once, so the totals below are incomplete. Choose a shorter range.
+          </span>
         </div>
       )}
 

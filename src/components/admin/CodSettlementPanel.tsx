@@ -35,6 +35,8 @@ interface CodResponse {
   summary?: CodSummary;
   eligible?: CodOrderInput[];
   settlements?: SettlementRow[];
+  ordersTruncated?: boolean;
+  moreSettlements?: boolean;
 }
 
 const money = (n: number) => formatBdt(Math.round(n * 100) / 100);
@@ -49,6 +51,8 @@ export function CodSettlementPanel({ getIdToken }: { getIdToken: () => Promise<s
   const [summary, setSummary] = useState<CodSummary | null>(null);
   const [eligible, setEligible] = useState<CodOrderInput[]>([]);
   const [history, setHistory] = useState<SettlementRow[]>([]);
+  const [ordersTruncated, setOrdersTruncated] = useState(false);
+  const [moreSettlements, setMoreSettlements] = useState(false);
 
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [courier, setCourier] = useState<CourierPartner>('steadfast');
@@ -85,6 +89,8 @@ export function CodSettlementPanel({ getIdToken }: { getIdToken: () => Promise<s
       setSummary(data.summary || null);
       setEligible(data.eligible || []);
       setHistory(data.settlements || []);
+      setOrdersTruncated(data.ordersTruncated === true);
+      setMoreSettlements(data.moreSettlements === true);
       setSelected(new Set());
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Network error while loading COD data.');
@@ -184,6 +190,16 @@ export function CodSettlementPanel({ getIdToken }: { getIdToken: () => Promise<s
         <div role="alert" className="flex items-start gap-2 rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-800">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{error}</span>
+        </div>
+      )}
+
+      {ordersTruncated && (
+        <div role="alert" className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>
+            Only the newest 20,000 orders are counted, so the amounts below are incomplete: older
+            uncollected or unpaid orders are missing.
+          </span>
         </div>
       )}
 
@@ -335,7 +351,15 @@ export function CodSettlementPanel({ getIdToken }: { getIdToken: () => Promise<s
         )}
       </Card>
 
-      <Card title="Settlement history" description="Each courier reference can be recorded only once." bodyClassName="p-0">
+      <Card
+        title="Settlement history"
+        description={
+          moreSettlements
+            ? 'Showing the latest 50 settlements; older ones are not listed here.'
+            : 'Each courier reference can be recorded only once.'
+        }
+        bodyClassName="p-0"
+      >
         {history.length === 0 ? (
           <div className="p-5">
             <EmptyState title="No settlements recorded yet" />

@@ -4,6 +4,8 @@ import { listCodOrders, listSettlements } from '../../../../src/lib/server/codRe
 
 export const dynamic = 'force-dynamic';
 
+const SETTLEMENT_HISTORY = 50;
+
 /**
  * GET /api/admin/cod
  * COD money overview: in transit, awaiting collection, collected-but-unsettled, settled, disputed,
@@ -14,11 +16,17 @@ export async function GET(request: Request) {
   if ('response' in auth) return auth.response;
 
   try {
-    const [orders, settlements] = await Promise.all([listCodOrders(), listSettlements(50)]);
+    // One extra settlement shows whether older ones exist.
+    const [{ orders, truncated }, settlements] = await Promise.all([
+      listCodOrders(),
+      listSettlements(SETTLEMENT_HISTORY + 1),
+    ]);
     return jsonOk({
       summary: computeCodSummary(orders),
       eligible: eligibleForSettlement(orders),
-      settlements,
+      settlements: settlements.slice(0, SETTLEMENT_HISTORY),
+      ordersTruncated: truncated,
+      moreSettlements: settlements.length > SETTLEMENT_HISTORY,
     });
   } catch (err) {
     return handleAdminError(err);

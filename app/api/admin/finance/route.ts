@@ -28,13 +28,16 @@ export async function GET(request: Request) {
   }
 
   try {
-    const [orders, expenses, settings] = await Promise.all([
+    const [orderRead, expenseRead, settings] = await Promise.all([
       listOrdersForProfit(from, to),
       listExpenses(from, to),
       getFinanceSettings(),
     ]);
+    const { orders } = orderRead;
+    const { expenses } = expenseRead;
     const report = computeProfitReport({ orders, expenses, from, to });
-    return jsonOk({ report, expenses, settings });
+    const truncated = { orders: orderRead.truncated, expenses: expenseRead.truncated };
+    return jsonOk({ report, expenses, settings, truncated });
   } catch (err) {
     return handleAdminError(err);
   }

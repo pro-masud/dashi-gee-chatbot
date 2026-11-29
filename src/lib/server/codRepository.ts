@@ -11,6 +11,10 @@ import {
   type CodOrderInput,
   type SettlementInput,
 } from '../cod/settlement';
+import { readAllDocs } from './readPages';
+
+/** Safety ceiling of the COD overview; reaching it is reported to the admin, never hidden. */
+export const COD_ORDER_MAX = 20_000;
 
 export interface SettlementRecord {
   id: string;
@@ -60,11 +64,30 @@ export function docToCodOrder(id: string, d: FirebaseFirestore.DocumentData): Co
   };
 }
 
-/** Recent COD orders (single-field index only; filtered in memory). */
-export async function listCodOrders(limit = 2000): Promise<CodOrderInput[]> {
+/** The fields docToCodOrder reads, so large payment screenshots are never loaded. */
+const COD_FIELDS = [
+  'orderNumber', 'customerName', 'status', 'paymentMethod', 'totalBdt', 'collectionStatus',
+  'collectedAmountBdt', 'settlementStatus', 'settledAmountBdt', 'courierPartner',
+  'consignmentId', 'deliveredAtIso', 'createdAt',
+];
+
+/**
+ * COD orders, newest first (single-field index only; filtered in memory). `truncated` means
+ * more than `max` orders exist, so the oldest ones are not in the money totals.
+ */
+export async function listCodOrders(
+  max = COD_ORDER_MAX
+): Promise<{ orders: CodOrderInput[]; truncated: boolean }> {
   return wrap(async () => {
-    const snap = await getAdminDb().collection('orders').orderBy('createdAt', 'desc').limit(limit).get();
-    return snap.docs.map((doc) => docToCodOrder(doc.id, doc.data())).filter((o) => o.paymentMethod === 'cod');
+    const query = getAdminDb()
+      .collection('orders')
+      .orderBy('createdAt', 'desc')
+      .select(...COD_FIELDS);
+    const { docs, truncated } = await readAllDocs(query, max);
+    const orders = docs
+      .map((doc) => docToCodOrder(doc.id, doc.data()))
+      .filter((o) => o.paymentMethod === 'cod');
+    return { orders, truncated };
   });
 }
 

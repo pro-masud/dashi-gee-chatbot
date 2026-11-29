@@ -20,6 +20,7 @@ import {
   buildFunnel,
   computeDashboardStats,
   dhakaDay,
+  partialCountsSince,
   pctChange,
   previousRange,
   resolveRange,
@@ -34,6 +35,8 @@ type TabTarget = 'orders' | 'leads' | 'finance' | 'cod' | 'packages';
 
 interface Props {
   orders: StatsOrder[];
+  /** Set to the oldest loaded order's creation time while older orders are not loaded. */
+  olderOrdersFrom?: unknown;
   canSeeMoney: boolean;
   canSeeLeads: boolean;
   getIdToken: () => Promise<string>;
@@ -114,7 +117,14 @@ function HBars({ rows, format = (n: number) => String(n) }: { rows: { key: strin
   );
 }
 
-export function OverviewAnalytics({ orders, canSeeMoney, canSeeLeads, getIdToken, onNavigate }: Props) {
+export function OverviewAnalytics({
+  orders,
+  olderOrdersFrom,
+  canSeeMoney,
+  canSeeLeads,
+  getIdToken,
+  onNavigate,
+}: Props) {
   const today = useMemo(() => dhakaDay(Date.now()), []);
   const [rangeKey, setRangeKey] = useState<RangeKey>('7d');
   const [custom, setCustom] = useState({ from: resolveRange('7d', today).from, to: today });
@@ -126,6 +136,8 @@ export function OverviewAnalytics({ orders, canSeeMoney, canSeeLeads, getIdToken
 
   const tokenRef = useRef(getIdToken);
   tokenRef.current = getIdToken;
+  // The comparison period counts too, so its start decides whether anything is missing.
+  const partialSince = partialCountsSince(olderOrdersFrom, prevRange.from);
 
   const [leadDays, setLeadDays] = useState<string[] | null>(null);
   const [finance, setFinance] = useState<{ adSpend: number; netProfit: number; estimate: boolean } | null>(null);
@@ -203,6 +215,18 @@ export function OverviewAnalytics({ orders, canSeeMoney, canSeeLeads, getIdToken
         )}
         <span className="ml-auto text-xs text-[#8A7867]">{range.from} → {range.to} · Asia/Dhaka</span>
       </div>
+
+      {partialSince && (
+        <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+          <span>
+            Only the latest {orders.length} orders are loaded (back to {partialSince}). Order counts and
+            revenue for this period, or the one it is compared with, are incomplete.
+          </span>
+          <button type="button" onClick={() => onNavigate('orders')} className="min-h-[36px] rounded-lg border border-amber-400 bg-white px-3 font-medium">
+            Load older orders
+          </button>
+        </div>
+      )}
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         {tile('orders', <KpiCard label="Orders" value={stats.totalOrders} hint={`${prev.totalOrders} in previous period`} icon={ShoppingBag} tone="blue" />)}

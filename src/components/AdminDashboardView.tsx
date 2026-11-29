@@ -1519,6 +1519,9 @@ export function AdminDashboardView({
 
           <OverviewAnalytics
             orders={orders}
+            olderOrdersFrom={
+              ordersHasMore ? orders[orders.length - 1]?.createdAt : undefined
+            }
             canSeeMoney={myPerms === null || myPerms.includes('finance.view')}
             canSeeLeads={myPerms === null || myPerms.includes('leads.manage')}
             getIdToken={async () => (user ? user.getIdToken() : '')}
