@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import { Hind_Siliguri, IBM_Plex_Mono, Noto_Serif_Bengali } from 'next/font/google';
+import { SpeedInsights } from '@vercel/speed-insights/next';
 import './globals.css';
 import { ErrorBoundary } from '../src/components/ErrorBoundary';
 import { StorefrontProvider } from '../src/components/StorefrontProvider';
@@ -90,6 +91,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <ErrorBoundary>
           <StorefrontProvider initialSettings={serializedSettings}>{children}</StorefrontProvider>
         </ErrorBoundary>
+        <SpeedInsights />
       </body>
     </html>
   );
