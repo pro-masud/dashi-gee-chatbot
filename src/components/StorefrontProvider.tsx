@@ -12,8 +12,8 @@ import {
   useState,
 } from 'react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { usePathname, useRouter } from 'next/navigation';
-import QRCode from 'qrcode';
 import {
   Menu,
   MessageCircle,
@@ -29,19 +29,14 @@ import {
   ReviewRecord,
   StoreSettingsDoc,
   WeightKey,
-  fetchApprovedReviews,
-  fetchBatchRecord,
-  fetchStoreSettings,
   getEffectiveMaxJarsPerOrder,
   hasValidRealContact,
   hasValidRealPhone,
   hasValidRealUrl,
   isStoreFieldConfirmed,
-  testFirestoreConnection,
-} from '../lib/firebase';
+} from '../lib/storeTypes';
 import { Lang } from '../data/deshiGeeData';
 import type { PublicPackages } from '../lib/packages/packages';
-import { loadTrackers } from '../lib/marketing/loadTrackers';
 import {
   isAnnouncementActive,
   isAnnouncementHidden,
@@ -53,9 +48,17 @@ import {
   DEFAULT_CHATBOT_CONFIG,
   type ChatbotConfigDoc,
 } from '../lib/chatbot/types';
-import { fetchPublishedChatbotConfig } from '../lib/firebaseChatbot';
-import { BagCheckoutDrawer, CartJarItem } from './BagCheckoutDrawer';
-import { ChatWidget } from './chatbot/ChatWidget';
+import type { CartJarItem } from './BagCheckoutDrawer';
+
+const BagCheckoutDrawer = dynamic(
+  () => import('./BagCheckoutDrawer').then((m) => m.BagCheckoutDrawer),
+  { ssr: false }
+);
+
+const ChatWidget = dynamic(
+  () => import('./chatbot/ChatWidget').then((m) => m.ChatWidget),
+  { ssr: false }
+);
 
 const STORAGE_CART_KEY = 'deshi_gee_single_cart_v1';
 const STORAGE_LANG_KEY = 'deshi_gee_lang_v2';
@@ -121,24 +124,41 @@ export function StorefrontProvider({
   const [packageMeta, setPackageMeta] = useState<PublicPackages | null>(null);
   const [cms, setCms] = useState<CmsContent | null>(null);
 
+  const [chatWidgetMounted, setChatWidgetMounted] = useState(false);
+
+  // Defer non-critical marketing pixel/tracker setup until after initial paint
   useEffect(() => {
     if (pathname.startsWith('/admin')) return;
     let cancelled = false;
-    fetch('/api/tracking/config')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (!cancelled && d?.ok && d.tracking) loadTrackers(d.tracking);
-      })
-      .catch(() => {});
+    const timer = window.setTimeout(() => {
+      fetch('/api/tracking/config')
+        .then((r) => (r.ok ? r.json() : null))
+        .then(async (d) => {
+          if (!cancelled && d?.ok && d.tracking) {
+            const { loadTrackers } = await import('../lib/marketing/loadTrackers');
+            if (!cancelled) loadTrackers(d.tracking);
+          }
+        })
+        .catch(() => {});
+    }, 900);
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
     };
   }, [pathname]);
+
+  // Mount floating AI support chatbot after initial hydration/paint so heavy chat JS never blocks FCP
+  useEffect(() => {
+    if (isAdminRoute || chatWidgetMounted) return;
+    const timer = window.setTimeout(() => setChatWidgetMounted(true), 800);
+    return () => window.clearTimeout(timer);
+  }, [isAdminRoute, chatWidgetMounted]);
 
   const announce = cms && isAnnouncementActive(cms.announcement) ? cms.announcement : null;
   const hideAnnouncement = cms ? isAnnouncementHidden(cms.announcement) : false;
 
   useEffect(() => {
+    if (isAdminRoute) return;
     let cancelled = false;
     fetch('/api/cms/published')
       .then((r) => (r.ok ? r.json() : null))
@@ -146,13 +166,6 @@ export function StorefrontProvider({
         if (!cancelled && d?.ok && d.content) setCms(d.content as CmsContent);
       })
       .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
     fetch('/api/packages/public')
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
@@ -162,7 +175,7 @@ export function StorefrontProvider({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [isAdminRoute]);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-sf-theme', 'light');
@@ -201,8 +214,12 @@ export function StorefrontProvider({
   const bn = lang === 'bn';
 
   const openChatAssistant = useCallback(() => {
+    setChatWidgetMounted(true);
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('deshi-gee-open-chat'));
+      window.setTimeout(() => {
+        window.dispatchEvent(new CustomEvent('deshi-gee-open-chat'));
+      }, 250);
     }
   }, []);
 
@@ -266,52 +283,97 @@ export function StorefrontProvider({
     }
   }, [lastConfirmedOrder, hydratedStorage]);
 
+  // Defer heavy client Firebase SDK hydration until after initial paint so `/` stays instant
   useEffect(() => {
-    testFirestoreConnection();
+    if (isAdminRoute) return;
+    let cancelled = false;
 
+    const timer = window.setTimeout(() => {
+      (async () => {
+        try {
+          const [fbMod, botMod] = await Promise.all([
+            import('../lib/firebase'),
+            import('../lib/firebaseChatbot'),
+          ]);
+          if (cancelled) return;
+
+          const hasSsrSettings = Boolean(
+            initialSettings &&
+              (initialSettings.price1kg > 0 ||
+                initialSettings.price500g > 0 ||
+                initialSettings.price250g > 0)
+          );
+
+          const [loadedSettings, loadedReviews, loadedChatbot] = await Promise.all([
+            hasSsrSettings ? Promise.resolve(resolvedInitialSettings) : fbMod.fetchStoreSettings(),
+            fbMod.fetchApprovedReviews(),
+            botMod.fetchPublishedChatbotConfig(),
+          ]);
+          if (cancelled) return;
+          if (!hasSsrSettings) setSettings(loadedSettings);
+          setReviews(loadedReviews);
+          setChatbotConfig(loadedChatbot);
+        } catch {
+          // Fallback / SSR initial settings remain active cleanly
+        } finally {
+          if (!cancelled) setSettingsReady(true);
+        }
+      })();
+    }, 650);
+
+    trackStoreEvent('ViewContent', {
+      content_name: 'Deshi Gee — Pabna Grass-Fed Cow Ghee',
+      currency: 'BDT',
+    });
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAdminRoute]);
+
+  // Load batch record + QRCode library ONLY when visiting /batch (never on homepage)
+  useEffect(() => {
+    if (!pathname.startsWith('/batch')) return;
+    const batchCode = settings.activeBatchCode;
+    if (!batchCode) {
+      setActiveBatch(null);
+      setQrCodeUrl('');
+      return;
+    }
+    let cancelled = false;
     (async () => {
       try {
-        const [loadedSettings, loadedReviews, loadedChatbot] = await Promise.all([
-          fetchStoreSettings(),
-          fetchApprovedReviews(),
-          fetchPublishedChatbotConfig(),
+        const [{ fetchBatchRecord }, qrMod] = await Promise.all([
+          import('../lib/firebase'),
+          import('qrcode'),
         ]);
-        setSettings(loadedSettings);
-        setReviews(loadedReviews);
-        setChatbotConfig(loadedChatbot);
-
-        const batchRec = loadedSettings.activeBatchCode
-          ? await fetchBatchRecord(loadedSettings.activeBatchCode)
-          : null;
+        if (cancelled) return;
+        const batchRec = await fetchBatchRecord(batchCode);
+        if (cancelled) return;
         setActiveBatch(batchRec && batchRec.batchCode ? batchRec : null);
-
         if (batchRec && batchRec.batchCode) {
           const qrLink = `${window.location.origin}/batch?code=${encodeURIComponent(
             batchRec.batchCode
           )}`;
-          const qrData = await QRCode.toDataURL(qrLink, {
+          const qrData = await qrMod.default.toDataURL(qrLink, {
             width: 200,
             margin: 1,
             color: { dark: '#141A15', light: '#FAFAF8' },
           });
-          setQrCodeUrl(qrData);
+          if (!cancelled) setQrCodeUrl(qrData);
         } else {
           setQrCodeUrl('');
         }
       } catch {
-        // Fallback / SSR initial settings remain active cleanly
-      } finally {
-        setSettingsReady(true);
+        // non-blocking
       }
     })();
-
-    if (!isAdminRoute) {
-      trackStoreEvent('ViewContent', {
-        content_name: 'Deshi Gee — Pabna Grass-Fed Cow Ghee',
-        currency: 'BDT',
-      });
-    }
-  }, [isAdminRoute]);
+    return () => {
+      cancelled = true;
+    };
+  }, [pathname, settings.activeBatchCode]);
 
   useEffect(() => {
     if (!hydratedStorage || !settingsReady || typeof window === 'undefined') return;
@@ -945,17 +1007,19 @@ export function StorefrontProvider({
             </a>
           )}
 
-          {/* DESHI GEE AI CUSTOMER SUPPORT CHATBOT */}
-          <ChatWidget
-            chatbotConfig={chatbotConfig}
-            lang={lang}
-            setLang={setLang}
-            drawerOpen={drawerOpen}
-            onNavigateTrack={(orderNum) => {
-              setTrackPrefill((prev) => ({ ...prev, order: orderNum }));
-              router.push(`/track?order=${encodeURIComponent(orderNum)}`);
-            }}
-          />
+          {/* DESHI GEE AI CUSTOMER SUPPORT CHATBOT (lazy-loaded after initial paint) */}
+          {chatWidgetMounted && (
+            <ChatWidget
+              chatbotConfig={chatbotConfig}
+              lang={lang}
+              setLang={setLang}
+              drawerOpen={drawerOpen}
+              onNavigateTrack={(orderNum) => {
+                setTrackPrefill((prev) => ({ ...prev, order: orderNum }));
+                router.push(`/track?order=${encodeURIComponent(orderNum)}`);
+              }}
+            />
+          )}
 
           {/* REQUEST A CALLBACK TICKET MODAL (D17) */}
           {callbackModalOpen && (
@@ -1114,27 +1178,29 @@ export function StorefrontProvider({
             </div>
           )}
 
-          {/* SLIDE-OVER BAG & CHECKOUT DRAWER */}
-          <BagCheckoutDrawer
-            open={drawerOpen}
-            onClose={() => setDrawerOpen(false)}
-            lang={lang}
-            settings={settings}
-            cart={cart}
-            onUpdateQty={handleUpdateCartQty}
-            onRemoveItem={handleRemoveCartItem}
-            onClearCart={() => setCart([])}
-            lastConfirmedOrder={lastConfirmedOrder}
-            onOrderConfirmed={(order) => setLastConfirmedOrder(order)}
-            onNavigateTrack={(orderNumber, phone) => {
-              setTrackPrefill({ order: orderNumber, phone });
-              router.push('/track');
-            }}
-            onRequestCallback={() => {
-              setDrawerOpen(false);
-              openCallbackRequest();
-            }}
-          />
+          {/* SLIDE-OVER BAG & CHECKOUT DRAWER (lazy-loaded only when opened) */}
+          {drawerOpen && (
+            <BagCheckoutDrawer
+              open={drawerOpen}
+              onClose={() => setDrawerOpen(false)}
+              lang={lang}
+              settings={settings}
+              cart={cart}
+              onUpdateQty={handleUpdateCartQty}
+              onRemoveItem={handleRemoveCartItem}
+              onClearCart={() => setCart([])}
+              lastConfirmedOrder={lastConfirmedOrder}
+              onOrderConfirmed={(order) => setLastConfirmedOrder(order)}
+              onNavigateTrack={(orderNumber, phone) => {
+                setTrackPrefill({ order: orderNumber, phone });
+                router.push('/track');
+              }}
+              onRequestCallback={() => {
+                setDrawerOpen(false);
+                openCallbackRequest();
+              }}
+            />
+          )}
         </div>
       )}
     </StorefrontContext.Provider>

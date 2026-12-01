@@ -26,7 +26,7 @@ import {
   hasValidRealPhone,
   getEffectiveMaxJarsPerOrder,
   isStorefrontOrderingReady,
-} from '../../lib/firebase';
+} from '../../lib/storeTypes';
 import {
   BANGLADESH_DISTRICTS,
   clientResolveZoneFromDistrictAndArea,

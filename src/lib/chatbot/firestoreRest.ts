@@ -367,20 +367,43 @@ export async function verifyServerAdminToken(
   return verifyAdminIdTokenStrict(authHeader);
 }
 
+const SERVER_STORE_SETTINGS_CACHE_TTL_MS = 30_000;
+let cachedServerStoreSettings: {
+  expiresAt: number;
+  value: {
+    settings: StoreSettingsDoc;
+    confirmedFromDb: boolean;
+    source: 'firestore' | 'test_memory' | 'default_fallback';
+  };
+} | null = null;
+
+export function clearServerStoreSettingsCache(): void {
+  cachedServerStoreSettings = null;
+}
+
 export async function fetchServerStoreSettingsWithMeta(): Promise<{
   settings: StoreSettingsDoc;
   confirmedFromDb: boolean;
   source: 'firestore' | 'test_memory' | 'default_fallback';
 }> {
   assertNoTestModeInProduction();
-  if (
-    (process.env.NODE_ENV === 'test' || process.env.DESHI_GEE_TEST_MODE === '1') &&
-    globalFirestoreTestHooks.__deshiGeeTestStoreSettings
-  ) {
+  const isTestMode =
+    process.env.NODE_ENV === 'test' || process.env.DESHI_GEE_TEST_MODE === '1';
+  if (isTestMode && globalFirestoreTestHooks.__deshiGeeTestStoreSettings) {
     return {
       settings: { ...globalFirestoreTestHooks.__deshiGeeTestStoreSettings },
       confirmedFromDb: true,
       source: 'test_memory',
+    };
+  }
+  if (
+    !isTestMode &&
+    cachedServerStoreSettings &&
+    cachedServerStoreSettings.expiresAt > Date.now()
+  ) {
+    return {
+      ...cachedServerStoreSettings.value,
+      settings: { ...cachedServerStoreSettings.value.settings },
     };
   }
   try {
@@ -403,10 +426,20 @@ export async function fetchServerStoreSettingsWithMeta(): Promise<{
           remoteDistrictFee: (loaded.remoteDistrictFee ?? 0) > 0,
         };
       }
-      return {
+      const result = {
         settings: loaded,
         confirmedFromDb: true,
-        source: 'firestore',
+        source: 'firestore' as const,
+      };
+      if (!isTestMode) {
+        cachedServerStoreSettings = {
+          expiresAt: Date.now() + SERVER_STORE_SETTINGS_CACHE_TTL_MS,
+          value: result,
+        };
+      }
+      return {
+        ...result,
+        settings: { ...result.settings },
       };
     }
     return {
@@ -1040,6 +1073,7 @@ export async function createServerOrderAtomically(
         cache: 'no-store',
       });
       if (res.ok) {
+        clearServerStoreSettingsCache();
         return { ok: true, trackingToken };
       }
       const errText = await res.text().catch(() => '');

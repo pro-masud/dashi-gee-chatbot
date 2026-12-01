@@ -1,11 +1,33 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
+import { Hind_Siliguri, IBM_Plex_Mono, Noto_Serif_Bengali } from 'next/font/google';
 import './globals.css';
 import { ErrorBoundary } from '../src/components/ErrorBoundary';
 import { StorefrontProvider } from '../src/components/StorefrontProvider';
 import { fetchServerStoreSettingsWithMeta } from '../src/lib/chatbot/firestoreRest';
 import { buildStorefrontStructuredData } from '../src/lib/seo';
 import { SITE_TITLE, SITE_TITLE_BN } from '../src/lib/siteTitle';
+
+const hindSiliguri = Hind_Siliguri({
+  subsets: ['bengali', 'latin'],
+  weight: ['400', '500', '600', '700'],
+  display: 'swap',
+  variable: '--font-hind',
+});
+
+const notoSerifBengali = Noto_Serif_Bengali({
+  subsets: ['bengali', 'latin'],
+  weight: ['700', '800'],
+  display: 'swap',
+  variable: '--font-serif-bn',
+});
+
+const ibmPlexMono = IBM_Plex_Mono({
+  subsets: ['latin'],
+  weight: ['500', '600'],
+  display: 'swap',
+  variable: '--font-ibm-mono',
+});
 
 export const metadata: Metadata = {
   metadataBase: new URL(
@@ -45,17 +67,19 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   const serializedSettings = JSON.parse(JSON.stringify(settings)) as typeof settings;
 
   return (
-    <html lang="bn" data-lang="bn" data-sf-theme="light" suppressHydrationWarning>
+    <html
+      lang="bn"
+      data-lang="bn"
+      data-sf-theme="light"
+      className={`${hindSiliguri.variable} ${notoSerifBengali.variable} ${ibmPlexMono.variable}`}
+      suppressHydrationWarning
+    >
       <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link
-          rel="preconnect"
-          href="https://fonts.gstatic.com"
-          crossOrigin="anonymous"
-        />
-        <link
-          href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Noto+Sans+Bengali:wght@400;500;600;700;800&family=Noto+Serif+Bengali:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
-          rel="stylesheet"
+          rel="preload"
+          as="image"
+          href="/assets/images/fresh/fresh_hero_jar_1795855973640.jpg"
+          fetchPriority="high"
         />
         <script
           type="application/ld+json"

@@ -1,9 +1,9 @@
 @import "tailwindcss";
 
 @theme {
-  --font-serif: 'Noto Sans Bengali', 'Noto Serif Bengali', 'Plus Jakarta Sans', Georgia, serif;
-  --font-sans: 'Noto Sans Bengali', 'Hind Siliguri', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+  --font-serif: var(--font-serif-bn), Georgia, serif;
+  --font-sans: var(--font-hind), -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: var(--font-ibm-mono), ui-monospace, SFMono-Regular, monospace;
 }
 
 /* Deshi Gee — Artisanal Forest Green, Warm Ghee Cream & Golden Yellow System */
@@ -74,7 +74,7 @@ html {
 }
 
 html[data-lang='bn'] {
-  font-family: 'Noto Sans Bengali', 'Hind Siliguri', sans-serif;
+  font-family: var(--font-hind), sans-serif;
   line-height: 1.72;
 }
 

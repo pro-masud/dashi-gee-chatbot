@@ -27,10 +27,8 @@ import {
 import {
   WeightKey,
   getConfirmedPriceForWeight,
-  incrementReviewHelpful,
   isStorefrontOrderingReady,
-  submitCustomerReview,
-} from '../lib/firebase';
+} from '../lib/storeTypes';
 import {
   BANGLADESH_DISTRICTS,
   districtLabel,
@@ -179,6 +177,7 @@ export function HomeStorefrontView() {
       )
     );
     try {
+      const { incrementReviewHelpful } = await import('../lib/firebase');
       await incrementReviewHelpful(reviewId);
     } catch {
       // keep optimistic count
@@ -199,6 +198,7 @@ export function HomeStorefrontView() {
     setRevBusy(true);
     setRevMsg(null);
     try {
+      const { submitCustomerReview } = await import('../lib/firebase');
       await submitCustomerReview({
         customerName: revName.trim(),
         district: revDistrict,

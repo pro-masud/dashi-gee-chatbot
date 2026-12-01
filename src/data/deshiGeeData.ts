@@ -1,4 +1,4 @@
-import { WeightKey } from '../lib/firebase';
+import type { WeightKey } from '../lib/storeTypes';
 import { resolveDeliveryZoneForDistrict } from '../lib/orders/deliveryZone';
 
 export type Lang = 'en' | 'bn';
