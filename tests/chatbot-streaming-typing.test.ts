@@ -2,6 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { extractSafeStreamDelta } from '../src/lib/chatbot/streamGuard';
 import { computeTypingStepChars, splitGraphemes } from '../src/lib/chatbot/typingStream';
+import {
+  clearPrimaryModelCircuitForTests,
+  getPrimaryModelCooldownReason,
+  recordPrimaryModelFailure,
+  recordPrimaryModelSuccess,
+} from '../src/lib/gemini/client';
 
 test('extractSafeStreamDelta streams safe English/Bangla prose at word boundaries', () => {
   const verified = new Set([550, 1200, 2300, 60, 120]);
@@ -104,4 +110,30 @@ test('computeTypingStepChars scales smoothly with backlog and stream state', () 
   assert.equal(computeTypingStepChars(25, false), 2);
   assert.ok(computeTypingStepChars(120, false) >= 6);
   assert.ok(computeTypingStepChars(300, true) >= computeTypingStepChars(300, false));
+});
+
+test('primary model circuit breaker tolerates single transient timeout and resets on success', () => {
+  clearPrimaryModelCircuitForTests();
+  const model = 'gemini-4-hydrogen';
+
+  // Single transient timeout should NOT ban primary model
+  recordPrimaryModelFailure(model, 'gemini_timeout', { allowInTest: true });
+  assert.equal(getPrimaryModelCooldownReason(model, { allowInTest: true }), '');
+
+  // Second consecutive transient timeout trips short cooldown
+  recordPrimaryModelFailure(model, 'gemini_timeout', { allowInTest: true });
+  assert.equal(getPrimaryModelCooldownReason(model, { allowInTest: true }), 'gemini_timeout');
+
+  // Recovery clears cooldown and resets transient failure count
+  recordPrimaryModelSuccess(model, { allowInTest: true });
+  assert.equal(getPrimaryModelCooldownReason(model, { allowInTest: true }), '');
+
+  recordPrimaryModelFailure(model, 'gemini_transient_error', { allowInTest: true });
+  assert.equal(getPrimaryModelCooldownReason(model, { allowInTest: true }), '');
+
+  // Hard errors trip cooldown immediately
+  recordPrimaryModelFailure(model, 'gemini_model_retired', { allowInTest: true });
+  assert.equal(getPrimaryModelCooldownReason(model, { allowInTest: true }), 'gemini_model_retired');
+
+  clearPrimaryModelCircuitForTests();
 });

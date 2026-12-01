@@ -531,17 +531,31 @@ export function estimateGeminiCostUsd(
   return Number((inputCost + outputCost).toFixed(6));
 }
 
-const PRIMARY_MODEL_COOLDOWN_MS = 5 * 60_000;
+const PRIMARY_MODEL_HARD_COOLDOWN_MS = 5 * 60_000;
+const PRIMARY_MODEL_TRANSIENT_COOLDOWN_MS = 45_000;
+const PRIMARY_TRANSIENT_WINDOW_MS = 2 * 60_000;
+const PRIMARY_TRANSIENT_FAILURE_THRESHOLD = 2;
+
+const HARD_COOLDOWN_REASONS = new Set([
+  'gemini_model_retired',
+  'gemini_permission_denied',
+  'gemini_quota_exceeded',
+]);
+
 const globalCircuitState = globalThis as unknown as {
   __deshiGeePrimaryModelCooldownUntil?: Map<string, { until: number; reason: string }>;
+  __deshiGeePrimaryTransientFailures?: Map<string, { count: number; lastAt: number }>;
 };
 
 function isTestRuntime(): boolean {
   return process.env.NODE_ENV === 'test' || process.env.DESHI_GEE_TEST_MODE === '1';
 }
 
-export function getPrimaryModelCooldownReason(modelName: string): string {
-  if (isTestRuntime()) return '';
+export function getPrimaryModelCooldownReason(
+  modelName: string,
+  options?: { allowInTest?: boolean }
+): string {
+  if (isTestRuntime() && !options?.allowInTest) return '';
   const map = globalCircuitState.__deshiGeePrimaryModelCooldownUntil;
   if (!map) return '';
   const entry = map.get(modelName);
@@ -553,24 +567,58 @@ export function getPrimaryModelCooldownReason(modelName: string): string {
   return entry.reason;
 }
 
-export function recordPrimaryModelFailure(modelName: string, reason: string): void {
-  if (isTestRuntime() || !modelName) return;
+export function recordPrimaryModelFailure(
+  modelName: string,
+  reason: string,
+  options?: { allowInTest?: boolean }
+): void {
+  if ((isTestRuntime() && !options?.allowInTest) || !modelName) return;
   if (!globalCircuitState.__deshiGeePrimaryModelCooldownUntil) {
     globalCircuitState.__deshiGeePrimaryModelCooldownUntil = new Map();
   }
-  globalCircuitState.__deshiGeePrimaryModelCooldownUntil.set(modelName, {
-    until: Date.now() + PRIMARY_MODEL_COOLDOWN_MS,
-    reason,
+  if (!globalCircuitState.__deshiGeePrimaryTransientFailures) {
+    globalCircuitState.__deshiGeePrimaryTransientFailures = new Map();
+  }
+
+  const now = Date.now();
+  if (HARD_COOLDOWN_REASONS.has(reason)) {
+    globalCircuitState.__deshiGeePrimaryModelCooldownUntil.set(modelName, {
+      until: now + PRIMARY_MODEL_HARD_COOLDOWN_MS,
+      reason,
+    });
+    return;
+  }
+
+  // Transient timeout/network hiccups require 2 consecutive failures within 2 minutes
+  // before triggering a short 45-second cooldown so one slow upstream turn never bans primary.
+  const prev = globalCircuitState.__deshiGeePrimaryTransientFailures.get(modelName);
+  const nextCount =
+    prev && now - prev.lastAt <= PRIMARY_TRANSIENT_WINDOW_MS ? prev.count + 1 : 1;
+  globalCircuitState.__deshiGeePrimaryTransientFailures.set(modelName, {
+    count: nextCount,
+    lastAt: now,
   });
+
+  if (nextCount >= PRIMARY_TRANSIENT_FAILURE_THRESHOLD) {
+    globalCircuitState.__deshiGeePrimaryModelCooldownUntil.set(modelName, {
+      until: now + PRIMARY_MODEL_TRANSIENT_COOLDOWN_MS,
+      reason,
+    });
+  }
 }
 
-export function recordPrimaryModelSuccess(modelName: string): void {
-  if (isTestRuntime() || !modelName) return;
+export function recordPrimaryModelSuccess(
+  modelName: string,
+  options?: { allowInTest?: boolean }
+): void {
+  if ((isTestRuntime() && !options?.allowInTest) || !modelName) return;
   globalCircuitState.__deshiGeePrimaryModelCooldownUntil?.delete(modelName);
+  globalCircuitState.__deshiGeePrimaryTransientFailures?.delete(modelName);
 }
 
 export function clearPrimaryModelCircuitForTests(): void {
   globalCircuitState.__deshiGeePrimaryModelCooldownUntil?.clear();
+  globalCircuitState.__deshiGeePrimaryTransientFailures?.clear();
 }
 
 export function normalizeFailoverTag(code: string): string {

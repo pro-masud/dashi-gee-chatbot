@@ -1208,8 +1208,8 @@ export async function POST(request: Request) {
       ? modelName === primaryModelName &&
         fallbackModelCheck.supported &&
         primaryModelName !== fallbackModelName
-        ? Math.min(4500, CHATBOT_BUILD_CONFIG.GEMINI_TIMEOUT_MS)
-        : Math.min(9500, CHATBOT_BUILD_CONFIG.GEMINI_TIMEOUT_MS)
+        ? Math.min(9000, CHATBOT_BUILD_CONFIG.GEMINI_TIMEOUT_MS)
+        : Math.min(13500, CHATBOT_BUILD_CONFIG.GEMINI_TIMEOUT_MS)
       : CHATBOT_BUILD_CONFIG.GEMINI_TIMEOUT_MS;
     const timeoutMs = Math.min(perAttemptCap, Math.max(1000, remainingMs));
     const controller = new AbortController();
@@ -1290,26 +1290,39 @@ export async function POST(request: Request) {
       } catch (innerErr) {
         const classified = classifyGeminiError(innerErr);
         const remainingMs = requestDeadlineAt - Date.now();
+        const alternateModel =
+          activeModel !== fallbackModelName && fallbackModelCheck.supported
+            ? fallbackModelName
+            : activeModel !== primaryModelName &&
+                primaryModelCheck.supported &&
+                primaryCooldownReason !== 'gemini_model_retired' &&
+                primaryCooldownReason !== 'gemini_permission_denied'
+              ? primaryModelName
+              : '';
         if (
           classified.shouldFailover &&
-          activeModel !== fallbackModelName &&
-          fallbackModelCheck.supported &&
-          remainingMs >= 1500
+          alternateModel &&
+          remainingMs >= 2000
         ) {
-          recordPrimaryModelFailure(activeModel, classified.code);
+          if (activeModel === primaryModelName) {
+            recordPrimaryModelFailure(activeModel, classified.code);
+          }
           failoverReason = classified.code;
-          activeModel = fallbackModelName;
+          activeModel = alternateModel;
           activeModelUsed = activeModel;
           response = await invokeModelAttempt(activeModel, contents, systemInstruction, {
             maxOutputTokens: passOpts?.maxOutputTokens,
             lowThinkingMode: passOpts?.lowThinkingMode,
             disableTools: false,
           });
+          if (activeModel === primaryModelName) {
+            recordPrimaryModelSuccess(primaryModelName);
+          }
         } else if (
-          classified.code === 'gemini_transient_error' &&
+          (classified.code === 'gemini_transient_error' || classified.code === 'gemini_timeout') &&
           remainingMs >= 4500
         ) {
-          await new Promise((resolve) => setTimeout(resolve, 300));
+          await new Promise((resolve) => setTimeout(resolve, 250));
           response = await invokeModelAttempt(activeModel, contents, systemInstruction, {
             maxOutputTokens: passOpts?.maxOutputTokens,
             lowThinkingMode: true,
@@ -1444,16 +1457,17 @@ export async function POST(request: Request) {
             ? activeModelUsed === primaryModelName &&
               fallbackModelCheck.supported &&
               primaryModelName !== fallbackModelName
-              ? Math.min(4500, CHATBOT_BUILD_CONFIG.GEMINI_TIMEOUT_MS)
-              : Math.min(9500, CHATBOT_BUILD_CONFIG.GEMINI_TIMEOUT_MS)
+              ? Math.min(9000, CHATBOT_BUILD_CONFIG.GEMINI_TIMEOUT_MS)
+              : Math.min(13500, CHATBOT_BUILD_CONFIG.GEMINI_TIMEOUT_MS)
             : CHATBOT_BUILD_CONFIG.GEMINI_TIMEOUT_MS;
           const streamTimeoutMs = Math.min(
             streamPerAttemptCap,
             Math.max(1200, remainingMs)
           );
-          const streamDeadlineAt = Date.now() + streamTimeoutMs;
+          let streamDeadlineAt = Date.now() + streamTimeoutMs;
+          let extendedStreamDeadline = false;
           const streamController = new AbortController();
-          const streamTimer = setTimeout(() => {
+          let streamTimer: ReturnType<typeof setTimeout> = setTimeout(() => {
             streamController.abort();
           }, streamTimeoutMs);
 
@@ -1510,6 +1524,17 @@ export async function POST(request: Request) {
               }
               const partText = chunk.text || '';
               if (partText) {
+                if (!extendedStreamDeadline) {
+                  extendedStreamDeadline = true;
+                  const nextDeadline = Math.min(requestDeadlineAt, Date.now() + 10_000);
+                  if (nextDeadline > streamDeadlineAt) {
+                    streamDeadlineAt = nextDeadline;
+                    clearTimeout(streamTimer);
+                    streamTimer = setTimeout(() => {
+                      streamController.abort();
+                    }, Math.max(1500, streamDeadlineAt - Date.now()));
+                  }
+                }
                 accumulated += partText;
                 if (flushedLen === 0) {
                   accumulated = accumulated.trimStart();
@@ -1536,6 +1561,9 @@ export async function POST(request: Request) {
           modelMs += Date.now() - streamT0;
           streamElapsedRecorded = true;
           lastFinishReason = streamFinishReason || lastFinishReason;
+          if (activeModelUsed === primaryModelName && accumulated.trim()) {
+            recordPrimaryModelSuccess(primaryModelName);
+          }
 
           if (sawToolCall || streamSafetyBlocked || !accumulated.trim()) {
             // Re-run cleanly through guarded multi-round pass when tools are invoked or stream was empty
@@ -1596,19 +1624,30 @@ export async function POST(request: Request) {
           const classified = classifyGeminiError(err);
           let recoveredByFailover = false;
 
+          const alternateModel =
+            activeModelUsed !== fallbackModelName && fallbackModelCheck.supported
+              ? fallbackModelName
+              : activeModelUsed !== primaryModelName &&
+                  primaryModelCheck.supported &&
+                  primaryCooldownReason !== 'gemini_model_retired' &&
+                  primaryCooldownReason !== 'gemini_permission_denied'
+                ? primaryModelName
+                : '';
+
           if (
             flushedLen === 0 &&
             classified.shouldFailover &&
-            activeModelUsed !== fallbackModelName &&
-            fallbackModelCheck.supported &&
-            requestDeadlineAt - Date.now() >= 1500
+            alternateModel &&
+            requestDeadlineAt - Date.now() >= 2000
           ) {
             try {
-              recordPrimaryModelFailure(activeModelUsed, classified.code);
+              if (activeModelUsed === primaryModelName) {
+                recordPrimaryModelFailure(activeModelUsed, classified.code);
+              }
               failoverReason = classified.code;
-              activeModelUsed = fallbackModelName;
+              activeModelUsed = alternateModel;
               const failoverRes = await invokeModelAttempt(
-                fallbackModelName,
+                alternateModel,
                 contents,
                 systemInstruction,
                 { lowThinkingMode: true, disableTools: intentClass.intent === 'greeting' }
@@ -1618,9 +1657,46 @@ export async function POST(request: Request) {
               const failoverText = (failoverRes.text || '').trim();
               const failoverGuard = failoverText ? validateUnifiedReply(failoverText) : null;
               if (failoverText && failoverGuard?.passed) {
+                if (alternateModel === primaryModelName) {
+                  recordPrimaryModelSuccess(primaryModelName);
+                }
                 finalReply = failoverText;
                 lastFinishReason =
                   String(failoverRes.candidates?.[0]?.finishReason || '') || lastFinishReason;
+                recoveredByFailover = true;
+              }
+            } catch {
+              // Try fast transient retry below if deadline permits
+            }
+          }
+
+          if (
+            !recoveredByFailover &&
+            flushedLen === 0 &&
+            (classified.code === 'gemini_transient_error' || classified.code === 'gemini_timeout') &&
+            requestDeadlineAt - Date.now() >= 3500
+          ) {
+            try {
+              await new Promise((resolve) => setTimeout(resolve, 250));
+              const retryModel = primaryModelCheck.supported ? primaryModelName : activeModelUsed;
+              const retryRes = await invokeModelAttempt(
+                retryModel,
+                contents,
+                systemInstruction,
+                { lowThinkingMode: true, disableTools: intentClass.intent === 'greeting' }
+              );
+              totalPromptTokens += retryRes.usageMetadata?.promptTokenCount || 0;
+              totalOutputTokens += retryRes.usageMetadata?.candidatesTokenCount || 0;
+              const retryText = (retryRes.text || '').trim();
+              const retryGuard = retryText ? validateUnifiedReply(retryText) : null;
+              if (retryText && retryGuard?.passed) {
+                activeModelUsed = retryModel;
+                if (retryModel === primaryModelName) {
+                  recordPrimaryModelSuccess(primaryModelName);
+                }
+                finalReply = retryText;
+                lastFinishReason =
+                  String(retryRes.candidates?.[0]?.finishReason || '') || lastFinishReason;
                 recoveredByFailover = true;
               }
             } catch {
