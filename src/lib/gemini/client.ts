@@ -123,8 +123,9 @@ export function buildGeminiGenerateConfig(params: {
   }
 
   if (isGemini3Or4Family(params.model)) {
+    const isFlashLite = /flash-lite/i.test(params.model);
     config.thinkingConfig = {
-      thinkingLevel: ThinkingLevel.LOW,
+      thinkingLevel: isFlashLite ? ThinkingLevel.MINIMAL : ThinkingLevel.LOW,
     };
   } else if (isGemini25Family(params.model)) {
     config.temperature = 0.3;
@@ -164,6 +165,8 @@ export function setGeminiClientFactoryForTests(
   }
 }
 
+let cachedGeminiClient: { apiKey: string; client: GoogleGenAI } | null = null;
+
 export function createGeminiClient(): GoogleGenAI | null {
   if (
     (process.env.NODE_ENV === 'test' || process.env.DESHI_GEE_TEST_MODE === '1') &&
@@ -175,7 +178,10 @@ export function createGeminiClient(): GoogleGenAI | null {
   if (!apiKey || apiKey.length <= 10) {
     return null;
   }
-  return new GoogleGenAI({
+  if (cachedGeminiClient && cachedGeminiClient.apiKey === apiKey) {
+    return cachedGeminiClient.client;
+  }
+  const client = new GoogleGenAI({
     apiKey,
     httpOptions: {
       headers: {
@@ -183,6 +189,8 @@ export function createGeminiClient(): GoogleGenAI | null {
       },
     },
   });
+  cachedGeminiClient = { apiKey, client };
+  return client;
 }
 
 export function redactPotentialSecrets(text: string): string {
@@ -523,7 +531,7 @@ export function estimateGeminiCostUsd(
   return Number((inputCost + outputCost).toFixed(6));
 }
 
-const PRIMARY_MODEL_COOLDOWN_MS = 60_000;
+const PRIMARY_MODEL_COOLDOWN_MS = 5 * 60_000;
 const globalCircuitState = globalThis as unknown as {
   __deshiGeePrimaryModelCooldownUntil?: Map<string, { until: number; reason: string }>;
 };

@@ -239,8 +239,16 @@ export function classifyTurnIntent(
     };
   }
 
-  // 6. Pricing & Sizes
-  if (/(how\s+much|price|cost|rate|dam|daam|koto|taka|tka|tk|দাম|মূল্য|কত|সাইজ|size|weight|ওজন)/i.test(clean)) {
+  // 6. Pricing & Sizes (avoid capturing pure delivery-fee questions like "ঢাকায় ডেলিভারি চার্জ কত?")
+  const asksDeliveryNotPrice =
+    /(delivery|shipping|courier|ডেলিভারি|কুরিয়ার|কুরিয়ার|চার্জ)/i.test(clean) &&
+    !/(price|dam|daam|দাম|মূল্য|সাইজ|size|weight|ওজন|250|500|1\s*kg|১\s*কেজি)/i.test(clean);
+  if (
+    !asksDeliveryNotPrice &&
+    /(how\s+much|price|cost|rate|dam|daam|koto|taka|tka|tk|দাম|মূল্য|কত|সাইজ|size|weight|ওজন)/i.test(
+      clean
+    )
+  ) {
     return {
       intent: 'pricing',
       confidence: 0.95,
@@ -319,7 +327,11 @@ export function classifyTurnIntent(
   }
 
   // 12. Pure Greeting
-  if (/^(hi|hello|hey|assalamu\s*alaikum|salam|সালাম|হ্যালো|হাই|কেমন আছেন)$/i.test(clean)) {
+  if (
+    /^(hi|hello|hey|hi there|hello there|assalamu\s*alaikum|salam|আসসালামু\s*আলাইকুম|সালাম|হ্যালো|হাই|কেমন আছেন)([\s,!?.।]+(কেমন আছেন|how are you|vai|ভাই|আপু))?[\s!?.।]*$/i.test(
+      clean
+    )
+  ) {
     return {
       intent: 'greeting',
       confidence: 0.97,
@@ -331,7 +343,7 @@ export function classifyTurnIntent(
 
   // 13. Product Craft / Ingredients / Usage / Storage / Cooking (Tool-free explanation safe for guarded streaming!)
   if (
-    /(bilona|বিলোনা|pabna|পাবনা|curd|dahi|doi|দই|makkhan|মাখন|danadar|দানা|cooking|halua|polao|paratha|khichuri|bhaat|রান্না|সংরক্ষণ|store|storage|shelf|মেয়াদ|মেয়াদ|jar||উপাদান|বানান|তৈরি)/i.test(
+    /(bilona|বিলোনা|pabna|পাবনা|curd|dahi|doi|দই|makkhan|মাখন|danadar|দানা|cooking|halua|polao|paratha|khichuri|bhaat|রান্না|সংরক্ষণ|store|storage|shelf|মেয়াদ|মেয়াদ|jar|উপাদান|বানান|তৈরি)/i.test(
       clean
     )
   ) {

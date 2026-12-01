@@ -50,24 +50,55 @@ function renderInlineBold(line: string) {
   });
 }
 
-function FormattedMessageText({ text, isUser }: { text: string; isUser: boolean }) {
+function FormattedMessageText({
+  text,
+  isUser,
+  showCursor = false,
+}: {
+  text: string;
+  isUser: boolean;
+  showCursor?: boolean;
+}) {
   const safeText = String(text || '');
   const lines = safeText.split('\n');
+  let lastVisibleIdx = lines.length - 1;
+  for (let idx = lines.length - 1; idx >= 0; idx -= 1) {
+    if (lines[idx].trim().length > 0) {
+      lastVisibleIdx = idx;
+      break;
+    }
+  }
+  const cursorEl = showCursor ? (
+    <span
+      className="dg-typing-cursor ml-0.5 inline-block h-[14px] w-[2px] translate-y-[2px] rounded-full bg-[#B47B2B] align-baseline"
+      aria-hidden="true"
+    />
+  ) : null;
+
   return (
     <div className="space-y-1.5 break-words text-[13.5px] leading-relaxed">
       {lines.map((line, i) => {
         const trimmed = line.trim();
         if (!trimmed) return <div key={i} className="h-1" />;
         const isBullet = /^[-*•]\s+/.test(trimmed);
+        const appendCursor = i === lastVisibleIdx ? cursorEl : null;
         if (isBullet) {
           return (
             <div key={i} className="flex items-start gap-1.5 pl-0.5">
               <span className={isUser ? 'text-[#E8DFC5]' : 'text-[#B47B2B]'}>•</span>
-              <span>{renderInlineBold(trimmed.replace(/^[-*•]\s+/, ''))}</span>
+              <span>
+                {renderInlineBold(trimmed.replace(/^[-*•]\s+/, ''))}
+                {appendCursor}
+              </span>
             </div>
           );
         }
-        return <p key={i}>{renderInlineBold(line)}</p>;
+        return (
+          <p key={i}>
+            {renderInlineBold(line)}
+            {appendCursor}
+          </p>
+        );
       })}
     </div>
   );
@@ -146,6 +177,7 @@ export function ChatMessageBubble({
 
   const bn = lang === 'bn';
   const isUser = msg.role === 'user';
+  const isStreaming = Boolean(!isUser && msg.isStreaming);
   const isConfirmingThis = confirmingOrderMsgId === msg.id;
 
   const summary = msg.orderSummary;
@@ -251,10 +283,28 @@ export function ChatMessageBubble({
           </div>
         )}
 
-        <FormattedMessageText text={msg.text} isUser={isUser} />
+        {isStreaming && msg.text.length === 0 ? (
+          <div
+            className="flex items-center gap-2 py-0.5 text-xs text-[var(--c-muted)]"
+            role="status"
+            aria-live="polite"
+            aria-label={bn ? 'উত্তর লেখা হচ্ছে' : 'Typing reply'}
+          >
+            <span className="inline-flex items-center gap-1" aria-hidden="true">
+              <span className="dg-typing-dot h-1.5 w-1.5 rounded-full bg-[#B47B2B]" />
+              <span className="dg-typing-dot dg-typing-dot-2 h-1.5 w-1.5 rounded-full bg-[#B47B2B]" />
+              <span className="dg-typing-dot dg-typing-dot-3 h-1.5 w-1.5 rounded-full bg-[#B47B2B]" />
+            </span>
+            <span className="text-[11.5px] font-medium text-[var(--c-muted)]">
+              {bn ? 'লিখছে...' : 'Typing...'}
+            </span>
+          </div>
+        ) : (
+          <FormattedMessageText text={msg.text} isUser={isUser} showCursor={isStreaming} />
+        )}
 
         {/* Product Comparison & Recommendation Cards */}
-        {!isUser && msg.productCards && msg.productCards.length > 0 && (
+        {!isUser && !isStreaming && msg.productCards && msg.productCards.length > 0 && (
           <div className="mt-3 space-y-2">
             {msg.productCards.map((card, idx) => (
               <div
@@ -936,6 +986,7 @@ export function ChatMessageBubble({
 
       {/* Contextual Suggested Quick Replies (Latest Assistant Message Only) */}
       {!isUser &&
+        !isStreaming &&
         isLatestAssistant &&
         onSuggestedReply &&
         msg.suggestedReplies &&
@@ -955,9 +1006,10 @@ export function ChatMessageBubble({
         )}
 
       {/* Footer metadata & Copy / Retry / Feedback actions */}
-      <div className="mt-1 flex flex-wrap items-center gap-2 px-1 text-[11px] text-[var(--c-muted)]">
-        <span>{msg.timestamp}</span>
-        {!isUser && msg.text.length > 0 && (
+      {!isStreaming && (
+        <div className="mt-1 flex flex-wrap items-center gap-2 px-1 text-[11px] text-[var(--c-muted)]">
+          <span>{msg.timestamp}</span>
+          {!isUser && msg.text.length > 0 && (
           <>
             <button
               type="button"
@@ -1054,7 +1106,8 @@ export function ChatMessageBubble({
             )}
           </>
         )}
-      </div>
+        </div>
+      )}
     </div>
   );
 }

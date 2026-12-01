@@ -22,6 +22,11 @@ import {
   X,
 } from 'lucide-react';
 import { CHATBOT_BUILD_CONFIG } from '../../lib/chatbot/build-config';
+import {
+  TYPING_FRAME_INTERVAL_MS,
+  computeTypingStepChars,
+  splitGraphemes,
+} from '../../lib/chatbot/typingStream';
 import type {
   ChatActionItem,
   ChatAgentReplyItem,
@@ -163,12 +168,54 @@ export function ChatPanel({
   const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
   const [loadingAudioMsgId, setLoadingAudioMsgId] = useState<string | null>(null);
   const [ttsError, setTtsError] = useState('');
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const scrollEndRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
   const audioElRef = useRef<HTMLAudioElement | null>(null);
   const audioCacheRef = useRef<Map<string, string>>(new Map());
+  const typingCtrlRef = useRef<{
+    rafId: number | null;
+    cancelled: boolean;
+    activeId: string | null;
+    graphemes: string[];
+    displayedCount: number;
+    streamEnded: boolean;
+    lastTickAt: number;
+    finalize: (() => void) | null;
+    resolveDone: (() => void) | null;
+  }>({
+    rafId: null,
+    cancelled: false,
+    activeId: null,
+    graphemes: [],
+    displayedCount: 0,
+    streamEnded: false,
+    lastTickAt: 0,
+    finalize: null,
+    resolveDone: null,
+  });
+
+  const stopTypingAnimation = () => {
+    const ctrl = typingCtrlRef.current;
+    ctrl.cancelled = true;
+    if (ctrl.rafId !== null && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(ctrl.rafId);
+    }
+    ctrl.rafId = null;
+    ctrl.activeId = null;
+    ctrl.finalize = null;
+    const done = ctrl.resolveDone;
+    ctrl.resolveDone = null;
+    if (done) done();
+  };
+
+  useEffect(() => {
+    return () => {
+      stopTypingAnimation();
+    };
+  }, []);
 
   const bn = lang === 'bn';
 
@@ -218,7 +265,12 @@ export function ChatPanel({
       if (saved) {
         const parsed = JSON.parse(saved) as ChatMessageItem[];
         if (Array.isArray(parsed) && parsed.length > 0) {
-          setMessages(parsed);
+          setMessages(
+            parsed.map((item) => {
+              const { isStreaming: _omit, ...rest } = item;
+              return rest;
+            })
+          );
         }
       }
     } catch {
@@ -372,14 +424,34 @@ export function ChatPanel({
   useEffect(() => {
     if (messages.length === 0) return;
     try {
-      sessionStorage.setItem(MESSAGES_STORAGE_KEY, JSON.stringify(messages.slice(-24)));
+      const persistable = messages
+        .slice(-24)
+        .filter((m) => !(m.isStreaming && !m.text))
+        .map((m) => {
+          const { isStreaming: _omit, ...rest } = m;
+          return rest;
+        });
+      if (persistable.length > 0) {
+        sessionStorage.setItem(MESSAGES_STORAGE_KEY, JSON.stringify(persistable));
+      }
     } catch {
       // ignore
     }
   }, [messages]);
 
   useEffect(() => {
-    if (open && !minimized && scrollEndRef.current) {
+    if (!open || minimized) return;
+    const container = scrollContainerRef.current;
+    const isActivelyTyping = Boolean(typingCtrlRef.current.activeId);
+    if (container && isActivelyTyping) {
+      const distFromBottom =
+        container.scrollHeight - container.scrollTop - container.clientHeight;
+      if (distFromBottom < 160) {
+        container.scrollTop = container.scrollHeight;
+      }
+      return;
+    }
+    if (scrollEndRef.current) {
       try {
         scrollEndRef.current.scrollIntoView({ behavior: 'smooth' });
       } catch {
@@ -709,10 +781,105 @@ export function ChatPanel({
         role: 'assistant',
         text: '',
         timestamp: createTimeLabel(),
+        isStreaming: true,
         retryPrompt: trimmed,
       },
     ]);
     setAwaitingReply(true);
+
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    stopTypingAnimation();
+    let resolveTyping: (() => void) | null = null;
+    const typingDonePromise = new Promise<void>((resolve) => {
+      resolveTyping = resolve;
+    });
+    const ctrl = typingCtrlRef.current;
+    ctrl.cancelled = false;
+    ctrl.activeId = assistantId;
+    ctrl.graphemes = [];
+    ctrl.displayedCount = 0;
+    ctrl.streamEnded = false;
+    ctrl.lastTickAt = 0;
+    ctrl.finalize = null;
+    ctrl.resolveDone = resolveTyping;
+
+    const finishTypingLoop = () => {
+      if (ctrl.rafId !== null && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(ctrl.rafId);
+      }
+      ctrl.rafId = null;
+      ctrl.activeId = null;
+      const runFinalize = ctrl.finalize;
+      ctrl.finalize = null;
+      if (!ctrl.cancelled && runFinalize) {
+        runFinalize();
+      }
+      const done = ctrl.resolveDone;
+      ctrl.resolveDone = null;
+      if (done) done();
+    };
+
+    const runTypingTick = (now: number) => {
+      if (ctrl.cancelled || ctrl.activeId !== assistantId) {
+        finishTypingLoop();
+        return;
+      }
+
+      const elapsed = now - ctrl.lastTickAt;
+      if (!prefersReducedMotion && ctrl.lastTickAt !== 0 && elapsed < TYPING_FRAME_INTERVAL_MS) {
+        ctrl.rafId = requestAnimationFrame(runTypingTick);
+        return;
+      }
+      ctrl.lastTickAt = now;
+
+      const backlog = ctrl.graphemes.length - ctrl.displayedCount;
+      if (backlog > 0) {
+        const step = prefersReducedMotion
+          ? backlog
+          : computeTypingStepChars(backlog, ctrl.streamEnded);
+        ctrl.displayedCount = Math.min(
+          ctrl.graphemes.length,
+          ctrl.displayedCount + Math.max(1, step)
+        );
+        const partialText = ctrl.graphemes.slice(0, ctrl.displayedCount).join('');
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === assistantId ? { ...m, text: partialText, isStreaming: true } : m
+          )
+        );
+      }
+
+      if (ctrl.displayedCount < ctrl.graphemes.length) {
+        ctrl.rafId = requestAnimationFrame(runTypingTick);
+        return;
+      }
+
+      if (ctrl.streamEnded) {
+        finishTypingLoop();
+        return;
+      }
+
+      // Caught up to currently streamed tokens; wait for next delta chunk
+      ctrl.rafId = null;
+    };
+
+    const kickTypingLoop = () => {
+      if (ctrl.cancelled || ctrl.activeId !== assistantId) return;
+      if (typeof requestAnimationFrame !== 'function') {
+        ctrl.displayedCount = ctrl.graphemes.length;
+        if (ctrl.streamEnded) {
+          finishTypingLoop();
+        }
+        return;
+      }
+      if (ctrl.rafId === null) {
+        ctrl.rafId = requestAnimationFrame(runTypingTick);
+      }
+    };
 
     let errActions: ChatActionItem[] = [];
     try {
@@ -748,6 +915,7 @@ export function ChatPanel({
       const decoder = new TextDecoder();
       let buffer = '';
       let assembledText = '';
+      let metaText = '';
       let metaActions: ChatActionItem[] = [];
       let metaOrderSummary: OrderSummaryCard | undefined;
       let metaOrderManageProposal: OrderManageProposalCard | undefined;
@@ -789,12 +957,10 @@ export function ChatPanel({
             };
             if (event.type === 'delta' && event.text) {
               assembledText += event.text;
-              setMessages((prev) =>
-                prev.map((m) =>
-                  m.id === assistantId ? { ...m, text: assembledText } : m
-                )
-              );
+              ctrl.graphemes = splitGraphemes(assembledText);
+              kickTypingLoop();
             } else if (event.type === 'meta') {
+              metaText = event.text || metaText;
               metaActions = event.actions || [];
               metaOrderSummary = event.orderSummary || undefined;
               metaOrderManageProposal = event.orderManageProposal || undefined;
@@ -823,31 +989,45 @@ export function ChatPanel({
         }
       }
 
-      setMessages((prev) =>
-        prev.map((m) =>
-          m.id === assistantId
-            ? {
-                ...m,
-                text:
-                  assembledText ||
-                  (bn ? chatbotConfig.fallbackMessageBn : chatbotConfig.fallbackMessageEn),
-                actions: metaActions,
-                orderSummary: metaOrderSummary,
-                orderManageProposal: metaOrderManageProposal,
-                productCards: metaProductCards,
-                trackingCard: metaTrackingCard,
-                suggestedReplies: metaSuggestedReplies,
-                sources: metaSources,
-                diagnostics: metaDiagnostics,
-                logId: metaLogId,
-                ttsToken: metaTtsToken,
-                isError: metaIsError,
-                retryPrompt: trimmed,
-              }
-            : m
-        )
-      );
+      const finalTargetText =
+        assembledText ||
+        metaText ||
+        (bn ? chatbotConfig.fallbackMessageBn : chatbotConfig.fallbackMessageEn);
+      if (finalTargetText !== assembledText) {
+        assembledText = finalTargetText;
+        ctrl.graphemes = splitGraphemes(finalTargetText);
+      }
+
+      ctrl.finalize = () => {
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === assistantId
+              ? {
+                  ...m,
+                  text: finalTargetText,
+                  isStreaming: false,
+                  actions: metaActions,
+                  orderSummary: metaOrderSummary,
+                  orderManageProposal: metaOrderManageProposal,
+                  productCards: metaProductCards,
+                  trackingCard: metaTrackingCard,
+                  suggestedReplies: metaSuggestedReplies,
+                  sources: metaSources,
+                  diagnostics: metaDiagnostics,
+                  logId: metaLogId,
+                  ttsToken: metaTtsToken,
+                  isError: metaIsError,
+                  retryPrompt: trimmed,
+                }
+              : m
+          )
+        );
+      };
+      ctrl.streamEnded = true;
+      kickTypingLoop();
+      await typingDonePromise;
     } catch (err) {
+      stopTypingAnimation();
       const msgText =
         err instanceof Error
           ? err.message
@@ -860,6 +1040,7 @@ export function ChatPanel({
             ? {
                 ...m,
                 text: msgText,
+                isStreaming: false,
                 actions: errActions.length > 0 ? errActions : m.actions,
                 isError: true,
                 retryPrompt: trimmed,
@@ -1224,9 +1405,11 @@ export function ChatPanel({
   };
 
   const handleClearChat = () => {
+    stopTypingAnimation();
     stopAudioPlayback();
     audioCacheRef.current.clear();
     setTtsError('');
+    setAwaitingReply(false);
     const prevSession = sessionId;
     setMessages([]);
     setRolloverNotice(false);
@@ -1360,6 +1543,7 @@ export function ChatPanel({
 
       {/* Scrollable Conversation Area */}
       <div
+        ref={scrollContainerRef}
         aria-live="polite"
         className="flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4"
       >
@@ -1468,15 +1652,6 @@ export function ChatPanel({
             {bn
               ? 'দ্রুত ও নির্ভুল উত্তরের জন্য একটি নতুন ধারাবাহিক সেশন চালু হয়েছে — আপনি নিশ্চিন্তে কথা চালিয়ে যেতে পারেন।'
               : 'Continuing in a fresh seamless session to keep responses fast — please keep chatting.'}
-          </div>
-        )}
-
-        {awaitingReply && messages[messages.length - 1]?.text === '' && (
-          <div className="flex items-center gap-2 px-1 text-xs text-[var(--c-muted)]">
-            <Loader2 className="h-3.5 w-3.5 animate-spin text-[#B47B2B]" />
-            <span>
-              {bn ? 'তথ্য যাচাই ও উত্তর তৈরি হচ্ছে...' : 'Checking live details & composing reply...'}
-            </span>
           </div>
         )}
 

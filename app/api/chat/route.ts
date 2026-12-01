@@ -53,6 +53,7 @@ import {
   getSeededVerifiedMonetaryAmounts,
   type StoreFactsSnapshot,
 } from '../../../src/lib/chatbot/storeFacts';
+import { extractSafeStreamDelta } from '../../../src/lib/chatbot/streamGuard';
 import type {
   ChatActionItem,
   ChatDiagnosticsMeta,
@@ -91,9 +92,6 @@ const SAFETY_BLOCK_FINISH_REASONS = new Set([
   'SPII',
   'RECITATION',
 ]);
-
-const STREAM_HOLD_BACK_RX =
-  /(৳|\bbdt\b|\btk\b|\btaka\b|\d|01[3-9]|\ba2\b|organic|bsti|lab[\s-]|100%|pure|cure|treat|heal|diagnose)/i;
 
 function stableStringify(value: unknown): string {
   if (value === null || typeof value !== 'object') {
@@ -381,10 +379,28 @@ export async function POST(request: Request) {
     isTestPlayground = true;
   }
 
-  const [config, settings, sessionState] = await Promise.all([
+  const bstDate = getTodayBstDateKey();
+  const includeDraftKnowledge = mode === 'draft';
+  const isTestMode =
+    process.env.NODE_ENV === 'test' || process.env.DESHI_GEE_TEST_MODE === '1';
+
+  // Fetch config, settings, session, cost ledger, and published KB/FAQs/chunks in ONE parallel batch (no sequential waterfalls)
+  const [
+    config,
+    settings,
+    sessionState,
+    costLedger,
+    preloadedFaqs,
+    preloadedKbDocs,
+    preloadedChunks,
+  ] = await Promise.all([
     fetchServerChatbotConfig(mode, adminToken),
     fetchServerStoreSettings(),
     loadSessionAndDraft(sessionId),
+    getPersistentDailyCostStatus(bstDate),
+    fetchServerChatbotFaqs(includeDraftKnowledge, adminToken),
+    fetchServerChatbotKbDocs(includeDraftKnowledge, adminToken),
+    fetchPublishedKnowledgeChunks(includeDraftKnowledge, adminToken),
   ]);
 
   if (mode === 'published' && (!config.enabled || config.maintenanceMode)) {
@@ -403,21 +419,17 @@ export async function POST(request: Request) {
     );
   }
 
-  // 2. CGNAT-safe composite rate limits & daily cost ledger
-  const bstDate = getTodayBstDateKey();
+  // 2. CGNAT-safe composite rate limits (0ms in-memory check + async Firestore sync in live runtime)
   const dailyCap = Math.min(
     CHATBOT_BUILD_CONFIG.DAILY_MESSAGE_CAP,
     Number(config.dailyRequestLimit || CHATBOT_BUILD_CONFIG.DAILY_MESSAGE_CAP)
   );
 
-  const [rateCheck, costLedger] = await Promise.all([
-    checkCompositeChatRateLimit({
-      request,
-      sessionId,
-      dailyGlobalCap: dailyCap,
-    }),
-    getPersistentDailyCostStatus(bstDate),
-  ]);
+  const rateCheck = await checkCompositeChatRateLimit({
+    request,
+    sessionId,
+    dailyGlobalCap: dailyCap,
+  });
 
   if (!rateCheck.allowed) {
     const rateMsg =
@@ -829,13 +841,10 @@ export async function POST(request: Request) {
 
   const intentClass = classifyTurnIntent(domainCheck.filteredPromptForGemini, activeDraft);
 
-  const includeDraftKnowledge = mode === 'draft';
-  const [batch, faqs, kbDocs, storedChunks] = await Promise.all([
-    fetchServerBatchRecord(settings.activeBatchCode),
-    fetchServerChatbotFaqs(includeDraftKnowledge, adminToken),
-    fetchServerChatbotKbDocs(includeDraftKnowledge, adminToken),
-    fetchPublishedKnowledgeChunks(includeDraftKnowledge, adminToken),
-  ]);
+  const batch = await fetchServerBatchRecord(settings.activeBatchCode);
+  const faqs = preloadedFaqs;
+  const kbDocs = preloadedKbDocs;
+  const storedChunks = preloadedChunks;
 
   const facts: StoreFactsSnapshot = buildStoreFactsSnapshot({ settings, batch, config });
   if (facts.conflicts.length > 0) {
@@ -849,15 +858,24 @@ export async function POST(request: Request) {
   }
 
   const ai = createGeminiClient();
-  const ragResult = await runHybridKnowledgeSearch({
-    query: domainCheck.filteredPromptForGemini,
-    faqs,
-    kbDocs,
-    storedChunks,
-    replyLang,
-    synonyms: config.synonyms,
-    ai,
-  });
+  const ragResult =
+    intentClass.intent === 'greeting'
+      ? {
+          faqs: [] as typeof faqs,
+          kbSnippets: [] as { title: string; category: string; snippet: string }[],
+          sources: [] as KnowledgeSourceRef[],
+          ragMs: 0,
+          noVerifiedMatch: false,
+        }
+      : await runHybridKnowledgeSearch({
+          query: domainCheck.filteredPromptForGemini,
+          faqs,
+          kbDocs,
+          storedChunks,
+          replyLang,
+          synonyms: config.synonyms,
+          ai,
+        });
 
   const matchedFaqs = ragResult.faqs;
   const kbSnippets = ragResult.kbSnippets;
@@ -1155,6 +1173,27 @@ export async function POST(request: Request) {
     return result;
   }
 
+  const rawFilteredLower = domainCheck.filteredPromptForGemini.toLowerCase();
+  const needsDynamicMathOrLookup =
+    Boolean(activeDraft) ||
+    /(coupon|promo|কুপন|discount|ছাড়|ছাড়|total|মোট|হিসাব|calculate|\+|x\s*\d|\d+\s*(?:টা|টি|jars?|pcs|pieces))/i.test(
+      rawFilteredLower
+    );
+  const canOmitToolsInLiveMode =
+    !isTestMode &&
+    !needsDynamicMathOrLookup &&
+    (intentClass.intent === 'greeting' ||
+      intentClass.intent === 'policy' ||
+      intentClass.intent === 'payment' ||
+      intentClass.intent === 'pricing' ||
+      intentClass.intent === 'stock' ||
+      (intentClass.intent === 'delivery' &&
+        !/(savar|gazipur|narayanganj|chittagong|chattogram|sylhet|rajshahi|khulna|barishal|rangpur|mymensingh|comilla|cumilla|bogura|pabna|cox|rangamati|bandarban|khagrachari|জেলা|district)/i.test(
+          rawFilteredLower
+        )) ||
+      (intentClass.intent === 'product_question' && intentClass.canStreamSafely));
+  const effectiveLiveDeclarations = canOmitToolsInLiveMode ? undefined : scopedDeclarations;
+
   async function invokeModelAttempt(
     modelName: string,
     contents: Content[],
@@ -1165,14 +1204,21 @@ export async function POST(request: Request) {
     if (remainingMs < 1000) {
       throw new Error('Request deadline exceeded');
     }
-    const timeoutMs = Math.min(CHATBOT_BUILD_CONFIG.GEMINI_TIMEOUT_MS, Math.max(1000, remainingMs));
+    const perAttemptCap = !isTestMode
+      ? modelName === primaryModelName &&
+        fallbackModelCheck.supported &&
+        primaryModelName !== fallbackModelName
+        ? Math.min(4500, CHATBOT_BUILD_CONFIG.GEMINI_TIMEOUT_MS)
+        : Math.min(9500, CHATBOT_BUILD_CONFIG.GEMINI_TIMEOUT_MS)
+      : CHATBOT_BUILD_CONFIG.GEMINI_TIMEOUT_MS;
+    const timeoutMs = Math.min(perAttemptCap, Math.max(1000, remainingMs));
     const controller = new AbortController();
     const t0 = Date.now();
     try {
       const configPayload = buildGeminiGenerateConfig({
         model: modelName,
         systemInstruction,
-        functionDeclarations: scopedDeclarations,
+        functionDeclarations: opts.disableTools ? scopedDeclarations : effectiveLiveDeclarations,
         maxOutputTokens: opts.maxOutputTokens ?? getConfiguredMaxOutputTokens(),
         lowThinkingMode: opts.lowThinkingMode,
         disableTools: opts.disableTools,
@@ -1263,7 +1309,7 @@ export async function POST(request: Request) {
           classified.code === 'gemini_transient_error' &&
           remainingMs >= 4500
         ) {
-          await new Promise((resolve) => setTimeout(resolve, 350));
+          await new Promise((resolve) => setTimeout(resolve, 300));
           response = await invokeModelAttempt(activeModel, contents, systemInstruction, {
             maxOutputTokens: passOpts?.maxOutputTokens,
             lowThinkingMode: true,
@@ -1346,12 +1392,12 @@ export async function POST(request: Request) {
     return { text: assembled, finishReason: passFinishReason, safetyBlocked };
   }
 
-  // Safe conditional real Gemini streaming (only for tool-free / prose turns; numbers/claims always held for pre-send guard)
+  // Safe conditional real Gemini streaming (tool-free turns stream progressively with word-boundary safety guard)
   const canAttemptLiveStream =
     reqData.stream &&
-    intentClass.canStreamSafely &&
     !domainCheck.mixedNoticeNeeded &&
-    typeof ai.models?.generateContentStream === 'function';
+    typeof ai.models?.generateContentStream === 'function' &&
+    (intentClass.canStreamSafely || canOmitToolsInLiveMode);
 
   if (canAttemptLiveStream) {
     const encoder = new TextEncoder();
@@ -1394,8 +1440,15 @@ export async function POST(request: Request) {
           if (remainingMs < 1000) {
             throw new Error('Request deadline exceeded');
           }
+          const streamPerAttemptCap = !isTestMode
+            ? activeModelUsed === primaryModelName &&
+              fallbackModelCheck.supported &&
+              primaryModelName !== fallbackModelName
+              ? Math.min(4500, CHATBOT_BUILD_CONFIG.GEMINI_TIMEOUT_MS)
+              : Math.min(9500, CHATBOT_BUILD_CONFIG.GEMINI_TIMEOUT_MS)
+            : CHATBOT_BUILD_CONFIG.GEMINI_TIMEOUT_MS;
           const streamTimeoutMs = Math.min(
-            CHATBOT_BUILD_CONFIG.GEMINI_TIMEOUT_MS,
+            streamPerAttemptCap,
             Math.max(1200, remainingMs)
           );
           const streamDeadlineAt = Date.now() + streamTimeoutMs;
@@ -1408,7 +1461,7 @@ export async function POST(request: Request) {
           const configPayload = buildGeminiGenerateConfig({
             model: activeModelUsed,
             systemInstruction,
-            functionDeclarations: isPureGreeting ? undefined : scopedDeclarations,
+            functionDeclarations: isPureGreeting ? undefined : effectiveLiveDeclarations,
             maxOutputTokens: getConfiguredMaxOutputTokens(),
             lowThinkingMode: isPureGreeting,
             disableTools: false,
@@ -1458,14 +1511,22 @@ export async function POST(request: Request) {
               const partText = chunk.text || '';
               if (partText) {
                 accumulated += partText;
-                if (!heldDueToRisk && STREAM_HOLD_BACK_RX.test(accumulated)) {
-                  heldDueToRisk = true;
+                if (flushedLen === 0) {
+                  accumulated = accumulated.trimStart();
                 }
-                if (!heldDueToRisk && flushedLen < accumulated.length) {
-                  const delta = accumulated.slice(flushedLen);
-                  flushedLen = accumulated.length;
-                  streamedRealTokens = true;
-                  flushDelta(delta);
+                if (!heldDueToRisk) {
+                  const safeDelta = extractSafeStreamDelta(
+                    accumulated,
+                    flushedLen,
+                    runtimeCtx.verifiedMonetaryAmounts
+                  );
+                  if (safeDelta.hold) {
+                    heldDueToRisk = true;
+                  } else if (safeDelta.delta) {
+                    flushedLen = safeDelta.nextFlushedLen;
+                    streamedRealTokens = true;
+                    flushDelta(safeDelta.delta);
+                  }
                 }
               }
             }
@@ -1579,8 +1640,15 @@ export async function POST(request: Request) {
           }
         }
 
-        if (flushedLen < finalReply.length) {
-          flushDelta(flushedLen === 0 ? finalReply : finalReply.slice(flushedLen));
+        if (flushedLen === 0) {
+          if (finalReply) {
+            flushDelta(finalReply);
+          }
+        } else if (
+          finalReply.startsWith(accumulated.slice(0, flushedLen)) &&
+          flushedLen < finalReply.length
+        ) {
+          flushDelta(finalReply.slice(flushedLen));
         }
 
         isUnanswered =
@@ -1591,6 +1659,19 @@ export async function POST(request: Request) {
             config.fallbackMessageBn,
             config.fallbackMessageEn
           );
+
+        if (
+          !runtimeCtx.collectedProductCards &&
+          !runtimeCtx.collectedOrderSummary &&
+          !isError &&
+          !isUnanswered &&
+          intentClass.needsProductCards
+        ) {
+          runtimeCtx.collectedProductCards = buildProductComparisonCards(
+            settings,
+            activeDraft?.weight || '500g'
+          );
+        }
 
         const latencyMs = Date.now() - startedAt;
         const estimatedCostUsd = estimateGeminiCostUsd(totalPromptTokens, totalOutputTokens);
@@ -1603,7 +1684,8 @@ export async function POST(request: Request) {
           channel,
         });
 
-        const [, logId] = await Promise.all([
+        const preassignedLogId = `log_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+        const persistTasks = Promise.all([
           recordPersistentDailyCost(bstDate, {
             costUsd: estimatedCostUsd,
             promptTokens: totalPromptTokens,
@@ -1611,6 +1693,7 @@ export async function POST(request: Request) {
             capUsd: dailyCostCapUsd,
           }),
           createServerChatLog({
+            preassignedLogId,
             sessionId,
             channel,
             lang: detectedInputLang,
@@ -1641,6 +1724,14 @@ export async function POST(request: Request) {
           }),
           saveSessionAndDraft({ session: sessionToSave, draft: activeDraft }),
         ]);
+
+        let logId = preassignedLogId;
+        if (isTestMode) {
+          const [, savedLogId] = await persistTasks;
+          logId = savedLogId;
+        } else {
+          void persistTasks.catch(() => {});
+        }
 
         const diagnostics: ChatDiagnosticsMeta = {
           intent: runtimeCtx.detectedIntent,
@@ -1701,7 +1792,8 @@ export async function POST(request: Request) {
 
     const headers = new Headers({
       'Content-Type': 'application/x-ndjson; charset=utf-8',
-      'Cache-Control': 'no-store',
+      'Cache-Control': 'no-store, no-transform',
+      'X-Accel-Buffering': 'no',
     });
     if (rateCheck.setCookieHeader) {
       headers.append('Set-Cookie', rateCheck.setCookieHeader);
@@ -1846,7 +1938,8 @@ export async function POST(request: Request) {
     channel,
   });
 
-  const [, logId] = await Promise.all([
+  const preassignedLogId = `log_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const persistTasks = Promise.all([
     recordPersistentDailyCost(bstDate, {
       costUsd: estimatedCostUsd,
       promptTokens: totalPromptTokens,
@@ -1854,6 +1947,7 @@ export async function POST(request: Request) {
       capUsd: dailyCostCapUsd,
     }),
     createServerChatLog({
+      preassignedLogId,
       sessionId,
       channel,
       lang: detectedInputLang,
@@ -1884,6 +1978,14 @@ export async function POST(request: Request) {
     }),
     saveSessionAndDraft({ session: sessionToSave, draft: activeDraft }),
   ]);
+
+  let logId = preassignedLogId;
+  if (isTestMode) {
+    const [, savedLogId] = await persistTasks;
+    logId = savedLogId;
+  } else {
+    void persistTasks.catch(() => {});
+  }
 
   const diagnostics: ChatDiagnosticsMeta = {
     intent: runtimeCtx.detectedIntent,

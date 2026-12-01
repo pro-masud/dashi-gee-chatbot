@@ -745,6 +745,7 @@ export interface ChatMessageItem {
   logId?: string;
   ttsToken?: string;
   isError?: boolean;
+  isStreaming?: boolean;
   retryPrompt?: string;
   isAgentReply?: boolean;
   agentName?: string;

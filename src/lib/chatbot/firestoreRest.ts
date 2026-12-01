@@ -467,15 +467,45 @@ export async function fetchServerStoreSettings(): Promise<StoreSettingsDoc> {
   return settings;
 }
 
+const CHATBOT_READ_CACHE_TTL_MS = 45_000;
+const CHATBOT_CONFIG_CACHE_TTL_MS = 30_000;
+const cachedBatchRecords = new Map<string, { expiresAt: number; value: BatchRecord }>();
+let cachedPublishedChatbotConfig: { expiresAt: number; value: ChatbotConfigDoc } | null = null;
+let cachedPublishedFaqs: { expiresAt: number; value: ChatbotFaqDoc[] } | null = null;
+let cachedPublishedKbDocs: { expiresAt: number; value: ChatbotKbDocRecord[] } | null = null;
+let cachedPublishedChunks: { expiresAt: number; value: KnowledgeChunkRecord[] } | null = null;
+
+export function clearChatbotReadCaches(): void {
+  cachedBatchRecords.clear();
+  cachedPublishedChatbotConfig = null;
+  cachedPublishedFaqs = null;
+  cachedPublishedKbDocs = null;
+  cachedPublishedChunks = null;
+}
+
 export async function fetchServerBatchRecord(batchCode: string): Promise<BatchRecord> {
   const clean = (batchCode || '').trim().toUpperCase();
   if (!clean) return DEFAULT_ACTIVE_BATCH;
+  const isTestMode =
+    process.env.NODE_ENV === 'test' || process.env.DESHI_GEE_TEST_MODE === '1';
+  if (!isTestMode) {
+    const hit = cachedBatchRecords.get(clean);
+    if (hit && hit.expiresAt > Date.now()) {
+      return { ...hit.value };
+    }
+  }
   try {
     const data = await fetchFsGet(`batches/${encodeURIComponent(clean)}`);
-    if (data) {
-      return { ...DEFAULT_ACTIVE_BATCH, ...(data as Partial<BatchRecord>) };
+    const resolved = data
+      ? { ...DEFAULT_ACTIVE_BATCH, ...(data as Partial<BatchRecord>) }
+      : DEFAULT_ACTIVE_BATCH;
+    if (!isTestMode) {
+      cachedBatchRecords.set(clean, {
+        expiresAt: Date.now() + CHATBOT_READ_CACHE_TTL_MS,
+        value: resolved,
+      });
     }
-    return DEFAULT_ACTIVE_BATCH;
+    return { ...resolved };
   } catch (__fsGuardErr) {
     if (__fsGuardErr instanceof LiveFirestoreWriteBlockedInTestError) throw __fsGuardErr;
     return DEFAULT_ACTIVE_BATCH;
@@ -486,17 +516,40 @@ export async function fetchServerChatbotConfig(
   mode: 'published' | 'draft',
   idToken?: string
 ): Promise<ChatbotConfigDoc> {
+  const isTestMode =
+    process.env.NODE_ENV === 'test' || process.env.DESHI_GEE_TEST_MODE === '1';
+  if (
+    !isTestMode &&
+    mode === 'published' &&
+    cachedPublishedChatbotConfig &&
+    cachedPublishedChatbotConfig.expiresAt > Date.now()
+  ) {
+    return { ...cachedPublishedChatbotConfig.value };
+  }
   try {
     const targetDoc = mode === 'draft' ? 'chatbot_config/draft' : 'chatbot_config/published';
     const data = await fetchFsGet(targetDoc, mode === 'draft' ? idToken : undefined);
     if (data) {
-      return { ...DEFAULT_CHATBOT_CONFIG, ...(data as Partial<ChatbotConfigDoc>) };
+      const resolved = { ...DEFAULT_CHATBOT_CONFIG, ...(data as Partial<ChatbotConfigDoc>) };
+      if (!isTestMode && mode === 'published') {
+        cachedPublishedChatbotConfig = {
+          expiresAt: Date.now() + CHATBOT_CONFIG_CACHE_TTL_MS,
+          value: resolved,
+        };
+      }
+      return { ...resolved };
     }
     if (mode === 'draft') {
       const pub = await fetchFsGet('chatbot_config/published');
       if (pub) {
         return { ...DEFAULT_CHATBOT_CONFIG, ...(pub as Partial<ChatbotConfigDoc>) };
       }
+    }
+    if (!isTestMode && mode === 'published') {
+      cachedPublishedChatbotConfig = {
+        expiresAt: Date.now() + CHATBOT_CONFIG_CACHE_TTL_MS,
+        value: DEFAULT_CHATBOT_CONFIG,
+      };
     }
     return DEFAULT_CHATBOT_CONFIG;
   } catch (__fsGuardErr) {
@@ -509,6 +562,16 @@ export async function fetchServerChatbotFaqs(
   includeDraft: boolean,
   idToken?: string
 ): Promise<ChatbotFaqDoc[]> {
+  const isTestMode =
+    process.env.NODE_ENV === 'test' || process.env.DESHI_GEE_TEST_MODE === '1';
+  if (
+    !isTestMode &&
+    !includeDraft &&
+    cachedPublishedFaqs &&
+    cachedPublishedFaqs.expiresAt > Date.now()
+  ) {
+    return cachedPublishedFaqs.value;
+  }
   try {
     if (includeDraft && idToken) {
       const rows = await fetchFsCollectionList('chatbot_faqs', 200, idToken);
@@ -539,7 +602,14 @@ export async function fetchServerChatbotFaqs(
       },
       limit: 120,
     });
-    return rows as unknown as ChatbotFaqDoc[];
+    const list = rows as unknown as ChatbotFaqDoc[];
+    if (!isTestMode && !includeDraft) {
+      cachedPublishedFaqs = {
+        expiresAt: Date.now() + CHATBOT_READ_CACHE_TTL_MS,
+        value: list,
+      };
+    }
+    return list;
   } catch (__fsGuardErr) {
     if (__fsGuardErr instanceof LiveFirestoreWriteBlockedInTestError) throw __fsGuardErr;
     return [];
@@ -550,6 +620,16 @@ export async function fetchServerChatbotKbDocs(
   includeDraft: boolean,
   idToken?: string
 ): Promise<ChatbotKbDocRecord[]> {
+  const isTestMode =
+    process.env.NODE_ENV === 'test' || process.env.DESHI_GEE_TEST_MODE === '1';
+  if (
+    !isTestMode &&
+    !includeDraft &&
+    cachedPublishedKbDocs &&
+    cachedPublishedKbDocs.expiresAt > Date.now()
+  ) {
+    return cachedPublishedKbDocs.value;
+  }
   try {
     if (includeDraft && idToken) {
       const rows = await fetchFsCollectionList('chatbot_kb_docs', 100, idToken);
@@ -566,7 +646,14 @@ export async function fetchServerChatbotKbDocs(
       },
       limit: 60,
     });
-    return rows as unknown as ChatbotKbDocRecord[];
+    const list = rows as unknown as ChatbotKbDocRecord[];
+    if (!isTestMode && !includeDraft) {
+      cachedPublishedKbDocs = {
+        expiresAt: Date.now() + CHATBOT_READ_CACHE_TTL_MS,
+        value: list,
+      };
+    }
+    return list;
   } catch (__fsGuardErr) {
     if (__fsGuardErr instanceof LiveFirestoreWriteBlockedInTestError) throw __fsGuardErr;
     return [];
@@ -607,6 +694,75 @@ export async function fetchServerCouponByCode(code: string): Promise<CouponRecor
   return data ? (data as unknown as CouponRecord) : null;
 }
 
+const liveRateLimitBuckets = new Map<string, { count: number; windowStartMs: number }>();
+const rateBucketWriteQueues = new Map<string, Promise<void>>();
+
+function syncRateBucketToFirestoreBackground(
+  bucketId: string,
+  path: string,
+  windowMs: number,
+  localNextCount: number,
+  localWindowStart: number
+): void {
+  const previous = rateBucketWriteQueues.get(bucketId) || Promise.resolve();
+  const nextTask = previous
+    .catch(() => undefined)
+    .then(async () => {
+      try {
+        const now = Date.now();
+        const existing = await fetchFsGet(path);
+        const prevWindowStart = Number(existing?.windowStartMs || 0);
+        const prevCount = Number(existing?.count || 0);
+        const expired = !existing || now - prevWindowStart >= windowMs;
+        // Strictly satisfy firestore.rules: create requires count == 1; update requires count == existing.count + 1 || count == 1
+        const firestoreNextCount = expired ? 1 : prevCount + 1;
+        const firestoreWindowStart = expired ? localWindowStart : prevWindowStart;
+        const localCurrent = liveRateLimitBuckets.get(bucketId);
+        if (!localCurrent || now - localCurrent.windowStartMs >= windowMs) {
+          liveRateLimitBuckets.set(bucketId, {
+            count: Math.max(firestoreNextCount, localNextCount),
+            windowStartMs: firestoreWindowStart,
+          });
+        } else {
+          liveRateLimitBuckets.set(bucketId, {
+            count: Math.max(firestoreNextCount, localCurrent.count),
+            windowStartMs: Math.min(firestoreWindowStart, localCurrent.windowStartMs),
+          });
+        }
+        await firestoreCommitFetch({
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            writes: [
+              {
+                currentDocument: existing ? { exists: true } : { exists: false },
+                update: {
+                  name: docName('chatbot_rate_buckets', bucketId),
+                  fields: encodeFsFields({
+                    count: firestoreNextCount,
+                    windowStartMs: firestoreWindowStart,
+                  }),
+                },
+                updateTransforms: [
+                  { fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' },
+                ],
+              },
+            ],
+          }),
+          cache: 'no-store',
+        });
+      } catch {
+        // Background sync failure should never block or crash live chat
+      }
+    });
+  rateBucketWriteQueues.set(bucketId, nextTask);
+  void nextTask.finally(() => {
+    if (rateBucketWriteQueues.get(bucketId) === nextTask) {
+      rateBucketWriteQueues.delete(bucketId);
+    }
+  });
+}
+
 export async function checkAndIncrementFirestoreRateLimit(
   rawBucketKey: string,
   maxCount: number,
@@ -615,11 +771,10 @@ export async function checkAndIncrementFirestoreRateLimit(
   const bucketId = createHash('sha256').update(rawBucketKey).digest('hex').slice(0, 32);
   const path = `chatbot_rate_buckets/${bucketId}`;
   const now = Date.now();
+  const isTestMode =
+    process.env.NODE_ENV === 'test' || process.env.DESHI_GEE_TEST_MODE === '1';
 
-  if (
-    (process.env.NODE_ENV === 'test' || process.env.DESHI_GEE_TEST_MODE === '1') &&
-    globalFirestoreTestHooks.__deshiGeeRateLimitMemoryMap
-  ) {
+  if (isTestMode && globalFirestoreTestHooks.__deshiGeeRateLimitMemoryMap) {
     const store = globalFirestoreTestHooks.__deshiGeeRateLimitMemoryMap;
     const prev = store.get(bucketId);
     const expired = !prev || now - prev.windowStartMs >= windowMs;
@@ -634,6 +789,32 @@ export async function checkAndIncrementFirestoreRateLimit(
     const nextCount = expired ? 1 : prev.count + 1;
     const nextWindowStart = expired ? now : prev.windowStartMs;
     store.set(bucketId, { count: nextCount, windowStartMs: nextWindowStart });
+    return { allowed: true, count: nextCount, retryAfterSec: 0 };
+  }
+
+  // Fast non-blocking live path: check/increment in-memory immediately (0ms) and write-behind to Firestore
+  if (!isTestMode) {
+    if (liveRateLimitBuckets.size > 4000) {
+      for (const [k, v] of liveRateLimitBuckets.entries()) {
+        if (now - v.windowStartMs >= 24 * 60 * 60 * 1000) {
+          liveRateLimitBuckets.delete(k);
+        }
+      }
+    }
+    const prev = liveRateLimitBuckets.get(bucketId);
+    const expired = !prev || now - prev.windowStartMs >= windowMs;
+    if (!expired && prev.count >= maxCount) {
+      const remainingMs = Math.max(1000, windowMs - (now - prev.windowStartMs));
+      return {
+        allowed: false,
+        count: prev.count,
+        retryAfterSec: Math.ceil(remainingMs / 1000),
+      };
+    }
+    const nextCount = expired ? 1 : prev.count + 1;
+    const nextWindowStart = expired ? now : prev.windowStartMs;
+    liveRateLimitBuckets.set(bucketId, { count: nextCount, windowStartMs: nextWindowStart });
+    syncRateBucketToFirestoreBackground(bucketId, path, windowMs, nextCount, nextWindowStart);
     return { allowed: true, count: nextCount, retryAfterSec: 0 };
   }
 
@@ -2282,6 +2463,7 @@ export interface ServerChatLogInput {
   ragSources?: string[];
   confidence?: number;
   channel?: ChannelSource;
+  preassignedLogId?: string;
 }
 
 export interface PersistentCostLedgerState {
@@ -2605,6 +2787,8 @@ export async function getPersistentDailyCostStatus(
   }
 }
 
+const costLedgerWriteQueues = new Map<string, Promise<unknown>>();
+
 export async function recordPersistentDailyCost(
   dateKey: string,
   add: { costUsd: number; promptTokens: number; outputTokens: number; capUsd: number | null }
@@ -2616,6 +2800,24 @@ export async function recordPersistentDailyCost(
     return globalFirestoreTestHooks.__deshiGeeCostLedgerOverride.record(dateKey, add);
   }
 
+  const prevQueue = costLedgerWriteQueues.get(dateKey) || Promise.resolve();
+  const runTask = prevQueue
+    .catch(() => undefined)
+    .then(() => recordPersistentDailyCostSerialized(dateKey, add));
+  costLedgerWriteQueues.set(dateKey, runTask);
+  try {
+    return await runTask;
+  } finally {
+    if (costLedgerWriteQueues.get(dateKey) === runTask) {
+      costLedgerWriteQueues.delete(dateKey);
+    }
+  }
+}
+
+async function recordPersistentDailyCostSerialized(
+  dateKey: string,
+  add: { costUsd: number; promptTokens: number; outputTokens: number; capUsd: number | null }
+): Promise<PersistentCostLedgerState> {
   const safeCost = Math.max(0, Math.min(0.5, Number(add.costUsd || 0)));
   const safePrompt = Math.max(0, Math.round(add.promptTokens || 0));
   const safeOutput = Math.max(0, Math.round(add.outputTokens || 0));
@@ -2630,7 +2832,7 @@ export async function recordPersistentDailyCost(
       const prevPrompt = Number(existing?.promptTokens || 0);
       const prevOutput = Number(existing?.outputTokens || 0);
 
-      const nextTotal = Number((prevTotal + safeCost).toFixed(6));
+      const nextTotal = Math.max(prevTotal, Number((prevTotal + safeCost).toFixed(6)));
       const capHit = add.capUsd !== null ? nextTotal >= add.capUsd : Boolean(existing?.capHit);
 
       const nextPayload = {
@@ -2776,7 +2978,9 @@ export async function checkServerFirestoreHealth(
 }
 
 export async function createServerChatLog(entry: ServerChatLogInput): Promise<string> {
-  const logId = `log_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const logId =
+    entry.preassignedLogId ||
+    `log_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const maskedUserMsg = maskSensitivePii(entry.userMessage).slice(0, 1000) || '(empty)';
   const maskedReply = maskSensitivePii(entry.assistantReply).slice(0, 2500);
   const path: ChatbotExecutionPath = entry.path || 'fallback';
@@ -2785,8 +2989,11 @@ export async function createServerChatLog(entry: ServerChatLogInput): Promise<st
     (path === 'fallback' ? 'live-fallback-engine' : 'gemini')
   ).slice(0, 80);
 
+  const rawSessionId = (entry.sessionId || '').trim().slice(0, 64);
+  const safeSessionId = rawSessionId.length >= 4 ? rawSessionId : 'anon_session';
+
   const payload = {
-    sessionId: (entry.sessionId || 'anon_session').slice(0, 64),
+    sessionId: safeSessionId,
     lang: entry.lang,
     userMessage: maskedUserMsg,
     assistantReply: maskedReply,
@@ -3139,9 +3346,10 @@ export async function upsertServerOrderDraft(draft: OrderDraftDoc): Promise<void
   }
 
   try {
+    const rawDraftSessionId = String(draft.sessionId || '').trim().slice(0, 64);
     const payload: Record<string, unknown> = {
       draftId: cleanId,
-      sessionId: String(draft.sessionId || '').slice(0, 64),
+      sessionId: rawDraftSessionId.length >= 4 ? rawDraftSessionId : 'anon_session',
       weight: draft.weight || '',
       qty: typeof draft.qty === 'number' ? draft.qty : 0,
       qty250g: typeof draft.qty250g === 'number' ? draft.qty250g : 0,
@@ -3191,13 +3399,23 @@ export async function fetchPublishedKnowledgeChunks(
   includeDraft: boolean,
   idToken?: string
 ): Promise<KnowledgeChunkRecord[]> {
+  const isTestMode =
+    process.env.NODE_ENV === 'test' || process.env.DESHI_GEE_TEST_MODE === '1';
   if (
-    (process.env.NODE_ENV === 'test' || process.env.DESHI_GEE_TEST_MODE === '1') &&
+    isTestMode &&
     globalFirestoreTestHooks.__deshiGeeKnowledgeChunksStore
   ) {
     return globalFirestoreTestHooks.__deshiGeeKnowledgeChunksStore.filter(
       (c) => (includeDraft || c.status === 'published') && c.accessScope !== 'internal'
     );
+  }
+  if (
+    !isTestMode &&
+    !includeDraft &&
+    cachedPublishedChunks &&
+    cachedPublishedChunks.expiresAt > Date.now()
+  ) {
+    return cachedPublishedChunks.value;
   }
 
   try {
@@ -3230,7 +3448,14 @@ export async function fetchPublishedKnowledgeChunks(
       },
       limit: 160,
     });
-    return rows as unknown as KnowledgeChunkRecord[];
+    const list = rows as unknown as KnowledgeChunkRecord[];
+    if (!isTestMode && !includeDraft) {
+      cachedPublishedChunks = {
+        expiresAt: Date.now() + CHATBOT_READ_CACHE_TTL_MS,
+        value: list,
+      };
+    }
+    return list;
   } catch (__fsGuardErr) {
     if (__fsGuardErr instanceof LiveFirestoreWriteBlockedInTestError) throw __fsGuardErr;
     return [];

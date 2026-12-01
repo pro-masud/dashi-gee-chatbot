@@ -238,10 +238,11 @@ export function extractOrderSlotsFromText(
     }
   }
 
-  // 8. Address extraction
+  // 8. Address extraction (exclude numeric weight expressions like "500 গ্রাম" so "gram" is never mistaken for "village")
   const addressIndicator =
     /\b(house|holding|flat|road|rd|lane|avenue|ave|sector|block|village|bazar|para|upazila|thana)\b|(বাসা|হোল্ডিং|ফ্ল্যাট|রোড|রাস্তা|সেক্টর|ব্লক|পাড়া|বাজার|গ্রাম|থানা|উপজেলা)/i;
-  if (addressIndicator.test(clean) && clean.length >= 6) {
+  const cleanForAddressCheck = clean.replace(/\d+\s*গ্রাম/g, '').trim();
+  if (addressIndicator.test(cleanForAddressCheck) && cleanForAddressCheck.length >= 6) {
     const addrClean = clean
       .replace(/(?:\+?88)?01[3-9](?:[-\s]?\d){8}/g, '')
       .replace(/\s+/g, ' ')

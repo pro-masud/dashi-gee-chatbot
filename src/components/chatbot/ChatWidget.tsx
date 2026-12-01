@@ -82,6 +82,12 @@ export function ChatWidget({
             ref={launcherBtnRef}
             type="button"
             onClick={handleOpenChat}
+            onMouseEnter={() => {
+              void import('./ChatPanel');
+            }}
+            onFocus={() => {
+              void import('./ChatPanel');
+            }}
             aria-label={bn ? 'Deshi Gee সহকারী চ্যাট খুলুন' : 'Open Deshi Gee Support Assistant'}
             title={bn ? 'Deshi Gee সহকারী চ্যাট খুলুন' : 'Open Deshi Gee Support Assistant'}
             className="inline-flex h-12 items-center gap-2 rounded-full border border-[#FFD21F]/40 bg-gradient-to-br from-[#16673A] to-[#0C3F22] px-4 text-xs font-bold text-white shadow-[0_12px_28px_rgba(12,63,34,0.32)] transition-transform duration-150 hover:-translate-y-0.5 hover:shadow-[0_16px_34px_rgba(12,63,34,0.42)]"

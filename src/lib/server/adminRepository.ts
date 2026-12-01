@@ -233,62 +233,138 @@ export interface AdminCommitResult {
   errorText?: string;
 }
 
+export interface ClientBatchWritePlan {
+  relPath: string;
+  mode: 'delete' | 'update' | 'set' | 'merge';
+  data?: Record<string, unknown>;
+  capturedTrackingTokenHash?: string;
+}
+
+/**
+ * Translates a Firestore REST-style commit operation into a client-SDK batch operation
+ * so fallback writes strictly satisfy firestore.rules (REQUEST_TIME server timestamps,
+ * updateMask merge/partial updates, and collection-specific public rule sanitizations).
+ */
+export function buildClientBatchWrite(
+  op: FsWriteOp,
+  serverTimeSentinel: unknown = clientServerTimestamp()
+): ClientBatchWritePlan | null {
+  if (op.delete) {
+    return {
+      relPath: extractRelativeDocPath(op.delete),
+      mode: 'delete',
+    };
+  }
+  if (!op.update) return null;
+
+  const rel = extractRelativeDocPath(op.update.name);
+  const decoded = decodeWireFields(op.update.fields);
+  const mask = op.updateMask?.fieldPaths;
+  const hasMask = Boolean(mask && mask.length > 0);
+  const cleanFields: Record<string, unknown> = hasMask
+    ? Object.fromEntries(
+        mask!.filter((field) => field in decoded).map((field) => [field, decoded[field]])
+      )
+    : { ...decoded };
+
+  for (const transform of op.updateTransforms || []) {
+    if (transform.setToServerValue !== 'REQUEST_TIME') {
+      throw new Error(`UNSUPPORTED_TRANSFORM on ${transform.fieldPath}`);
+    }
+    cleanFields[transform.fieldPath] = serverTimeSentinel;
+  }
+
+  let capturedTrackingTokenHash: string | undefined;
+
+  if (rel.startsWith('orders/')) {
+    if (!op.updateTransforms?.length) {
+      if (op.currentDocument?.exists === false) {
+        cleanFields.createdAt = serverTimeSentinel;
+      }
+      cleanFields.updatedAt = serverTimeSentinel;
+    }
+    delete cleanFields.trackingTokenHash;
+  } else if (rel.startsWith('order_tracking/')) {
+    if (!op.updateTransforms?.length) {
+      cleanFields.updatedAt = serverTimeSentinel;
+    }
+    if (decoded.trackingTokenHash) {
+      capturedTrackingTokenHash = String(decoded.trackingTokenHash);
+    }
+    delete cleanFields.trackingTokenHash;
+  } else if (rel.startsWith('order_audit_logs/')) {
+    if (!op.updateTransforms?.length) {
+      cleanFields.createdAt = serverTimeSentinel;
+    }
+  } else if (rel.startsWith('store_settings/')) {
+    if (!op.updateTransforms?.length) {
+      cleanFields.updatedAt = serverTimeSentinel;
+    }
+    const allowed = ['stock250g', 'stock500g', 'stock1kg', 'lastOrderNumber', 'updatedAt'];
+    for (const k of Object.keys(cleanFields)) {
+      if (!allowed.includes(k)) delete cleanFields[k];
+    }
+  } else if (rel.startsWith('order_fingerprints/')) {
+    if (!op.updateTransforms?.length) {
+      cleanFields.updatedAt = serverTimeSentinel;
+    }
+    delete cleanFields.expiresAt;
+  } else if (
+    rel.startsWith('chatbot_used_tokens/') ||
+    rel.startsWith('chatbot_order_idempotency/')
+  ) {
+    if (!op.updateTransforms?.length) {
+      cleanFields.createdAt = serverTimeSentinel;
+    }
+  }
+
+  const mode: ClientBatchWritePlan['mode'] =
+    op.currentDocument?.updateTime ||
+    op.currentDocument?.exists === true ||
+    rel.startsWith('store_settings/')
+      ? 'update'
+      : hasMask
+      ? 'merge'
+      : 'set';
+
+  return {
+    relPath: rel,
+    mode,
+    data: cleanFields,
+    capturedTrackingTokenHash,
+  };
+}
+
 async function executeClientBatchCommit(writes: FsWriteOp[]): Promise<AdminCommitResult> {
+  const targetPaths: string[] = [];
   try {
     const clientDb = getFallbackClientDb();
     const batch = clientWriteBatch(clientDb);
     for (const op of writes) {
-      if (op.delete) {
-        const rel = extractRelativeDocPath(op.delete);
-        batch.delete(clientDoc(clientDb, rel));
-        continue;
+      const plan = buildClientBatchWrite(op);
+      if (!plan) continue;
+      targetPaths.push(`${plan.mode}:${plan.relPath.split('/')[0] || 'unknown'}`);
+      const ref = clientDoc(clientDb, plan.relPath);
+
+      if (plan.capturedTrackingTokenHash && plan.relPath.startsWith('order_tracking/')) {
+        const lookupId = plan.relPath.slice('order_tracking/'.length);
+        recentTrackingTokenMap.set(plan.capturedTrackingTokenHash, lookupId);
       }
-      if (op.update) {
-        const rel = extractRelativeDocPath(op.update.name);
-        const ref = clientDoc(clientDb, rel);
-        const decoded = decodeWireFields(op.update.fields);
-        const cleanFields: Record<string, unknown> = { ...decoded };
 
-        if (rel.startsWith('orders/')) {
-          cleanFields.createdAt = clientServerTimestamp();
-          cleanFields.updatedAt = clientServerTimestamp();
-          delete cleanFields.trackingTokenHash;
-        } else if (rel.startsWith('order_tracking/')) {
-          cleanFields.updatedAt = clientServerTimestamp();
-          if (decoded.trackingTokenHash) {
-            const lookupId = rel.slice('order_tracking/'.length);
-            recentTrackingTokenMap.set(String(decoded.trackingTokenHash), lookupId);
-          }
-          delete cleanFields.trackingTokenHash;
-        } else if (rel.startsWith('order_audit_logs/')) {
-          cleanFields.createdAt = clientServerTimestamp();
-        } else if (rel.startsWith('store_settings/')) {
-          cleanFields.updatedAt = clientServerTimestamp();
-          const allowed = ['stock250g', 'stock500g', 'stock1kg', 'lastOrderNumber', 'updatedAt'];
-          for (const k of Object.keys(cleanFields)) {
-            if (!allowed.includes(k)) delete cleanFields[k];
-          }
-        } else if (rel.startsWith('order_fingerprints/')) {
-          cleanFields.updatedAt = clientServerTimestamp();
-          delete cleanFields.expiresAt;
-        } else if (
-          rel.startsWith('chatbot_used_tokens/') ||
-          rel.startsWith('chatbot_order_idempotency/')
-        ) {
-          cleanFields.createdAt = clientServerTimestamp();
-        }
-
-        if (op.currentDocument?.updateTime || rel.startsWith('store_settings/')) {
-          batch.update(ref, cleanFields);
-        } else {
-          batch.set(ref, cleanFields);
-        }
+      if (plan.mode === 'delete') {
+        batch.delete(ref);
+      } else if (plan.mode === 'update') {
+        batch.update(ref, plan.data || {});
+      } else if (plan.mode === 'merge') {
+        batch.set(ref, plan.data || {}, { merge: true });
+      } else {
+        batch.set(ref, plan.data || {});
       }
     }
     await batch.commit();
     return { ok: true, status: 200 };
   } catch (err) {
-    console.error('[executeClientBatchCommit] error:', err);
+    console.error('[executeClientBatchCommit] error:', { targets: targetPaths }, err);
     return {
       ok: false,
       status: 409,
