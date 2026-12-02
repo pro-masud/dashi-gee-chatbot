@@ -2,6 +2,9 @@ import {
   AdminSdkUnavailableError,
   getAdminDb,
   isAdminSdkCredentialOrIamError,
+  isAdminSdkKnownUnavailable,
+  markAdminSdkAvailability,
+  withAdminSdkTimeout,
 } from '../firebaseAdmin';
 import {
   EMPTY_TRACKING,
@@ -48,12 +51,25 @@ export async function readTrackingState(): Promise<TrackingState> {
   });
 }
 
+const TRACKING_CACHE_TTL_MS = 30_000;
+let cachedPublicTracking: { value: TrackingSettings; expiresAt: number } | null = null;
+
 /** Public ids for the storefront. Empty (no tracking) when unreachable or not configured. */
 export async function readPublicTrackingBestEffort(): Promise<TrackingSettings | null> {
   if (isTestProcessRuntime()) return null;
+  if (isAdminSdkKnownUnavailable()) return null;
+  if (cachedPublicTracking && Date.now() < cachedPublicTracking.expiresAt) {
+    return cachedPublicTracking.value;
+  }
   try {
-    return (await readTrackingState()).settings;
-  } catch {
+    const state = await withAdminSdkTimeout(readTrackingState(), 1200);
+    markAdminSdkAvailability(true);
+    cachedPublicTracking = { value: state.settings, expiresAt: Date.now() + TRACKING_CACHE_TTL_MS };
+    return state.settings;
+  } catch (err) {
+    if (isAdminSdkCredentialOrIamError(err)) {
+      markAdminSdkAvailability(false);
+    }
     return null;
   }
 }
@@ -89,18 +105,27 @@ export async function saveTrackingState(
         atIso: nowIso,
       });
     });
-    return readTrackingState();
+    const updated = await readTrackingState();
+    cachedPublicTracking = { value: updated.settings, expiresAt: Date.now() + TRACKING_CACHE_TTL_MS };
+    return updated;
   });
 }
 
 /** Decrypted CAPI token for server-side sending only. Null when not configured or undecryptable. */
 export async function readCapiTokenServerOnly(): Promise<string | null> {
+  if (isAdminSdkKnownUnavailable()) return null;
   try {
-    const snap = await getAdminDb().collection('integrations').doc('marketing').get();
+    const snap = await withAdminSdkTimeout(
+      getAdminDb().collection('integrations').doc('marketing').get(),
+      1200
+    );
     const enc = snap.data()?.capiTokenEnc;
     if (typeof enc !== 'string' || !enc) return null;
     return decryptSecret(enc);
-  } catch {
+  } catch (err) {
+    if (isAdminSdkCredentialOrIamError(err)) {
+      markAdminSdkAvailability(false);
+    }
     return null;
   }
 }

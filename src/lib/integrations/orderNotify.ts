@@ -30,6 +30,22 @@ export interface ServerOrderNotifyResult {
   channelsAttempted: Array<{ channel: string; status: NotificationAttemptLog['status'] }>;
 }
 
+export function hasConfiguredOrderNotificationChannels(phone: string): boolean {
+  const hasWebhook = Boolean(
+    process.env.OWNER_WEBHOOK_URL ||
+      process.env.GOOGLE_SHEETS_WEBHOOK_URL ||
+      process.env.WHATSAPP_WEBHOOK_URL ||
+      process.env.EMAIL_WEBHOOK_URL
+  );
+  if (hasWebhook) return true;
+  const directReadiness = getMessagingGatewayReadiness();
+  const ownerEmail = (process.env.OWNER_NOTIFICATION_EMAIL || '').trim();
+  const canDirectSms =
+    directReadiness.anyDirectSms && /^01[3-9]\d{8}$/.test(String(phone || '').replace(/\D/g, ''));
+  const canDirectEmail = directReadiness.anyDirectEmail && ownerEmail.includes('@');
+  return canDirectSms || canDirectEmail;
+}
+
 /**
  * S0-05: Shared server-internal order notification dispatcher.
  * Used directly by server-side order creation routes (/api/orders/storefront, /api/order)

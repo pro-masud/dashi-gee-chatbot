@@ -35,6 +35,7 @@ import {
 import { sanitizeUserText } from '../../../src/lib/chatbot/security';
 import { sanitizeChannelSource } from '../../../src/lib/chatbot/schema';
 import { dispatchWebhookWithRetry, notificationLogs } from '../../../src/lib/serverState';
+import { scheduleAfterResponse } from '../../../src/lib/server/afterResponse';
 
 export async function POST(request: Request) {
   if (request.headers.get('x-requested-with') !== 'DeshiGeeStorefront') {
@@ -257,10 +258,12 @@ export async function POST(request: Request) {
     qty1kg: normVariants.qty1kg,
   });
 
-  const [settings, coupon, duplicateCheck] = await Promise.all([
+  const [settings, coupon, duplicateCheck, enabledSlots, financeSettings] = await Promise.all([
     fetchServerStoreSettings(),
     payload.couponCode ? fetchServerCouponByCode(payload.couponCode) : Promise.resolve(null),
     checkRecentOrderFingerprint(fingerprintHash),
+    getEnabledSlotsBestEffort(),
+    getFinanceSettingsBestEffort(),
   ]);
 
   if (!isStorefrontOrderingReady(settings)) {
@@ -508,7 +511,7 @@ export async function POST(request: Request) {
 
   const disabledSlots = disabledSlotsInOrder(
     { qty250g: livePricing.qty250g, qty500g: livePricing.qty500g, qty1kg: livePricing.qty1kg },
-    await getEnabledSlotsBestEffort()
+    enabledSlots
   );
   if (disabledSlots.length > 0) {
     return jsonResp(
@@ -523,7 +526,6 @@ export async function POST(request: Request) {
     );
   }
 
-  const financeSettings = await getFinanceSettingsBestEffort();
   const cogsBdt = computeOrderCogs(
     { qty250g: livePricing.qty250g, qty500g: livePricing.qty500g, qty1kg: livePricing.qty1kg },
     financeSettings
@@ -660,69 +662,79 @@ export async function POST(request: Request) {
     );
   }
 
-  // Close the matching incomplete-order lead (best effort, never blocks the order).
-  await markLeadConvertedByPhone(orderDoc.phone, orderDoc.orderNumber);
+  // 8. Run non-critical post-order work (lead conversion, Meta CAPI, owner webhooks)
+  // after sending the order confirmation so the customer gets an instant response.
+  const notificationStatus: 'queued' | 'not_configured' =
+    webhookTargets.length > 0 ? 'queued' : 'not_configured';
 
-  // Meta Conversions API (server side, same event id as the browser Purchase). Bounded wait, never fails the order.
-  await Promise.race([
-    reportOrderEvent(
-      'Purchase',
-      { orderNumber: orderDoc.orderNumber, phone: orderDoc.phone, customerName: orderDoc.customerName, totalBdt: orderDoc.totalBdt, jarCount: orderDoc.qty },
-      request
-    ),
-    new Promise((resolve) => setTimeout(resolve, 2500)),
-  ]);
+  await scheduleAfterResponse(async () => {
+    const tasks: Promise<unknown>[] = [
+      markLeadConvertedByPhone(orderDoc.phone, orderDoc.orderNumber),
+      reportOrderEvent(
+        'Purchase',
+        {
+          orderNumber: orderDoc.orderNumber,
+          phone: orderDoc.phone,
+          customerName: orderDoc.customerName,
+          totalBdt: orderDoc.totalBdt,
+          jarCount: orderDoc.qty,
+        },
+        request
+      ),
+    ];
 
-  // 8. Dispatch Owner Notification AFTER successful DB save (3 retries + exponential backoff)
-  let notificationStatus: 'delivered' | 'failed' | 'not_configured' = 'not_configured';
-
-  if (webhookTargets.length === 0) {
-    notificationLogs.unshift({
-      orderNumber,
-      channel: 'webhook_dispatcher',
-      status: 'skipped_unconfigured',
-      detail: 'No owner notification webhook URLs configured in environment; order saved in Firestore.',
-      timestamp: new Date().toISOString(),
-    });
-    if (notificationLogs.length > 50) notificationLogs.pop();
-  } else {
-    const notifyPayload = {
-      orderId: orderNumber,
-      orderNumber,
-      product: settings.productNameEn,
-      weight: livePricing.primaryWeight,
-      quantity: livePricing.totalQty,
-      itemsSummary,
-      totalBdt: livePricing.totalBdt,
-      customerName: payload.customerName,
-      customerPhone: payload.phone,
-      district: zoneCheck.canonicalDistrict,
-      deliveryArea: payload.area,
-      address: payload.address,
-      note: orderDoc.note,
-      paymentMethod: payload.paymentMethod,
-      paymentStatus,
-      reviewStatus: risk.reviewStatus,
-      orderTime: new Date().toISOString(),
-      source: 'chatbot',
-    };
-
-    const results = await Promise.all(
-      webhookTargets.map((t) =>
-        dispatchWebhookWithRetry(
-          t.url as string,
-          t.channel,
-          notifyPayload,
-          CHATBOT_BUILD_CONFIG.NOTIFICATION_RETRIES
-        )
-      )
-    );
-    for (const r of results) {
-      notificationLogs.unshift(r);
+    if (webhookTargets.length === 0) {
+      notificationLogs.unshift({
+        orderNumber,
+        channel: 'webhook_dispatcher',
+        status: 'skipped_unconfigured',
+        detail: 'No owner notification webhook URLs configured in environment; order saved in Firestore.',
+        timestamp: new Date().toISOString(),
+      });
       if (notificationLogs.length > 50) notificationLogs.pop();
+    } else {
+      const notifyPayload = {
+        orderId: orderNumber,
+        orderNumber,
+        product: settings.productNameEn,
+        weight: livePricing.primaryWeight,
+        quantity: livePricing.totalQty,
+        itemsSummary,
+        totalBdt: livePricing.totalBdt,
+        customerName: payload.customerName,
+        customerPhone: payload.phone,
+        district: zoneCheck.canonicalDistrict,
+        deliveryArea: payload.area,
+        address: payload.address,
+        note: orderDoc.note,
+        paymentMethod: payload.paymentMethod,
+        paymentStatus,
+        reviewStatus: risk.reviewStatus,
+        orderTime: new Date().toISOString(),
+        source: 'chatbot',
+      };
+
+      tasks.push(
+        Promise.all(
+          webhookTargets.map((t) =>
+            dispatchWebhookWithRetry(
+              t.url as string,
+              t.channel,
+              notifyPayload,
+              CHATBOT_BUILD_CONFIG.NOTIFICATION_RETRIES
+            )
+          )
+        ).then((results) => {
+          for (const r of results) {
+            notificationLogs.unshift(r);
+            if (notificationLogs.length > 50) notificationLogs.pop();
+          }
+        })
+      );
     }
-    notificationStatus = results.some((r) => r.status === 'sent') ? 'delivered' : 'failed';
-  }
+
+    await Promise.allSettled(tasks);
+  });
 
   return jsonResp({
     ok: true,

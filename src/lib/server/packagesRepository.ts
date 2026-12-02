@@ -3,6 +3,9 @@ import {
   AdminSdkUnavailableError,
   getAdminDb,
   isAdminSdkCredentialOrIamError,
+  isAdminSdkKnownUnavailable,
+  markAdminSdkAvailability,
+  withAdminSdkTimeout,
 } from '../firebaseAdmin';
 import {
   PACKAGE_SLOTS,
@@ -73,12 +76,25 @@ export async function readPackages(): Promise<PackagesState> {
   });
 }
 
+const PACKAGES_CACHE_TTL_MS = 30_000;
+let cachedBestEffortPackages: { value: PackagesState; expiresAt: number } | null = null;
+
 /** Public subset without secrets; safe defaults when the database is unreachable. */
 export async function readPackagesBestEffort(): Promise<PackagesState | null> {
   if (isTestProcessRuntime()) return null;
+  if (isAdminSdkKnownUnavailable()) return null;
+  if (cachedBestEffortPackages && Date.now() < cachedBestEffortPackages.expiresAt) {
+    return cachedBestEffortPackages.value;
+  }
   try {
-    return await readPackages();
-  } catch {
+    const state = await withAdminSdkTimeout(readPackages(), 1200);
+    markAdminSdkAvailability(true);
+    cachedBestEffortPackages = { value: state, expiresAt: Date.now() + PACKAGES_CACHE_TTL_MS };
+    return state;
+  } catch (err) {
+    if (isAdminSdkCredentialOrIamError(err)) {
+      markAdminSdkAvailability(false);
+    }
     return null;
   }
 }
@@ -144,6 +160,9 @@ export async function savePackages(
         after: written,
         atIso: nowIso,
       });
+      return written;
+    }).then((written) => {
+      cachedBestEffortPackages = { value: written, expiresAt: Date.now() + PACKAGES_CACHE_TTL_MS };
       return written;
     });
   });

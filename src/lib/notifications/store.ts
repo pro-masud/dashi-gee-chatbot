@@ -3,6 +3,9 @@ import {
   getAdminDb,
   getAdminSdkTestAvailabilityOverride,
   isAdminSdkCredentialOrIamError,
+  isAdminSdkKnownUnavailable,
+  markAdminSdkAvailability,
+  withAdminSdkTimeout,
 } from '../firebaseAdmin';
 import {
   assertNoTestModeInProduction,
@@ -88,6 +91,9 @@ function ensureAdminAvailable(): void {
   if (getAdminSdkTestAvailabilityOverride() === false) {
     throw new AdminSdkUnavailableError('Admin SDK unavailable (fail-closed test override).');
   }
+  if (isAdminSdkKnownUnavailable()) {
+    throw new AdminSdkUnavailableError('Admin SDK unavailable (cached ADC status).');
+  }
 }
 
 function ensureWriteAllowed(operation: string): void {
@@ -118,6 +124,7 @@ function wrapAdminError(err: unknown): never {
     throw err;
   }
   if (isAdminSdkCredentialOrIamError(err)) {
+    markAdminSdkAvailability(false);
     throw new AdminSdkUnavailableError(
       sanitizeNotificationError(err instanceof Error ? err.message : 'Admin SDK unavailable')
     );
@@ -134,7 +141,11 @@ export async function fetchIntegrationSettings(): Promise<IntegrationSettingsDoc
   }
   ensureAdminAvailable();
   try {
-    const snap = await getAdminDb().collection(COL_INTEGRATION_SETTINGS).doc('main').get();
+    const snap = await withAdminSdkTimeout(
+      getAdminDb().collection(COL_INTEGRATION_SETTINGS).doc('main').get(),
+      1500
+    );
+    markAdminSdkAvailability(true);
     if (!snap.exists) {
       return mergeIntegrationSettings(DEFAULT_INTEGRATION_SETTINGS);
     }
@@ -219,7 +230,11 @@ export async function fetchNotificationRules(): Promise<NotificationRulesDoc> {
   }
   ensureAdminAvailable();
   try {
-    const snap = await getAdminDb().collection(COL_NOTIFICATION_RULES).doc('main').get();
+    const snap = await withAdminSdkTimeout(
+      getAdminDb().collection(COL_NOTIFICATION_RULES).doc('main').get(),
+      1500
+    );
+    markAdminSdkAvailability(true);
     if (!snap.exists) {
       return mergeNotificationRules(DEFAULT_NOTIFICATION_RULES);
     }

@@ -31,7 +31,7 @@ import {
   hasValidRealPhone,
   isStoreFieldConfirmed,
   isStorefrontOrderingReady,
-} from '../lib/firebase';
+} from '../lib/storeTypes';
 import {
   BANGLADESH_DISTRICTS,
   IMAGES,

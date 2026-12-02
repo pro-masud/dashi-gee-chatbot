@@ -2,6 +2,9 @@ import {
   AdminSdkUnavailableError,
   getAdminDb,
   isAdminSdkCredentialOrIamError,
+  isAdminSdkKnownUnavailable,
+  markAdminSdkAvailability,
+  withAdminSdkTimeout,
 } from '../firebaseAdmin';
 import {
   mergeLeadCapture,
@@ -41,22 +44,31 @@ export async function upsertLead(capture: LeadCapture, ipHash?: string): Promise
  */
 export async function markLeadConvertedByPhone(phone: string, orderNumber: string): Promise<void> {
   if (isTestProcessRuntime()) return;
+  if (isAdminSdkKnownUnavailable()) return;
   try {
     const db = getAdminDb();
     const ref = db.collection('leads').doc(phone);
-    await db.runTransaction(async (tx) => {
-      const snap = await tx.get(ref);
-      if (!snap.exists) return;
-      const nowIso = new Date().toISOString();
-      tx.update(ref, { status: 'converted', convertedOrderNumber: orderNumber, updatedAtIso: nowIso });
-      tx.set(ref.collection('activities').doc(), {
-        type: 'converted',
-        text: `Order ${orderNumber} placed`,
-        byEmail: 'system',
-        atIso: nowIso,
-      });
-    });
+    await withAdminSdkTimeout(
+      db.runTransaction(async (tx) => {
+        const snap = await tx.get(ref);
+        if (!snap.exists) return;
+        const nowIso = new Date().toISOString();
+        tx.update(ref, { status: 'converted', convertedOrderNumber: orderNumber, updatedAtIso: nowIso });
+        tx.set(ref.collection('activities').doc(), {
+          type: 'converted',
+          text: `Order ${orderNumber} placed`,
+          byEmail: 'system',
+          atIso: nowIso,
+        });
+      }),
+      1500
+    );
+    markAdminSdkAvailability(true);
   } catch (err) {
+    if (isAdminSdkCredentialOrIamError(err)) {
+      markAdminSdkAvailability(false);
+      return;
+    }
     console.error('[leads] convert failed', err instanceof Error ? err.message : err);
   }
 }

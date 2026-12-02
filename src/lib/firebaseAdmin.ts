@@ -29,7 +29,7 @@ export class AdminSdkUnavailableError extends Error {
 }
 
 export function isAdminSdkCredentialOrIamError(err: unknown): boolean {
-  if (err instanceof AdminSdkUnavailableError) return true;
+  if (err instanceof AdminSdkUnavailableError || err instanceof AdminSdkTimeoutError) return true;
   const msg = err instanceof Error ? err.message : String(err || '');
   const code =
     typeof err === 'object' && err !== null && 'code' in err
@@ -109,9 +109,13 @@ type AdminAuthTestHook = (
   authHeader: string | null
 ) => Promise<{ ok: boolean; email: string; uid: string; emailVerified?: boolean }>;
 
+const ADC_NEGATIVE_CACHE_TTL_MS = 60_000;
+
 const adminAuthGlobal = globalThis as unknown as {
   __deshiGeeStrictAdminAuthOverride?: AdminAuthTestHook | null;
   __deshiGeeAdminSdkAvailabilityOverride?: boolean | null;
+  __deshiGeeAdcStatus?: boolean | null;
+  __deshiGeeAdcCheckedAt?: number;
 };
 
 export function setStrictAdminAuthOverrideForTests(fn: AdminAuthTestHook | null): void {
@@ -131,6 +135,70 @@ export function setAdminSdkAvailableForTests(available: boolean | null): void {
 export function getAdminSdkTestAvailabilityOverride(): boolean | null {
   if (!isTestProcessRuntime()) return null;
   return adminAuthGlobal.__deshiGeeAdminSdkAvailabilityOverride ?? null;
+}
+
+/**
+ * Shared ADC availability cache across all server repositories.
+ * Negative results expire after 60s so environments that later grant IAM self-heal automatically.
+ */
+export function getCachedAdcAvailability(): boolean | null {
+  const override = getAdminSdkTestAvailabilityOverride();
+  if (override !== null) return override;
+  const status = adminAuthGlobal.__deshiGeeAdcStatus ?? null;
+  if (status === false) {
+    const checkedAt = adminAuthGlobal.__deshiGeeAdcCheckedAt ?? 0;
+    if (Date.now() - checkedAt > ADC_NEGATIVE_CACHE_TTL_MS) {
+      adminAuthGlobal.__deshiGeeAdcStatus = null;
+      return null;
+    }
+  }
+  return status;
+}
+
+export function isAdminSdkKnownUnavailable(): boolean {
+  return getCachedAdcAvailability() === false;
+}
+
+export function markAdminSdkAvailability(available: boolean): void {
+  adminAuthGlobal.__deshiGeeAdcStatus = available;
+  adminAuthGlobal.__deshiGeeAdcCheckedAt = Date.now();
+}
+
+export function resetCachedAdcAvailabilityForTests(): void {
+  if (isTestProcessRuntime()) {
+    adminAuthGlobal.__deshiGeeAdcStatus = null;
+    adminAuthGlobal.__deshiGeeAdcCheckedAt = 0;
+  }
+}
+
+export class AdminSdkTimeoutError extends Error {
+  constructor(ms: number) {
+    super(`Admin SDK timeout (NO_ADC) after ${ms}ms`);
+    this.name = 'AdminSdkTimeoutError';
+  }
+}
+
+/**
+ * Bounds an Admin SDK Firestore call so missing ADC / unreachable metadata servers
+ * fail fast instead of stalling customer requests for 10+ seconds.
+ */
+export async function withAdminSdkTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs = 1500
+): Promise<T> {
+  // Prevent unhandled rejection if the underlying gRPC call rejects after the timeout fires.
+  promise.catch(() => {});
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new AdminSdkTimeoutError(timeoutMs)), timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
 }
 
 /**
@@ -278,9 +346,22 @@ export async function checkAdminSdkReadiness(): Promise<AdminSdkReadinessReport>
     };
   }
 
+  if (isAdminSdkKnownUnavailable()) {
+    return {
+      ok: false,
+      mode: 'unavailable',
+      projectId: ADMIN_PROJECT_ID,
+      databaseId: ADMIN_DATABASE_ID,
+      latencyMs: Date.now() - started,
+      code: 'adc_credentials_missing',
+      detail: 'Application Default Credentials (ADC) not detected in this runtime (cached).',
+    };
+  }
+
   try {
     const db = getAdminDb();
-    await db.collection('store_settings').doc('main').get();
+    await withAdminSdkTimeout(db.collection('store_settings').doc('main').get(), 2500);
+    markAdminSdkAvailability(true);
     return {
       ok: true,
       mode: 'admin_sdk_adc',
@@ -293,7 +374,10 @@ export async function checkAdminSdkReadiness(): Promise<AdminSdkReadinessReport>
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     const isPerm = /PERMISSION_DENIED|code=7|\b7\b/i.test(msg);
-    const isCred = /default credentials|UNAUTHENTICATED/i.test(msg);
+    const isCred = /default credentials|UNAUTHENTICATED|NO_ADC/i.test(msg);
+    if (isPerm || isCred || isAdminSdkCredentialOrIamError(err)) {
+      markAdminSdkAvailability(false);
+    }
     return {
       ok: false,
       mode: 'unavailable',

@@ -1101,10 +1101,12 @@ export async function createServerOrderAtomically(
     let storeMeta: { data: Record<string, unknown>; updateTime?: string } | null = null;
     let couponMeta: { data: Record<string, unknown>; updateTime?: string } | null = null;
     try {
-      storeMeta = await fetchFsGetWithMeta('store_settings/main');
-      if (cleanCoupon) {
-        couponMeta = await fetchFsGetWithMeta(`coupons/${encodeURIComponent(cleanCoupon)}`);
-      }
+      [storeMeta, couponMeta] = await Promise.all([
+        fetchFsGetWithMeta('store_settings/main'),
+        cleanCoupon
+          ? fetchFsGetWithMeta(`coupons/${encodeURIComponent(cleanCoupon)}`)
+          : Promise.resolve(null),
+      ]);
     } catch (err) {
       if (err instanceof AdminSdkUnavailableError) {
         return {

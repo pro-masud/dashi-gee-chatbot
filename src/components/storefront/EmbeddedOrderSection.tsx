@@ -172,18 +172,26 @@ export function EmbeddedOrderSection({
       });
       const data = (await res.json().catch(() => ({}))) as {
         ok?: boolean;
+        valid?: boolean;
         coupon?: CouponRecord;
         error?: string;
+        messageEn?: string;
+        messageBn?: string;
       };
-      if (res.ok && data.ok && data.coupon) {
+      const serverMessage = bn ? data.messageBn || data.error : data.messageEn || data.error;
+      if (res.ok && data.ok && data.valid !== false && data.coupon) {
         setAppliedCoupon(data.coupon);
         setCouponMsg(
-          bn ? `প্রোমো কোড ${data.coupon.code} সফলভাবে যুক্ত হয়েছে।` : `Promo ${data.coupon.code} applied.`
+          serverMessage ||
+            (bn
+              ? `প্রোমো কোড ${data.coupon.code} সফলভাবে যুক্ত হয়েছে।`
+              : `Promo ${data.coupon.code} applied.`)
         );
       } else {
         setAppliedCoupon(null);
         setCouponMsg(
-          data.error || (bn ? 'কোডটি সঠিক নয় বা মেয়াদ শেষ হয়েছে।' : 'Invalid or expired promo code.')
+          serverMessage ||
+            (bn ? 'কোডটি সঠিক নয় বা মেয়াদ শেষ হয়েছে।' : 'Invalid or expired promo code.')
         );
       }
     } catch {

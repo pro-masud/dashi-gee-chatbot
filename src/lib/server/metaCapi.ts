@@ -14,6 +14,12 @@ import {
   readTrackingState,
   writeEventLog,
 } from './marketingRepository';
+import {
+  isAdminSdkCredentialOrIamError,
+  isAdminSdkKnownUnavailable,
+  markAdminSdkAvailability,
+  withAdminSdkTimeout,
+} from '../firebaseAdmin';
 import { isTestProcessRuntime } from './runtimeGuards';
 
 const GRAPH_VERSION = 'v19.0';
@@ -123,8 +129,9 @@ export async function reportOrderEvent(
   fetchImpl: typeof fetch = fetch
 ): Promise<void> {
   if (isTestProcessRuntime()) return;
+  if (isAdminSdkKnownUnavailable()) return;
   try {
-    const state = await readTrackingState();
+    const state = await withAdminSdkTimeout(readTrackingState(), 1200);
     if (!state.settings.capiEnabled || !state.settings.pixelId) return;
     const token = await readCapiTokenServerOnly();
     if (!token) return;
@@ -161,6 +168,10 @@ export async function reportOrderEvent(
       atIso: new Date().toISOString(),
     });
   } catch (err) {
+    if (isAdminSdkCredentialOrIamError(err)) {
+      markAdminSdkAvailability(false);
+      return;
+    }
     console.error('[capi] report failed', err instanceof Error ? err.message : err);
   }
 }

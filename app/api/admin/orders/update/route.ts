@@ -8,6 +8,7 @@ import {
 } from '../../../../../src/lib/orders/pipeline';
 import { handleAdminError, jsonError, jsonOk, requireAdmin } from '../../../../../src/lib/server/adminApi';
 import { reportOrderEvent } from '../../../../../src/lib/server/metaCapi';
+import { scheduleAfterResponse } from '../../../../../src/lib/server/afterResponse';
 import { updateOrderPipeline } from '../../../../../src/lib/server/orderPipelineRepository';
 import type {
   CollectionStatus,
@@ -80,14 +81,14 @@ export async function POST(request: Request) {
     // Tell Meta separately when an order is confirmed or delivered (COD is not cash until collected).
     const ev = result.eventInfo;
     if (ev.statusChanged && (result.order.status === 'confirmed' || result.order.status === 'delivered')) {
-      await Promise.race([
+      const eventName = result.order.status === 'confirmed' ? 'OrderConfirmed' : 'OrderDelivered';
+      await scheduleAfterResponse(() =>
         reportOrderEvent(
-          result.order.status === 'confirmed' ? 'OrderConfirmed' : 'OrderDelivered',
+          eventName,
           { orderNumber, phone: ev.phone, customerName: ev.customerName, totalBdt: ev.totalBdt, jarCount: ev.jarCount },
           null
-        ),
-        new Promise((resolve) => setTimeout(resolve, 2500)),
-      ]);
+        )
+      );
     }
     return jsonOk({ order: result.order, stockRestored: result.stockRestored });
   } catch (err) {

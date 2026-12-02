@@ -2,6 +2,9 @@ import {
   AdminSdkUnavailableError,
   getAdminDb,
   isAdminSdkCredentialOrIamError,
+  isAdminSdkKnownUnavailable,
+  markAdminSdkAvailability,
+  withAdminSdkTimeout,
 } from '../firebaseAdmin';
 import { emptyCms, sanitizeCms, type CmsContent, type CmsVersionMeta } from '../cms/cms';
 import { isTestProcessRuntime } from './runtimeGuards';
@@ -95,6 +98,9 @@ export async function publishDraft(label: string, actor: Actor): Promise<{ versi
         atIso: nowIso,
       });
       return { versionId: versionRef.id };
+    }).then((result) => {
+      cachedPublishedCms = null;
+      return result;
     });
   });
 }
@@ -120,13 +126,29 @@ export async function restoreVersionToDraft(versionId: string, actor: Actor): Pr
   });
 }
 
+const CMS_CACHE_TTL_MS = 30_000;
+let cachedPublishedCms: { value: CmsContent | null; expiresAt: number } | null = null;
+
 /** Published content for the public storefront. Null when nothing is published or the DB is unreachable. */
 export async function readPublishedBestEffort(): Promise<CmsContent | null> {
   if (isTestProcessRuntime()) return null;
+  if (isAdminSdkKnownUnavailable()) return null;
+  if (cachedPublishedCms && Date.now() < cachedPublishedCms.expiresAt) {
+    return cachedPublishedCms.value;
+  }
   try {
-    const snap = await getAdminDb().collection('cms').doc('published').get();
-    return snap.exists ? readContent(snap.data()?.content) : null;
-  } catch {
+    const snap = await withAdminSdkTimeout(
+      getAdminDb().collection('cms').doc('published').get(),
+      1200
+    );
+    markAdminSdkAvailability(true);
+    const content = snap.exists ? readContent(snap.data()?.content) : null;
+    cachedPublishedCms = { value: content, expiresAt: Date.now() + CMS_CACHE_TTL_MS };
+    return content;
+  } catch (err) {
+    if (isAdminSdkCredentialOrIamError(err)) {
+      markAdminSdkAvailability(false);
+    }
     return null;
   }
 }

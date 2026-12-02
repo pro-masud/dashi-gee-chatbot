@@ -3,6 +3,9 @@ import {
   AdminSdkUnavailableError,
   getAdminDb,
   isAdminSdkCredentialOrIamError,
+  isAdminSdkKnownUnavailable,
+  markAdminSdkAvailability,
+  withAdminSdkTimeout,
 } from '../firebaseAdmin';
 import {
   DEFAULT_FINANCE_SETTINGS,
@@ -73,6 +76,7 @@ export async function saveFinanceSettings(
         atIso: new Date().toISOString(),
       });
     });
+    cachedBestEffortFinance = { value: next, expiresAt: Date.now() + FINANCE_CACHE_TTL_MS };
     return next;
   });
 }
@@ -189,15 +193,28 @@ export async function listOrdersForProfit(
   });
 }
 
+const FINANCE_CACHE_TTL_MS = 30_000;
+let cachedBestEffortFinance: { value: FinanceSettings; expiresAt: number } | null = null;
+
 /**
  * Best-effort cost settings for the order path. Never blocks or fails an order:
  * returns defaults in test runtimes or when the settings cannot be read.
  */
 export async function getFinanceSettingsBestEffort(): Promise<FinanceSettings> {
   if (isTestProcessRuntime()) return { ...DEFAULT_FINANCE_SETTINGS };
+  if (isAdminSdkKnownUnavailable()) return { ...DEFAULT_FINANCE_SETTINGS };
+  if (cachedBestEffortFinance && Date.now() < cachedBestEffortFinance.expiresAt) {
+    return { ...cachedBestEffortFinance.value };
+  }
   try {
-    return await getFinanceSettings();
-  } catch {
+    const value = await withAdminSdkTimeout(getFinanceSettings(), 1200);
+    markAdminSdkAvailability(true);
+    cachedBestEffortFinance = { value, expiresAt: Date.now() + FINANCE_CACHE_TTL_MS };
+    return { ...value };
+  } catch (err) {
+    if (isAdminSdkCredentialOrIamError(err)) {
+      markAdminSdkAvailability(false);
+    }
     return { ...DEFAULT_FINANCE_SETTINGS };
   }
 }

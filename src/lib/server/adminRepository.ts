@@ -15,9 +15,8 @@ import {
   where as clientWhere,
   writeBatch as clientWriteBatch,
   serverTimestamp as clientServerTimestamp,
-  increment as clientIncrement,
   type Firestore as ClientFirestore,
-} from 'firebase/firestore';
+} from 'firebase/firestore/lite';
 import firebaseConfig from '../../../firebase-applet-config.json';
 import {
   ADMIN_DATABASE_ID,
@@ -25,7 +24,10 @@ import {
   AdminSdkUnavailableError,
   getAdminDb,
   getAdminSdkTestAvailabilityOverride,
+  getCachedAdcAvailability,
   isAdminSdkCredentialOrIamError,
+  markAdminSdkAvailability,
+  withAdminSdkTimeout,
 } from '../firebaseAdmin';
 import {
   DEFAULT_CHATBOT_CONFIG,
@@ -198,7 +200,6 @@ function getFallbackClientDb(): ClientFirestore {
 
 const globalAdminStore = globalThis as unknown as {
   __deshiGeeTrackingTokenMap?: Map<string, string>;
-  __deshiGeeAdcStatus?: boolean | null;
 };
 if (!globalAdminStore.__deshiGeeTrackingTokenMap) {
   globalAdminStore.__deshiGeeTrackingTokenMap = new Map();
@@ -206,13 +207,11 @@ if (!globalAdminStore.__deshiGeeTrackingTokenMap) {
 const recentTrackingTokenMap = globalAdminStore.__deshiGeeTrackingTokenMap;
 
 function getAdcStatus(): boolean | null {
-  if (getAdminSdkTestAvailabilityOverride() === false) return false;
-  if (getAdminSdkTestAvailabilityOverride() === true) return true;
-  return globalAdminStore.__deshiGeeAdcStatus ?? null;
+  return getCachedAdcAvailability();
 }
 
 function setAdcStatus(val: boolean): void {
-  globalAdminStore.__deshiGeeAdcStatus = val;
+  markAdminSdkAvailability(val);
 }
 
 function isAdcAvailableFastCheck(): boolean | null {
@@ -284,6 +283,7 @@ export function buildClientBatchWrite(
       cleanFields.updatedAt = serverTimeSentinel;
     }
     delete cleanFields.trackingTokenHash;
+    delete cleanFields.cogsBdt;
   } else if (rel.startsWith('order_tracking/')) {
     if (!op.updateTransforms?.length) {
       cleanFields.updatedAt = serverTimeSentinel;
@@ -455,11 +455,7 @@ export async function executeAdminFirestoreCommit(
       }
     });
 
-    txPromise.catch(() => {});
-    const timeoutPromise = new Promise<never>((_, reject) =>
-      setTimeout(() => reject(new Error('Admin SDK timeout (NO_ADC)')), 2500)
-    );
-    await Promise.race([txPromise, timeoutPromise]);
+    await withAdminSdkTimeout(txPromise, 2500);
     setAdcStatus(true);
     return { ok: true, status: 200 };
   } catch (err) {
@@ -520,12 +516,7 @@ export async function adminGetDocumentWithMeta(
   }
   try {
     const db = getAdminDb();
-    const snapPromise = db.doc(path).get();
-    snapPromise.catch(() => {});
-    const timeoutPromise = new Promise<never>((_, reject) =>
-      setTimeout(() => reject(new Error('Admin SDK timeout (NO_ADC)')), 1500)
-    );
-    const snap = await Promise.race([snapPromise, timeoutPromise]);
+    const snap = await withAdminSdkTimeout(db.doc(path).get(), 1500);
     setAdcStatus(true);
     if (!snap.exists) return null;
     const raw = (normalizeAdminData(snap.data() || {}) as Record<string, unknown>) || {};
@@ -588,12 +579,7 @@ export async function adminListCollection(
   }
   try {
     const db = getAdminDb();
-    const snapPromise = db.collection(collectionId).limit(pageSize).get();
-    snapPromise.catch(() => {});
-    const timeoutPromise = new Promise<never>((_, reject) =>
-      setTimeout(() => reject(new Error('Admin SDK timeout (NO_ADC)')), 1500)
-    );
-    const snap = await Promise.race([snapPromise, timeoutPromise]);
+    const snap = await withAdminSdkTimeout(db.collection(collectionId).limit(pageSize).get(), 1500);
     setAdcStatus(true);
     return snap.docs.map((d) => ({
       id: d.id,
@@ -821,16 +807,14 @@ export async function adminFindTrackingByToken(
   }
   try {
     const db = getAdminDb();
-    const snapPromise = db
-      .collection('order_tracking')
-      .where('trackingTokenHash', '==', targetHash)
-      .limit(1)
-      .get();
-    snapPromise.catch(() => {});
-    const timeoutPromise = new Promise<never>((_, reject) =>
-      setTimeout(() => reject(new Error('Admin SDK timeout (NO_ADC)')), 1500)
+    const snap = await withAdminSdkTimeout(
+      db
+        .collection('order_tracking')
+        .where('trackingTokenHash', '==', targetHash)
+        .limit(1)
+        .get(),
+      1500
     );
-    const snap = await Promise.race([snapPromise, timeoutPromise]);
     setAdcStatus(true);
     if (snap.empty) return null;
     const docData = normalizeAdminData(snap.docs[0].data()) as Record<string, unknown>;

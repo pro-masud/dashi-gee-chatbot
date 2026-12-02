@@ -37,7 +37,11 @@ import { reportOrderEvent } from '../../../../src/lib/server/metaCapi';
 import { markLeadConvertedByPhone } from '../../../../src/lib/server/leadsRepository';
 import { computeOrderCogs } from '../../../../src/lib/finance/profit';
 import { getFinanceSettingsBestEffort } from '../../../../src/lib/server/financeRepository';
-import { dispatchOrderNotificationsServerSide } from '../../../../src/lib/integrations/orderNotify';
+import {
+  dispatchOrderNotificationsServerSide,
+  hasConfiguredOrderNotificationChannels,
+} from '../../../../src/lib/integrations/orderNotify';
+import { scheduleAfterResponse } from '../../../../src/lib/server/afterResponse';
 
 export const dynamic = 'force-dynamic';
 
@@ -234,14 +238,31 @@ export async function POST(request: Request) {
   const retryKey = /^[A-Za-z0-9-]{16,64}$/.test(requestId)
     ? createHash('sha256').update(`storefront-retry|${phone}|${requestId}`).digest('hex').slice(0, 40)
     : '';
-  if (retryKey) {
-    const alreadySaved = await savedOrderResponse(retryKey, phone);
-    if (alreadySaved) return alreadySaved;
-  }
 
-  // Persistent IP + phone rate limits
   const ipHash = hashIdentifier(`storefront_order_ip:${extractClientIp(request)}`);
   const phoneHash = hashIdentifier(`storefront_order_phone:${phone}`);
+  const fingerprintHash = buildDuplicateFingerprintHash({
+    phone,
+    district: zoneResolved.canonicalDistrict,
+    address,
+    qty250g,
+    qty500g,
+    qty1kg,
+  });
+
+  // Fetch all read-only data in one parallel batch (skipping rate-limit burn when retryKey hits).
+  const [alreadySaved, settings, coupon, duplicateCheck, enabledSlots, financeSettings] =
+    await Promise.all([
+      retryKey ? savedOrderResponse(retryKey, phone) : Promise.resolve(null),
+      fetchServerStoreSettings(),
+      couponCode ? fetchServerCouponByCode(couponCode) : Promise.resolve(null),
+      checkRecentOrderFingerprint(fingerprintHash),
+      getEnabledSlotsBestEffort(),
+      getFinanceSettingsBestEffort(),
+    ]);
+  if (alreadySaved) return alreadySaved;
+
+  // Persistent IP + phone rate limits
   const [ipLimit, phoneLimit] = await Promise.all([
     checkAndIncrementFirestoreRateLimit(`sf_ord_ip_${ipHash}`, 8, 300_000),
     checkAndIncrementFirestoreRateLimit(`sf_ord_ph_${phoneHash}`, 6, 300_000),
@@ -255,11 +276,6 @@ export async function POST(request: Request) {
       { code: 'rate_limited' }
     );
   }
-
-  const [settings, coupon] = await Promise.all([
-    fetchServerStoreSettings(),
-    couponCode ? fetchServerCouponByCode(couponCode) : Promise.resolve(null),
-  ]);
 
   if (!isStorefrontOrderingReady(settings)) {
     return localizedError(
@@ -335,15 +351,6 @@ export async function POST(request: Request) {
     );
   }
 
-  const fingerprintHash = buildDuplicateFingerprintHash({
-    phone,
-    district: zoneResolved.canonicalDistrict,
-    address,
-    qty250g: pricing.qty250g,
-    qty500g: pricing.qty500g,
-    qty1kg: pricing.qty1kg,
-  });
-  const duplicateCheck = await checkRecentOrderFingerprint(fingerprintHash);
   const risk = assessOrderRiskSignals({
     phone,
     addressComplete: addressCheck.complete,
@@ -357,7 +364,7 @@ export async function POST(request: Request) {
 
   const disabledSlots = disabledSlotsInOrder(
     { qty250g: pricing.qty250g, qty500g: pricing.qty500g, qty1kg: pricing.qty1kg },
-    await getEnabledSlotsBestEffort()
+    enabledSlots
   );
   if (disabledSlots.length > 0) {
     return localizedError(
@@ -368,7 +375,6 @@ export async function POST(request: Request) {
     );
   }
 
-  const financeSettings = await getFinanceSettingsBestEffort();
   const cogsBdt = computeOrderCogs(
     { qty250g: pricing.qty250g, qty500g: pricing.qty500g, qty1kg: pricing.qty1kg },
     financeSettings
@@ -495,39 +501,41 @@ export async function POST(request: Request) {
     );
   }
 
-  // Close the matching incomplete-order lead (best effort, never blocks the order).
-  await markLeadConvertedByPhone(orderDoc.phone, orderDoc.orderNumber);
+  const hasNotifyChannels = hasConfiguredOrderNotificationChannels(orderDoc.phone);
 
-  // Meta Conversions API (server side, same event id as the browser Purchase). Bounded wait, never fails the order.
-  await Promise.race([
-    reportOrderEvent(
-      'Purchase',
-      { orderNumber: orderDoc.orderNumber, phone: orderDoc.phone, customerName: orderDoc.customerName, totalBdt: orderDoc.totalBdt, jarCount: orderDoc.qty },
-      request
-    ),
-    new Promise((resolve) => setTimeout(resolve, 2500)),
-  ]);
-
-  // S0-05: Trigger owner notifications directly on the server after atomic persistence.
-  const notifyResult = await dispatchOrderNotificationsServerSide({
-    orderNumber: orderDoc.orderNumber,
-    customerName: orderDoc.customerName,
-    phone: orderDoc.phone,
-    district: orderDoc.district,
-    area: orderDoc.area,
-    address: orderDoc.address,
-    weight: orderDoc.weight,
-    qty: orderDoc.qty,
-    itemsSummary: orderDoc.itemsSummary,
-    totalBdt: orderDoc.totalBdt,
-    paymentMethod: orderDoc.paymentMethod,
-    paymentStatus: orderDoc.paymentStatus,
-    txnId: orderDoc.txnId,
-  }).catch(() => ({
-    ok: false as const,
-    webhookStatus: 'failed_logged_retry_exhausted' as const,
-    channelsAttempted: [] as Array<{ channel: string; status: string }>,
-  }));
+  // Run non-critical post-order work (lead conversion, Meta CAPI, owner webhooks/SMS/email)
+  // after the HTTP 201 confirmation is sent so the customer never waits on third-party calls.
+  await scheduleAfterResponse(async () => {
+    await Promise.allSettled([
+      markLeadConvertedByPhone(orderDoc.phone, orderDoc.orderNumber),
+      reportOrderEvent(
+        'Purchase',
+        {
+          orderNumber: orderDoc.orderNumber,
+          phone: orderDoc.phone,
+          customerName: orderDoc.customerName,
+          totalBdt: orderDoc.totalBdt,
+          jarCount: orderDoc.qty,
+        },
+        request
+      ),
+      dispatchOrderNotificationsServerSide({
+        orderNumber: orderDoc.orderNumber,
+        customerName: orderDoc.customerName,
+        phone: orderDoc.phone,
+        district: orderDoc.district,
+        area: orderDoc.area,
+        address: orderDoc.address,
+        weight: orderDoc.weight,
+        qty: orderDoc.qty,
+        itemsSummary: orderDoc.itemsSummary,
+        totalBdt: orderDoc.totalBdt,
+        paymentMethod: orderDoc.paymentMethod,
+        paymentStatus: orderDoc.paymentStatus,
+        txnId: orderDoc.txnId,
+      }),
+    ]);
+  });
 
   return NextResponse.json(
     {
@@ -539,8 +547,8 @@ export async function POST(request: Request) {
       trackingHref: writeRes.trackingToken
         ? `/track?token=${encodeURIComponent(writeRes.trackingToken)}`
         : `/track?order=${encodeURIComponent(orderDoc.orderNumber)}`,
-      notified: notifyResult.webhookStatus === 'delivered',
-      notificationStatus: notifyResult.webhookStatus,
+      notified: false,
+      notificationStatus: hasNotifyChannels ? 'queued' : 'logged_no_webhook_url',
     },
     { status: 201 }
   );
