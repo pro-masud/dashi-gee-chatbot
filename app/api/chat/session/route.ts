@@ -6,6 +6,10 @@ import {
   upsertServerOrderDraft,
 } from '../../../../src/lib/chatbot/firestoreRest';
 import {
+  deleteSessionBrainMemory,
+  getSessionBrainMemory,
+} from '../../../../src/lib/server/chatbotBrainRepository';
+import {
   buildSessionSetCookieHeader,
   checkSessionPollRateLimit,
   extractVerifiedSessionIdFromRequest,
@@ -13,6 +17,11 @@ import {
   isValidSessionIdFormat,
   verifyRequestOwnsSession,
 } from '../../../../src/lib/chatbot/sessionAuth';
+import {
+  readJsonObjectBody,
+  verifySameOriginAndCsrf,
+} from '../../../../src/lib/server/requestSecurity';
+import { AdminSdkUnavailableError } from '../../../../src/lib/firebaseAdmin';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,16 +30,22 @@ export const dynamic = 'force-dynamic';
  * Mints (or confirms) a >=128-bit random sessionId bound to a signed HttpOnly cookie.
  */
 export async function POST(request: Request) {
-  if (request.headers.get('x-requested-with') !== 'DeshiGeeStorefront') {
-    return Response.json({ error: 'Invalid request header.' }, { status: 403 });
+  const csrf = verifySameOriginAndCsrf(request);
+  if (!csrf.ok) {
+    return Response.json(
+      { error: 'Invalid request header.', code: csrf.reason },
+      { status: 403, headers: { 'Cache-Control': 'no-store' } }
+    );
   }
 
-  let body: { forceNew?: boolean } = {};
-  try {
-    body = (await request.json()) as { forceNew?: boolean };
-  } catch {
-    body = {};
+  const parsedBody = await readJsonObjectBody(request, { allowEmpty: true });
+  if (!parsedBody.ok) {
+    return Response.json(
+      { error: parsedBody.error, code: parsedBody.code },
+      { status: parsedBody.status, headers: { 'Cache-Control': 'no-store' } }
+    );
   }
+  const body = parsedBody.body as { forceNew?: boolean };
 
   const existing = extractVerifiedSessionIdFromRequest(request);
   const sessionId = !body.forceNew && existing ? existing : generateSecureSessionId();
@@ -75,26 +90,49 @@ export async function GET(request: Request) {
     );
   }
 
-  const [session, draft] = await Promise.all([
-    fetchServerChatSession(sessionId),
-    fetchServerOrderDraft(`draft_${sessionId}`),
-  ]);
+  try {
+    const [session, draft, memory] = await Promise.all([
+      fetchServerChatSession(sessionId),
+      fetchServerOrderDraft(`draft_${sessionId}`),
+      getSessionBrainMemory(sessionId),
+    ]);
 
-  const activeDraft =
-    draft && draft.expiresAt > Date.now() && draft.state !== 'cancelled' && draft.state !== 'expired'
-      ? draft
-      : null;
+    const activeDraft =
+      draft && draft.expiresAt > Date.now() && draft.state !== 'cancelled' && draft.state !== 'expired'
+        ? draft
+        : null;
 
-  return Response.json(
-    {
-      session,
-      orderDraft: activeDraft,
-    },
-    {
-      status: 200,
-      headers: { 'Cache-Control': 'no-store' },
+    return Response.json(
+      {
+        session,
+        orderDraft: activeDraft,
+        memory: memory
+          ? {
+              rollingSummary: memory.rollingSummary,
+              factsRemembered: memory.factsRemembered,
+              preferredWeight: memory.preferredWeight,
+              preferredDistrict: memory.preferredDistrict,
+              recentHistory: memory.recentHistory,
+            }
+          : null,
+      },
+      {
+        status: 200,
+        headers: { 'Cache-Control': 'no-store' },
+      }
+    );
+  } catch (err) {
+    if (err instanceof AdminSdkUnavailableError) {
+      return Response.json(
+        { ok: false, code: 'admin_sdk_unavailable', error: 'Session storage unavailable.' },
+        { status: 503, headers: { 'Cache-Control': 'no-store' } }
+      );
     }
-  );
+    return Response.json(
+      { ok: false, error: 'Failed to load chat session.' },
+      { status: 500, headers: { 'Cache-Control': 'no-store' } }
+    );
+  }
 }
 
 /**
@@ -102,13 +140,20 @@ export async function GET(request: Request) {
  * Requires storefront header AND signed HttpOnly cookie ownership matching `sessionId`.
  */
 export async function DELETE(request: Request) {
-  if (request.headers.get('x-requested-with') !== 'DeshiGeeStorefront') {
-    return Response.json({ error: 'Invalid request header.' }, { status: 403 });
+  const csrf = verifySameOriginAndCsrf(request);
+  if (!csrf.ok) {
+    return Response.json(
+      { error: 'Invalid request header.', code: csrf.reason },
+      { status: 403, headers: { 'Cache-Control': 'no-store' } }
+    );
   }
   const { searchParams } = new URL(request.url);
   const sessionId = stripUnsafeHtml(searchParams.get('sessionId') || '', 64);
   if (!sessionId || !isValidSessionIdFormat(sessionId)) {
-    return Response.json({ error: 'Session access denied.' }, { status: 403 });
+    return Response.json(
+      { error: 'Session access denied.' },
+      { status: 403, headers: { 'Cache-Control': 'no-store' } }
+    );
   }
 
   if (!verifyRequestOwnsSession(request, sessionId)) {
@@ -118,28 +163,42 @@ export async function DELETE(request: Request) {
     );
   }
 
-  await Promise.all([
-    upsertServerChatSession({
-      sessionId,
-      language: 'en',
-      lockedLang: '',
-      scriptPreference: 'en',
-      consent: true,
-      currentIntent: 'greeting',
-      orderDraftId: '',
-      turnCount: 0,
-    }),
-    upsertServerOrderDraft({
-      draftId: `draft_${sessionId}`,
-      sessionId,
-      state: 'cancelled',
-      priceQuoteVersion: 1,
-      expiresAt: Date.now(),
-    }),
-  ]);
+  try {
+    await Promise.all([
+      upsertServerChatSession({
+        sessionId,
+        language: 'en',
+        lockedLang: '',
+        scriptPreference: 'en',
+        consent: true,
+        currentIntent: 'greeting',
+        orderDraftId: '',
+        turnCount: 0,
+      }),
+      upsertServerOrderDraft({
+        draftId: `draft_${sessionId}`,
+        sessionId,
+        state: 'cancelled',
+        priceQuoteVersion: 1,
+        expiresAt: Date.now(),
+      }),
+      deleteSessionBrainMemory(sessionId),
+    ]);
 
-  return Response.json(
-    { ok: true, sessionId },
-    { status: 200, headers: { 'Cache-Control': 'no-store' } }
-  );
+    return Response.json(
+      { ok: true, sessionId },
+      { status: 200, headers: { 'Cache-Control': 'no-store' } }
+    );
+  } catch (err) {
+    if (err instanceof AdminSdkUnavailableError) {
+      return Response.json(
+        { ok: false, code: 'service_unavailable', error: 'Service temporarily unavailable.' },
+        { status: 503, headers: { 'Cache-Control': 'no-store' } }
+      );
+    }
+    return Response.json(
+      { ok: false, error: 'Failed to reset session.' },
+      { status: 500, headers: { 'Cache-Control': 'no-store' } }
+    );
+  }
 }

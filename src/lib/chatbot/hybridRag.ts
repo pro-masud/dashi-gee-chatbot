@@ -458,7 +458,7 @@ export const CURATED_PRODUCT_KNOWLEDGE_PACK: CuratedStarterFaqEntry[] = [
   {
     question: 'আপনারা কোন ধরনের জারে ঘি দেন?',
     answer:
-      'হ্যাঁ, আমাদের ২৫০ গ্রাম, ৫০০ গ্রাম এবং ১ কেজি—তিনটি সাইজই সিল করা বয়ামে প্যাকেজ করা হয়।',
+      'হ্যাঁ, আমাদের ৫০০ গ্রাম এবং ১ কেজি—দুটি সাইজই সিল করা বয়ামে প্যাকেজ করা হয়।',
     lang: 'bn',
     category: 'Packaging & Quality',
     active: false,
@@ -467,9 +467,9 @@ export const CURATED_PRODUCT_KNOWLEDGE_PACK: CuratedStarterFaqEntry[] = [
     draftNotice: 'Draft starter pack – owner review required',
   },
   {
-    question: 'Which jar size should I choose — 250g, 500g, or 1kg?',
+    question: 'Which jar size should I choose — 500g or 1kg?',
     answer:
-      '250g is convenient for trying out or smaller kitchens, 500g suits regular family use, and 1kg is suited for larger households or frequent cooking.',
+      '500g suits regular family use or trying out, and 1kg is suited for larger households or frequent cooking.',
     lang: 'both',
     category: 'Size Recommendation',
     active: false,

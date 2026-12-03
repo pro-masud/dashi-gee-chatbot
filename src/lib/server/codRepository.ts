@@ -1,9 +1,5 @@
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
-import {
-  AdminSdkUnavailableError,
-  getAdminDb,
-  isAdminSdkCredentialOrIamError,
-} from '../firebaseAdmin';
+import { runAdminDbTask } from '../firebaseAdmin';
 import {
   evaluateSettlement,
   outstandingCollected,
@@ -33,11 +29,8 @@ export interface SettlementRecord {
 
 type Actor = { email: string; uid: string };
 
-function wrap<T>(fn: () => Promise<T>): Promise<T> {
-  return fn().catch((err) => {
-    if (isAdminSdkCredentialOrIamError(err)) throw new AdminSdkUnavailableError();
-    throw err;
-  });
+function wrap<T>(fn: (db: FirebaseFirestore.Firestore) => Promise<T>): Promise<T> {
+  return runAdminDbTask(fn);
 }
 
 function tsToIso(v: unknown): string {
@@ -78,8 +71,8 @@ const COD_FIELDS = [
 export async function listCodOrders(
   max = COD_ORDER_MAX
 ): Promise<{ orders: CodOrderInput[]; truncated: boolean }> {
-  return wrap(async () => {
-    const query = getAdminDb()
+  return wrap(async (db) => {
+    const query = db
       .collection('orders')
       .orderBy('createdAt', 'desc')
       .select(...COD_FIELDS);
@@ -92,8 +85,8 @@ export async function listCodOrders(
 }
 
 export async function listSettlements(limit = 50): Promise<SettlementRecord[]> {
-  return wrap(async () => {
-    const snap = await getAdminDb().collection('cod_settlements').orderBy('createdAtIso', 'desc').limit(limit).get();
+  return wrap(async (db) => {
+    const snap = await db.collection('cod_settlements').orderBy('createdAtIso', 'desc').limit(limit).get();
     return snap.docs.map((doc) => doc.data() as SettlementRecord);
   });
 }
@@ -109,8 +102,7 @@ export type CreateSettlementResult =
  *  - exact amount match settles the orders; any difference marks them disputed
  */
 export async function createSettlement(input: SettlementInput, actor: Actor): Promise<CreateSettlementResult> {
-  return wrap(async () => {
-    const db = getAdminDb();
+  return wrap(async (db) => {
     const id = settlementDocId(input.courier, input.reference);
     const settlementRef = db.collection('cod_settlements').doc(id);
     const orderRefs = input.orderNumbers.map((n) => db.collection('orders').doc(n));

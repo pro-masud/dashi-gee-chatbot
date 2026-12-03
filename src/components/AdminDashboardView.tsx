@@ -389,8 +389,8 @@ export function AdminDashboardView({
         if (whRes?.ok) {
           setWebhookInfo(await whRes.json());
         }
+        await loadRefillReminders();
       }
-      await loadRefillReminders();
     } catch (err) {
       console.error('Failed loading admin workspace:', err);
     } finally {
@@ -419,25 +419,6 @@ export function AdminDashboardView({
     if (isAdmin && user) {
       loadAdminWorkspace();
     }
-  }, [isAdmin, user]);
-
-  // Which sections may this person use? (Convenience only — every server API enforces it again.)
-  useEffect(() => {
-    if (!isAdmin || !user) return;
-    let cancelled = false;
-    (async () => {
-      try {
-        const token = await user.getIdToken();
-        const res = await fetch('/api/admin/me', { headers: { Authorization: `Bearer ${token}` } });
-        const data = await res.json().catch(() => ({}));
-        if (!cancelled && res.ok && data.ok && Array.isArray(data.permissions)) setMyPerms(data.permissions);
-      } catch {
-        // keep the default (menu shown); the server still enforces permissions
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
   }, [isAdmin, user]);
 
   // Optional sound preference (only ever turned on by a click, so browsers allow audio).
@@ -542,13 +523,12 @@ export function AdminDashboardView({
     setSavingSettings(true);
     setSettingsSavedMsg('');
 
-    const p250 = Number(draftSettings.price250g || 0);
     const p500 = Number(draftSettings.price500g || 0);
     const p1k = Number(draftSettings.price1kg || 0);
 
-    if (p250 <= 0 || p500 <= 0 || p1k <= 0) {
+    if (p500 <= 0 || p1k <= 0) {
       setSettingsSavedMsg(
-        '২৫০ গ্রাম, ৫০০ গ্রাম ও ১ কেজির মূল্য অবশ্যই ০-এর বেশি হতে হবে। (Prices must be greater than 0).'
+        '৫০০ গ্রাম ও ১ কেজির মূল্য অবশ্যই ০-এর বেশি হতে হবে। (Prices must be greater than 0).'
       );
       setSavingSettings(false);
       return;
@@ -557,10 +537,8 @@ export function AdminDashboardView({
     try {
       const confirmedMap: Record<string, boolean> = {
         ...(draftSettings.ownerConfirmedFields || {}),
-        price250g: p250 > 0,
         price500g: p500 > 0,
         price1kg: p1k > 0,
-        stock250g: draftSettings.stock250g >= 0,
         stock500g: draftSettings.stock500g >= 0,
         stock1kg: draftSettings.stock1kg >= 0,
         // A charge of 0 is "not set" unless the zone was marked free.
@@ -580,7 +558,6 @@ export function AdminDashboardView({
 
       const settingsToSave: StoreSettingsDoc = {
         ...draftSettings,
-        price250g: p250,
         price500g: p500,
         price1kg: p1k,
         ownerConfirmedFields: confirmedMap,
@@ -1155,7 +1132,6 @@ export function AdminDashboardView({
   const pendingReviewCount = reviews.filter((r) => r.status === 'pending').length;
   const lowStockVariants = (
     [
-      ['250g', settings.stock250g],
       ['500g', settings.stock500g],
       ['1kg', settings.stock1kg],
     ] as [string, number][]
@@ -2335,13 +2311,13 @@ export function AdminDashboardView({
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             <Card
               title="Jar pricing & stock"
-              description="One product, three sizes."
+              description="One product, two sizes."
               action={<HelpInfoButton section="store_pricing_stock" />}
               bodyClassName="space-y-3 p-5"
             >
-              {(['250g', '500g', '1kg'] as const).map((w) => {
-                const priceKey = w === '250g' ? 'price250g' : w === '500g' ? 'price500g' : 'price1kg';
-                const stockKey = w === '250g' ? 'stock250g' : w === '500g' ? 'stock500g' : 'stock1kg';
+              {(['500g', '1kg'] as const).map((w) => {
+                const priceKey = w === '500g' ? 'price500g' : 'price1kg';
+                const stockKey = w === '500g' ? 'stock500g' : 'stock1kg';
                 const stock = Number(draftSettings[stockKey]);
                 return (
                   <div
@@ -2768,8 +2744,8 @@ export function AdminDashboardView({
                 <input
                   id="bc-field-8"
                   type="number"
-                  min={1}
-                  max={50}
+                  min={0}
+                  max={40}
                   value={couponDraft.discountPct}
                   onChange={(e) =>
                     setCouponDraft({ ...couponDraft, discountPct: Number(e.target.value) })
@@ -2794,7 +2770,7 @@ export function AdminDashboardView({
                 />
               </div>
               <div>
-                <label htmlFor="bc-field-10" className="text-[#635647]">Expires At (ISO, optional)</label>
+                <label htmlFor="bc-field-10" className="text-[#635647]">Expires At (YYYY-MM-DD, optional)</label>
                 <input
                   id="bc-field-10"
                   type="text"
@@ -2802,7 +2778,7 @@ export function AdminDashboardView({
                   onChange={(e) =>
                     setCouponDraft({ ...couponDraft, expiresAt: e.target.value })
                   }
-                  placeholder="2027-12-31T23:59:59Z"
+                  placeholder="2027-12-31"
                   className="mt-1 w-full rounded border border-[rgba(30,23,16,0.18)] px-3 py-2 font-mono text-base sm:text-xs"
                 />
               </div>

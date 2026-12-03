@@ -1,7 +1,7 @@
-import { timingSafeEqual } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { verifyServerAdminToken } from '../../../../src/lib/chatbot/firestoreRest';
 import { AdminSdkUnavailableError } from '../../../../src/lib/firebaseAdmin';
+import { isAdminAuthUnavailableReason } from '../../../../src/lib/server/adminApi';
 import {
   buildAndPublishDailySummaryEvent,
   processNotificationQueue,
@@ -10,18 +10,19 @@ import { getNotificationQueueStats } from '../../../../src/lib/notifications/sto
 import { getDiscordReadiness } from '../../../../src/lib/integrations/discordWebhook';
 import { getTelegramReadiness } from '../../../../src/lib/integrations/telegramBot';
 import { getWhatsAppCloudReadiness } from '../../../../src/lib/integrations/whatsappCloud';
+import {
+  readJsonObjectBody,
+  timingSafeSecretHashEqual,
+} from '../../../../src/lib/server/requestSecurity';
 
 export const dynamic = 'force-dynamic';
 
-function timingSafeSecretEqual(provided: string, expected: string): boolean {
-  if (!provided || !expected) return false;
-  const a = Buffer.from(provided, 'utf8');
-  const b = Buffer.from(expected, 'utf8');
-  if (a.length !== b.length) return false;
-  return timingSafeEqual(a, b);
+function finiteNumberOr(value: unknown, fallback = 0): number {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : fallback;
 }
 
-async function authorizeWorkerOrAdmin(request: Request): Promise<{ ok: boolean; actor: string }> {
+async function authorizeWorkerOrAdmin(request: Request): Promise<{ ok: boolean; actor: string; unavailable?: boolean }> {
   const configuredSecrets = [
     String(process.env.NOTIFICATION_WORKER_SECRET || '').trim(),
     String(process.env.CRON_SECRET || '').trim(),
@@ -33,8 +34,8 @@ async function authorizeWorkerOrAdmin(request: Request): Promise<{ ok: boolean; 
 
   for (const secret of configuredSecrets) {
     if (
-      (headerSecret && timingSafeSecretEqual(headerSecret, secret)) ||
-      (bearerValue && timingSafeSecretEqual(bearerValue, secret))
+      (headerSecret && timingSafeSecretHashEqual(headerSecret, secret)) ||
+      (bearerValue && timingSafeSecretHashEqual(bearerValue, secret))
     ) {
       return { ok: true, actor: 'scheduled_worker' };
     }
@@ -45,6 +46,9 @@ async function authorizeWorkerOrAdmin(request: Request): Promise<{ ok: boolean; 
     if (admin.ok) {
       return { ok: true, actor: admin.email };
     }
+    if (isAdminAuthUnavailableReason(admin.reason)) {
+      return { ok: false, actor: '', unavailable: true };
+    }
   }
 
   return { ok: false, actor: '' };
@@ -53,6 +57,12 @@ async function authorizeWorkerOrAdmin(request: Request): Promise<{ ok: boolean; 
 export async function GET(request: Request) {
   const auth = await authorizeWorkerOrAdmin(request);
   if (!auth.ok) {
+    if (auth.unavailable) {
+      return NextResponse.json(
+        { ok: false, code: 'admin_sdk_unavailable', error: 'Server database access is unavailable.' },
+        { status: 503, headers: { 'Cache-Control': 'no-store' } }
+      );
+    }
     return NextResponse.json(
       { ok: false, code: 'unauthorized', error: 'Worker secret or Admin Bearer token required.' },
       { status: 401, headers: { 'Cache-Control': 'no-store' } }
@@ -97,7 +107,14 @@ export async function POST(request: Request) {
     );
   }
 
-  const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+  const parsedBody = await readJsonObjectBody(request, { allowEmpty: true });
+  if (!parsedBody.ok) {
+    return NextResponse.json(
+      { ok: false, code: parsedBody.code, error: parsedBody.error },
+      { status: parsedBody.status, headers: { 'Cache-Control': 'no-store' } }
+    );
+  }
+  const body = parsedBody.body;
   const action = String(body.action || 'process_queue').trim().toLowerCase();
 
   try {
@@ -105,10 +122,10 @@ export async function POST(request: Request) {
       const stats = await getNotificationQueueStats();
       const result = await buildAndPublishDailySummaryEvent(
         {
-          totalOrders: Number(body.totalOrders || 0),
-          pendingOrders: Number(body.pendingOrders || 0),
-          revenueBdt: Number(body.revenueBdt || 0),
-          openTickets: Number(body.openTickets || 0),
+          totalOrders: finiteNumberOr(body.totalOrders, 0),
+          pendingOrders: finiteNumberOr(body.pendingOrders, 0),
+          revenueBdt: finiteNumberOr(body.revenueBdt, 0),
+          openTickets: finiteNumberOr(body.openTickets, 0),
           deadLetterNotifications: stats.deadLetter,
           force: body.force === true,
         },
@@ -120,7 +137,8 @@ export async function POST(request: Request) {
       );
     }
 
-    const limit = Math.min(50, Math.max(1, Number(body.limit || 25)));
+    const rawLimit = Number(body.limit);
+    const limit = Math.min(50, Math.max(1, Number.isFinite(rawLimit) && rawLimit > 0 ? Math.floor(rawLimit) : 25));
     const outcomes = await processNotificationQueue({ limit });
     const stats = await getNotificationQueueStats();
 

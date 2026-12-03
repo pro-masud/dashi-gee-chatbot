@@ -3,6 +3,7 @@ import { normalizeBangladeshPhone } from '../../../../src/lib/leads/leads';
 import { roleHasPermission } from '../../../../src/lib/auth/permissions';
 import { handleAdminError, jsonError, jsonOk, requireAdmin } from '../../../../src/lib/server/adminApi';
 import { listAllOrdersForAdmin, readCustomerNotes, saveCustomerNote } from '../../../../src/lib/server/ordersAdminRepository';
+import { readJsonObjectBody } from '../../../../src/lib/server/requestSecurity';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,10 +30,12 @@ export async function GET(request: Request) {
 export async function PATCH(request: Request) {
   const auth = await requireAdmin(request, { mutation: true, permission: 'orders.update' });
   if ('response' in auth) return auth.response;
-  const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
-  const phone = normalizeBangladeshPhone(String(body?.phone || ''));
+  const parsedBody = await readJsonObjectBody(request);
+  if (!parsedBody.ok) return jsonError(parsedBody.error, parsedBody.status, parsedBody.code);
+  const body = parsedBody.body;
+  const phone = normalizeBangladeshPhone(String(body.phone || ''));
   if (!/^01[3-9]\d{8}$/.test(phone)) return jsonError('Invalid phone number.', 400);
-  const note = String(body?.note ?? '').replace(/<[^>]*>/g, '').trim().slice(0, 600);
+  const note = String(body.note ?? '').replace(/<[^>]*>/g, '').trim().slice(0, 600);
   try {
     await saveCustomerNote(phone, note, auth.actor);
     return jsonOk({ phone, note });

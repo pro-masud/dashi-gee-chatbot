@@ -90,6 +90,8 @@ export function CustomersPanel({ getIdToken }: { getIdToken: () => Promise<strin
       }
       setNotes((n) => ({ ...n, [selected.phone]: { note: data.note || '', updatedAtIso: new Date().toISOString(), updatedBy: 'you' } }));
       setMsg('Saved.');
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : 'Could not save note.');
     } finally {
       setSaving(false);
     }

@@ -56,7 +56,7 @@ export interface KnowledgeSourceRef {
 }
 
 export interface ProductCardItem {
-  weight: '250g' | '500g' | '1kg';
+  weight: '500g' | '1kg';
   labelEn: string;
   labelBn: string;
   priceBdt: number;
@@ -180,7 +180,7 @@ export const DEFAULT_CHATBOT_CONFIG: ChatbotConfigDoc = {
   founderInfo:
     'Crafted in partnership with Pabna dairy households using earthen-pot fermentation and wooden bilona churning.',
   productDescription:
-    'Single-origin Pabna cow ghee churned by traditional wooden bilona from whole cultured curd and sealed in sealed jars (250g, 500g, and 1kg sizes).',
+    'Single-origin Pabna cow ghee churned by traditional wooden bilona from whole cultured curd and sealed in sealed jars (500g and 1kg sizes).',
   ingredients:
     'Clarified cultured cow milkfat. No added vegetable oil, vanaspati, or artificial colour.',
   taste: 'Rich, clean, nutty traditional Bengali cow ghee flavour.',
@@ -319,9 +319,8 @@ export type OrderDraftState =
 export interface OrderDraftDoc {
   draftId: string;
   sessionId: string;
-  weight?: '250g' | '500g' | '1kg';
+  weight?: '500g' | '1kg';
   qty?: number;
-  qty250g?: number;
   qty500g?: number;
   qty1kg?: number;
   customerName?: string;
@@ -572,7 +571,7 @@ export interface RefillReminderDoc {
   orderNumber: string;
   phone: string;
   customerName?: string;
-  weight?: '250g' | '500g' | '1kg';
+  weight?: '500g' | '1kg';
   intervalDays: 30 | 45 | 60 | 90;
   status: 'active' | 'paused' | 'opted_out';
   consentGranted: boolean;
@@ -648,7 +647,6 @@ export interface ChatActionItem {
   value: string;
   href?: string;
   reorderData?: {
-    qty250g: number;
     qty500g: number;
     qty1kg: number;
     totalBdt: number;
@@ -663,7 +661,7 @@ export type OrderStatePhase =
   | 'failed';
 
 export interface OrderVariantSummaryLine {
-  weight: '250g' | '500g' | '1kg';
+  weight: '500g' | '1kg';
   qty: number;
   unitPriceBdt: number;
   lineSubtotalBdt: number;
@@ -673,7 +671,6 @@ export interface OrderSummaryCard {
   productName: string;
   weight: string;
   qty: number;
-  qty250g?: number;
   qty500g?: number;
   qty1kg?: number;
   variantLines?: OrderVariantSummaryLine[];
@@ -752,7 +749,7 @@ export interface ChatMessageItem {
 }
 
 export const PROTECTED_CORE_RULES_SUMMARY = [
-  'Single-Product Restriction: Only Deshi Gee (250g, 500g, 1kg) may be discussed.',
+  'Single-Product Restriction: Only Deshi Gee (500g, 1kg) may be discussed.',
   'Strict Domain Lock: Off-topic questions (politics, religion, coding, general AI, competitors) are politely refused.',
   'Live Database Truth: Prices, stock, delivery fees, contact details, and order status come strictly from Firestore.',
   'Zero Hallucination & Claims Guard: No invented discounts, lab/medical/A2/organic claims unless listed in Approved Claims.',

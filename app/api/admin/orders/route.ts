@@ -33,7 +33,11 @@ export async function GET(request: Request) {
       return jsonOk({ paymentProofData: await readPaymentProof(proofFor) });
     }
     if (after && !/^DG-[0-9]{4,8}$/.test(after)) return jsonError('Invalid order number.', 400);
-    const [orders, totalCount] = await Promise.all([listOrdersForAdmin(limit, after), countOrders()]);
+    const includeFinancials = roleHasPermission(auth.actor.role, 'finance.view');
+    const [orders, totalCount] = await Promise.all([
+      listOrdersForAdmin(limit, after, { includeFinancials }),
+      countOrders(),
+    ]);
     return jsonOk({ orders, totalCount, hasMore: orders.length >= limit });
   } catch (err) {
     return handleAdminError(err);

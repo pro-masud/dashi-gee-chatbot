@@ -12,16 +12,19 @@ import {
   collection as clientCollection,
   query as clientQuery,
   limit as clientLimit,
+  orderBy as clientOrderBy,
   where as clientWhere,
   writeBatch as clientWriteBatch,
   serverTimestamp as clientServerTimestamp,
   type Firestore as ClientFirestore,
+  type QueryConstraint as ClientQueryConstraint,
 } from 'firebase/firestore/lite';
 import firebaseConfig from '../../../firebase-applet-config.json';
 import {
   ADMIN_DATABASE_ID,
   ADMIN_PROJECT_ID,
   AdminSdkUnavailableError,
+  ensureAdminSdkAdcReady,
   getAdminDb,
   getAdminSdkTestAvailabilityOverride,
   getCachedAdcAvailability,
@@ -38,7 +41,11 @@ import {
   isSafeCourierTrackingUrl,
   timingSafeHexEqual,
 } from './requestSecurity';
-import type { TrackingRecord } from '../storeTypes';
+import {
+  DEFAULT_STORE_SETTINGS,
+  type OrderRecord,
+  type TrackingRecord,
+} from '../storeTypes';
 import {
   isTestProcessRuntime,
   LiveFirestoreWriteBlockedInTestError,
@@ -205,6 +212,20 @@ if (!globalAdminStore.__deshiGeeTrackingTokenMap) {
   globalAdminStore.__deshiGeeTrackingTokenMap = new Map();
 }
 const recentTrackingTokenMap = globalAdminStore.__deshiGeeTrackingTokenMap;
+const MAX_RECENT_TRACKING_TOKENS = 2000;
+
+function rememberTrackingTokenLookup(hash: string, lookupId: string): void {
+  if (!hash || !lookupId) return;
+  if (recentTrackingTokenMap.has(hash)) {
+    recentTrackingTokenMap.delete(hash);
+  }
+  while (recentTrackingTokenMap.size >= MAX_RECENT_TRACKING_TOKENS) {
+    const oldest = recentTrackingTokenMap.keys().next().value;
+    if (!oldest) break;
+    recentTrackingTokenMap.delete(oldest);
+  }
+  recentTrackingTokenMap.set(hash, lookupId);
+}
 
 function getAdcStatus(): boolean | null {
   return getCachedAdcAvailability();
@@ -300,7 +321,7 @@ export function buildClientBatchWrite(
     if (!op.updateTransforms?.length) {
       cleanFields.updatedAt = serverTimeSentinel;
     }
-    const allowed = ['stock250g', 'stock500g', 'stock1kg', 'lastOrderNumber', 'updatedAt'];
+    const allowed = ['stock500g', 'stock1kg', 'lastOrderNumber', 'updatedAt'];
     for (const k of Object.keys(cleanFields)) {
       if (!allowed.includes(k)) delete cleanFields[k];
     }
@@ -348,7 +369,7 @@ async function executeClientBatchCommit(writes: FsWriteOp[]): Promise<AdminCommi
 
       if (plan.capturedTrackingTokenHash && plan.relPath.startsWith('order_tracking/')) {
         const lookupId = plan.relPath.slice('order_tracking/'.length);
-        recentTrackingTokenMap.set(plan.capturedTrackingTokenHash, lookupId);
+        rememberTrackingTokenLookup(plan.capturedTrackingTokenHash, lookupId);
       }
 
       if (plan.mode === 'delete') {
@@ -384,7 +405,7 @@ export async function executeAdminFirestoreCommit(
   ensureLiveWriteAllowedInTest('executeAdminFirestoreCommit');
   ensureAdminAvailable();
 
-  if (isAdcAvailableFastCheck() === false) {
+  if (isAdcAvailableFastCheck() === false || !(await ensureAdminSdkAdcReady())) {
     if (getAdminSdkTestAvailabilityOverride() === false) {
       throw new AdminSdkUnavailableError('Admin SDK commit unavailable (fail-closed test override).');
     }
@@ -394,24 +415,48 @@ export async function executeAdminFirestoreCommit(
   try {
     const db = getAdminDb();
     const txPromise = db.runTransaction(async (tx) => {
-      // Phase 1: Read all documents that carry preconditions before any write.
-      const precheckedRefs: Array<{
-        op: FsWriteOp;
-        path: string;
-        snap?: FirebaseFirestore.DocumentSnapshot;
-      }> = [];
+      // Phase 1: Batch-read all documents carrying preconditions in one parallel round-trip
+      // instead of sequential tx.get() calls per document.
+      const opsWithPaths: Array<{ op: FsWriteOp; path: string }> = [];
+      const uniquePaths: string[] = [];
+      const uniquePathSet = new Set<string>();
 
       for (const op of writes) {
         const targetName = op.update?.name || op.delete || '';
         const relPath = extractRelativeDocPath(targetName);
         if (!relPath) continue;
-        if (op.currentDocument) {
-          const snap = await tx.get(db.doc(relPath));
-          precheckedRefs.push({ op, path: relPath, snap });
-        } else {
-          precheckedRefs.push({ op, path: relPath });
+        opsWithPaths.push({ op, path: relPath });
+        if (op.currentDocument && !uniquePathSet.has(relPath)) {
+          uniquePathSet.add(relPath);
+          uniquePaths.push(relPath);
         }
       }
+
+      const refsToFetch = uniquePaths.map((p) => db.doc(p));
+      const txWithGetAll = tx as FirebaseFirestore.Transaction & {
+        getAll?: (...refs: FirebaseFirestore.DocumentReference[]) => Promise<FirebaseFirestore.DocumentSnapshot[]>;
+      };
+      const snaps =
+        refsToFetch.length === 0
+          ? []
+          : typeof txWithGetAll.getAll === 'function'
+            ? await txWithGetAll.getAll(...refsToFetch)
+            : await Promise.all(refsToFetch.map((ref) => tx.get(ref)));
+
+      const snapByPath = new Map<string, FirebaseFirestore.DocumentSnapshot>();
+      for (let i = 0; i < uniquePaths.length; i++) {
+        snapByPath.set(uniquePaths[i], snaps[i]);
+      }
+
+      const precheckedRefs: Array<{
+        op: FsWriteOp;
+        path: string;
+        snap?: FirebaseFirestore.DocumentSnapshot;
+      }> = opsWithPaths.map(({ op, path: relPath }) => ({
+        op,
+        path: relPath,
+        snap: op.currentDocument ? snapByPath.get(relPath) : undefined,
+      }));
 
       // Phase 2: Validate preconditions.
       for (const item of precheckedRefs) {
@@ -480,6 +525,214 @@ export async function executeAdminFirestoreCommit(
   }
 }
 
+export interface DirectAdminOrderTxInput {
+  order: Omit<OrderRecord, 'createdAt' | 'updatedAt'> & { trackingTokenHash?: string };
+  trackingPayload: Omit<TrackingRecord, 'updatedAt'>;
+  auditId: string;
+  tokenMeta?: { tokenId: string; sessionId: string; idemKey: string };
+  fingerprintHash?: string;
+}
+
+export interface DirectAdminOrderTxResult {
+  ok: boolean;
+  error?: string;
+  conflict?: boolean;
+  orderNumberCollision?: boolean;
+  outOfStock?: boolean;
+  couponExhausted?: boolean;
+  serviceUnavailable?: boolean;
+  existingOrderNumber?: string;
+  fallbackClientRequired?: boolean;
+  nextStock?: { stock500g: number; stock1kg: number };
+}
+
+function stripUndefinedFields(obj: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (v !== undefined) {
+      out[k] = v;
+    }
+  }
+  return out;
+}
+
+/**
+ * Single-round-trip Admin SDK transaction for order creation:
+ * - Batch-reads order, tracking, store_settings, coupon, token, and idempotency docs in ONE `tx.getAll`.
+ * - Eliminates redundant pre-transaction `store_settings`/`coupons` fetches and stale `updateTime` retries.
+ */
+export async function executeDirectAdminOrderTransaction(
+  input: DirectAdminOrderTxInput
+): Promise<DirectAdminOrderTxResult> {
+  ensureAdminAvailable();
+  ensureLiveWriteAllowedInTest('executeDirectAdminOrderTransaction');
+
+  if (isAdcAvailableFastCheck() === false || !(await ensureAdminSdkAdcReady())) {
+    if (getAdminSdkTestAvailabilityOverride() === false) {
+      throw new AdminSdkUnavailableError('Admin SDK order transaction unavailable (fail-closed test override).');
+    }
+    return { ok: false, fallbackClientRequired: true };
+  }
+
+  const { order, trackingPayload, auditId, tokenMeta, fingerprintHash } = input;
+  const cleanCoupon = String(order.couponCode || '').trim().toUpperCase();
+
+  try {
+    const db = getAdminDb();
+    const orderRef = db.doc(`orders/${order.orderNumber}`);
+    const trackingRef = db.doc(`order_tracking/${order.orderNumber}_${order.phone}`);
+    const storeRef = db.doc('store_settings/main');
+    const couponRef = cleanCoupon ? db.doc(`coupons/${encodeURIComponent(cleanCoupon)}`) : null;
+    const usedTokenRef = tokenMeta ? db.doc(`chatbot_used_tokens/${tokenMeta.tokenId}`) : null;
+    const idemRef = tokenMeta ? db.doc(`chatbot_order_idempotency/${tokenMeta.idemKey}`) : null;
+
+    const txPromise = db.runTransaction(async (tx) => {
+      const refsToRead: FirebaseFirestore.DocumentReference[] = [orderRef, trackingRef, storeRef];
+      if (couponRef) refsToRead.push(couponRef);
+      if (usedTokenRef) refsToRead.push(usedTokenRef);
+      if (idemRef) refsToRead.push(idemRef);
+
+      const txWithGetAll = tx as FirebaseFirestore.Transaction & {
+        getAll?: (...refs: FirebaseFirestore.DocumentReference[]) => Promise<FirebaseFirestore.DocumentSnapshot[]>;
+      };
+      const snaps =
+        typeof txWithGetAll.getAll === 'function'
+          ? await txWithGetAll.getAll(...refsToRead)
+          : await Promise.all(refsToRead.map((r) => tx.get(r)));
+
+      let idx = 0;
+      const orderSnap = snaps[idx++];
+      const trackingSnap = snaps[idx++];
+      const storeSnap = snaps[idx++];
+      const couponSnap = couponRef ? snaps[idx++] : null;
+      const usedTokenSnap = usedTokenRef ? snaps[idx++] : null;
+      const idemSnap = idemRef ? snaps[idx++] : null;
+
+      if (idemSnap?.exists) {
+        const existingOrderNumber = String(idemSnap.data()?.orderNumber || '').trim() || undefined;
+        return { ok: false, conflict: true, existingOrderNumber, error: 'ALREADY_EXISTS' };
+      }
+      if (usedTokenSnap?.exists) {
+        return { ok: false, conflict: true, error: 'TOKEN_ALREADY_USED' };
+      }
+      if (orderSnap.exists || trackingSnap.exists) {
+        return { ok: false, conflict: true, orderNumberCollision: true, error: 'ORDER_NUMBER_COLLISION' };
+      }
+
+      let nextStock: { stock500g: number; stock1kg: number } | undefined;
+      if (storeSnap.exists) {
+        const storeData = storeSnap.data() || {};
+        const s500 = Number(storeData.stock500g ?? DEFAULT_STORE_SETTINGS.stock500g);
+        const s1k = Number(storeData.stock1kg ?? DEFAULT_STORE_SETTINGS.stock1kg);
+        if (s500 < order.qty500g || s1k < order.qty1kg) {
+          return { ok: false, conflict: true, outOfStock: true, error: 'INSUFFICIENT_STOCK' };
+        }
+        nextStock = {
+          stock500g: s500 - order.qty500g,
+          stock1kg: s1k - order.qty1kg,
+        };
+      }
+
+      let nextUsedCount: number | undefined;
+      if (couponRef && couponSnap?.exists) {
+        const couponData = couponSnap.data() || {};
+        const used = Number(couponData.usedCount ?? 0);
+        const maxUses = Number(couponData.maxUses ?? 0);
+        const active = couponData.active !== false;
+        if (!active || (maxUses > 0 && used >= maxUses)) {
+          return {
+            ok: false,
+            conflict: true,
+            couponExhausted: true,
+            error: 'COUPON_USAGE_LIMIT_REACHED',
+          };
+        }
+        nextUsedCount = used + 1;
+      }
+
+      tx.set(orderRef, {
+        ...stripUndefinedFields(order as unknown as Record<string, unknown>),
+        createdAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+      tx.set(trackingRef, {
+        ...stripUndefinedFields(trackingPayload as unknown as Record<string, unknown>),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+      tx.set(db.doc(`order_audit_logs/${auditId}`), {
+        orderNumber: order.orderNumber,
+        action: 'created',
+        actorType: 'system',
+        summary: `Order created (${order.itemsSummary}, total ৳${order.totalBdt}).`.slice(0, 300),
+        nextStatus: order.status,
+        nextTotalBdt: order.totalBdt,
+        createdAt: FieldValue.serverTimestamp(),
+      });
+
+      if (nextStock) {
+        tx.set(
+          storeRef,
+          {
+            ...nextStock,
+            lastOrderNumber: order.orderNumber,
+            updatedAt: FieldValue.serverTimestamp(),
+          },
+          { merge: true }
+        );
+      }
+
+      if (couponRef && nextUsedCount !== undefined) {
+        tx.set(couponRef, { usedCount: nextUsedCount }, { merge: true });
+      }
+
+      if (usedTokenRef && idemRef && tokenMeta) {
+        tx.set(usedTokenRef, {
+          orderNumber: order.orderNumber,
+          sessionId: tokenMeta.sessionId.slice(0, 64),
+          createdAt: FieldValue.serverTimestamp(),
+        });
+        tx.set(idemRef, {
+          orderNumber: order.orderNumber,
+          createdAt: FieldValue.serverTimestamp(),
+        });
+      }
+
+      if (fingerprintHash) {
+        tx.set(
+          db.doc(`order_fingerprints/${fingerprintHash}`),
+          {
+            orderNumber: order.orderNumber,
+            createdAtMs: Date.now(),
+            expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+            updatedAt: FieldValue.serverTimestamp(),
+          },
+          { merge: true }
+        );
+      }
+
+      return { ok: true, nextStock };
+    });
+
+    const txRes = await withAdminSdkTimeout(txPromise, 2500);
+    setAdcStatus(true);
+    return txRes;
+  } catch (err) {
+    if (isAdminSdkCredentialOrIamError(err) || (err instanceof Error && err.message.includes('NO_ADC'))) {
+      setAdcStatus(false);
+      if (getAdminSdkTestAvailabilityOverride() === false) {
+        throw new AdminSdkUnavailableError(
+          err instanceof Error ? err.message : 'Admin SDK order transaction unavailable'
+        );
+      }
+      return { ok: false, fallbackClientRequired: true };
+    }
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : String(err),
+    };
+  }
+}
+
 async function clientGetDocWithMeta(
   path: string
 ): Promise<{ data: Record<string, unknown>; updateTime?: string } | null> {
@@ -508,7 +761,7 @@ export async function adminGetDocumentWithMeta(
   if (isTestProcessRuntime() && !process.env.FIRESTORE_EMULATOR_HOST) {
     return null;
   }
-  if (isAdcAvailableFastCheck() === false) {
+  if (isAdcAvailableFastCheck() === false || !(await ensureAdminSdkAdcReady())) {
     if (getAdminSdkTestAvailabilityOverride() === false) {
       throw new AdminSdkUnavailableError('Admin SDK read unavailable (fail-closed test override).');
     }
@@ -571,7 +824,7 @@ export async function adminListCollection(
   if (isTestProcessRuntime() && !process.env.FIRESTORE_EMULATOR_HOST) {
     return [];
   }
-  if (isAdcAvailableFastCheck() === false) {
+  if (isAdcAvailableFastCheck() === false || !(await ensureAdminSdkAdcReady())) {
     if (getAdminSdkTestAvailabilityOverride() === false) {
       throw new AdminSdkUnavailableError('Admin SDK list unavailable (fail-closed test override).');
     }
@@ -610,12 +863,87 @@ const OP_MAP: Record<string, FirebaseFirestore.WhereFilterOp> = {
   IN: 'in',
 };
 
+function extractStructuredQueryFilters(
+  node: Record<string, unknown>,
+  out: Array<{ fieldPath: string; op: FirebaseFirestore.WhereFilterOp; val: unknown }>
+): void {
+  if (node.fieldFilter && typeof node.fieldFilter === 'object') {
+    const ff = node.fieldFilter as {
+      field?: { fieldPath?: string };
+      op?: string;
+      value?: FsValueWire;
+    };
+    const fieldPath = ff.field?.fieldPath;
+    const op = OP_MAP[String(ff.op || '')];
+    const val = decodeWireValue(ff.value);
+    if (fieldPath && op && val !== undefined) {
+      out.push({ fieldPath, op, val });
+    }
+  } else if (node.compositeFilter && typeof node.compositeFilter === 'object') {
+    const cf = node.compositeFilter as { filters?: Record<string, unknown>[] };
+    for (const child of cf.filters || []) {
+      extractStructuredQueryFilters(child, out);
+    }
+  }
+}
+
+async function clientRunStructuredQuery(
+  structuredQuery: Record<string, unknown>
+): Promise<Record<string, unknown>[]> {
+  try {
+    const fromArr = structuredQuery.from as Array<{ collectionId?: string }> | undefined;
+    const collectionId = fromArr?.[0]?.collectionId;
+    if (!collectionId) return [];
+
+    const clientDb = getFallbackClientDb();
+    const constraints: ClientQueryConstraint[] = [];
+    const parsedFilters: Array<{ fieldPath: string; op: FirebaseFirestore.WhereFilterOp; val: unknown }> = [];
+    if (structuredQuery.where && typeof structuredQuery.where === 'object') {
+      extractStructuredQueryFilters(structuredQuery.where as Record<string, unknown>, parsedFilters);
+    }
+    for (const f of parsedFilters) {
+      constraints.push(clientWhere(f.fieldPath, f.op, f.val));
+    }
+
+    const orderByArr = structuredQuery.orderBy as
+      | Array<{ field?: { fieldPath?: string }; direction?: string }>
+      | undefined;
+    if (orderByArr) {
+      for (const ob of orderByArr) {
+        if (ob.field?.fieldPath) {
+          constraints.push(
+            clientOrderBy(ob.field.fieldPath, ob.direction === 'DESCENDING' ? 'desc' : 'asc')
+          );
+        }
+      }
+    }
+
+    if (typeof structuredQuery.limit === 'number' && structuredQuery.limit > 0) {
+      constraints.push(clientLimit(structuredQuery.limit));
+    }
+
+    const snap = await clientGetDocs(clientQuery(clientCollection(clientDb, collectionId), ...constraints));
+    return snap.docs.map((d) => ({
+      id: d.id,
+      ...((normalizeAdminData(d.data() || {}) as Record<string, unknown>) || {}),
+    }));
+  } catch {
+    return [];
+  }
+}
+
 export async function adminRunStructuredQuery(
   structuredQuery: Record<string, unknown>
 ): Promise<Record<string, unknown>[]> {
   ensureAdminAvailable();
   if (isTestProcessRuntime() && !process.env.FIRESTORE_EMULATOR_HOST) {
     return [];
+  }
+  if (isAdcAvailableFastCheck() === false || !(await ensureAdminSdkAdcReady())) {
+    if (getAdminSdkTestAvailabilityOverride() === false) {
+      throw new AdminSdkUnavailableError('Admin SDK query unavailable (fail-closed test override).');
+    }
+    return clientRunStructuredQuery(structuredQuery);
   }
   try {
     const fromArr = structuredQuery.from as Array<{ collectionId?: string }> | undefined;
@@ -625,31 +953,12 @@ export async function adminRunStructuredQuery(
     const db = getAdminDb();
     let q: FirebaseFirestore.Query = db.collection(collectionId);
 
-    const applyFilter = (filter: Record<string, unknown>) => {
-      if (filter.fieldFilter && typeof filter.fieldFilter === 'object') {
-        const ff = filter.fieldFilter as {
-          field?: { fieldPath?: string };
-          op?: string;
-          value?: FsValueWire;
-        };
-        const fieldPath = ff.field?.fieldPath;
-        const op = OP_MAP[String(ff.op || '')];
-        const val = decodeWireValue(ff.value);
-        if (fieldPath && op && val !== undefined) {
-          q = q.where(fieldPath, op, val);
-        }
-      } else if (filter.compositeFilter && typeof filter.compositeFilter === 'object') {
-        const cf = filter.compositeFilter as {
-          filters?: Record<string, unknown>[];
-        };
-        for (const child of cf.filters || []) {
-          applyFilter(child);
-        }
-      }
-    };
-
+    const parsedFilters: Array<{ fieldPath: string; op: FirebaseFirestore.WhereFilterOp; val: unknown }> = [];
     if (structuredQuery.where && typeof structuredQuery.where === 'object') {
-      applyFilter(structuredQuery.where as Record<string, unknown>);
+      extractStructuredQueryFilters(structuredQuery.where as Record<string, unknown>, parsedFilters);
+    }
+    for (const f of parsedFilters) {
+      q = q.where(f.fieldPath, f.op, f.val);
     }
 
     const orderByArr = structuredQuery.orderBy as
@@ -670,16 +979,21 @@ export async function adminRunStructuredQuery(
       q = q.limit(structuredQuery.limit);
     }
 
-    const snap = await q.get();
+    const snap = await withAdminSdkTimeout(q.get(), 1500);
+    setAdcStatus(true);
     return snap.docs.map((d) => ({
       id: d.id,
       ...((normalizeAdminData(d.data() || {}) as Record<string, unknown>) || {}),
     }));
   } catch (err) {
-    if (isAdminSdkCredentialOrIamError(err)) {
-      throw new AdminSdkUnavailableError(
-        err instanceof Error ? err.message : 'Admin SDK query unavailable'
-      );
+    if (isAdminSdkCredentialOrIamError(err) || (err instanceof Error && err.message.includes('NO_ADC'))) {
+      setAdcStatus(false);
+      if (getAdminSdkTestAvailabilityOverride() === false) {
+        throw new AdminSdkUnavailableError(
+          err instanceof Error ? err.message : 'Admin SDK query unavailable'
+        );
+      }
+      return clientRunStructuredQuery(structuredQuery);
     }
     return [];
   }
@@ -782,6 +1096,7 @@ async function clientFindTrackingByToken(
     const storedHash = String(docData.trackingTokenHash || '');
     if (!timingSafeHexEqual(storedHash, targetHash)) return null;
     const docId = snap.docs[0].id;
+    rememberTrackingTokenLookup(targetHash, docId);
     const phonePart = docId.includes('_') ? docId.split('_').slice(1).join('_') : '';
     return sanitizePublicTrackingRecord(docData, phonePart);
   } catch {
@@ -799,7 +1114,7 @@ export async function adminFindTrackingByToken(
   if (clean.length < 24 || clean.length > 96) return null;
   ensureAdminAvailable();
   const targetHash = hashTrackingToken(clean);
-  if (isAdcAvailableFastCheck() === false) {
+  if (isAdcAvailableFastCheck() === false || !(await ensureAdminSdkAdcReady())) {
     if (getAdminSdkTestAvailabilityOverride() === false) {
       throw new AdminSdkUnavailableError('Admin SDK tracking lookup unavailable (fail-closed test override).');
     }
@@ -821,6 +1136,7 @@ export async function adminFindTrackingByToken(
     const storedHash = String(docData.trackingTokenHash || '');
     if (!timingSafeHexEqual(storedHash, targetHash)) return null;
     const docId = snap.docs[0].id;
+    rememberTrackingTokenLookup(targetHash, docId);
     const phonePart = docId.includes('_') ? docId.split('_').slice(1).join('_') : '';
     return sanitizePublicTrackingRecord(docData, phonePart);
   } catch (err) {
@@ -847,24 +1163,32 @@ export async function adminCreatePendingReview(input: {
 }): Promise<{ id: string }> {
   ensureLiveWriteAllowedInTest('adminCreatePendingReview');
   ensureAdminAvailable();
+  if (!(await ensureAdminSdkAdcReady())) {
+    throw new AdminSdkUnavailableError('Admin SDK review write unavailable');
+  }
   const id = `rev_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   try {
     const db = getAdminDb();
-    await db.collection('reviews').doc(id).set({
-      customerName: input.customerName.trim().slice(0, 80),
-      district: input.district.trim().slice(0, 80),
-      rating: Math.max(1, Math.min(5, Math.round(input.rating))),
-      comment: input.comment.trim().slice(0, 600),
-      orderNumber: input.orderNumber.trim().toUpperCase().slice(0, 20),
-      verifiedPurchase: false,
-      helpfulCount: 0,
-      photoData: input.photoData.slice(0, 180000),
-      status: 'pending',
-      createdAt: FieldValue.serverTimestamp(),
-    });
+    await withAdminSdkTimeout(
+      db.collection('reviews').doc(id).set({
+        customerName: input.customerName.trim().slice(0, 80),
+        district: input.district.trim().slice(0, 80),
+        rating: Math.max(1, Math.min(5, Math.round(input.rating))),
+        comment: input.comment.trim().slice(0, 600),
+        orderNumber: input.orderNumber.trim().toUpperCase().slice(0, 20),
+        verifiedPurchase: false,
+        helpfulCount: 0,
+        photoData: input.photoData.slice(0, 180000),
+        status: 'pending',
+        createdAt: FieldValue.serverTimestamp(),
+      }),
+      2000
+    );
+    setAdcStatus(true);
     return { id };
   } catch (err) {
     if (isAdminSdkCredentialOrIamError(err)) {
+      setAdcStatus(false);
       throw new AdminSdkUnavailableError(
         err instanceof Error ? err.message : 'Admin SDK review write unavailable'
       );
@@ -876,27 +1200,35 @@ export async function adminCreatePendingReview(input: {
 export async function adminIncrementReviewHelpfulAtomic(reviewId: string): Promise<boolean> {
   ensureLiveWriteAllowedInTest('adminIncrementReviewHelpfulAtomic');
   ensureAdminAvailable();
+  if (!(await ensureAdminSdkAdcReady())) {
+    throw new AdminSdkUnavailableError('Admin SDK helpful update unavailable');
+  }
   const cleanId = String(reviewId || '').trim();
   if (!/^[a-zA-Z0-9_-]{4,96}$/.test(cleanId)) return false;
   try {
     const db = getAdminDb();
     const ref = db.collection('reviews').doc(cleanId);
-    const updated = await db.runTransaction(async (tx) => {
-      const snap = await tx.get(ref);
-      if (!snap.exists || snap.data()?.status !== 'approved') return false;
-      tx.update(ref, {
-        helpfulCount: FieldValue.increment(1),
-      });
-      return true;
-    });
+    const updated = await withAdminSdkTimeout(
+      db.runTransaction(async (tx) => {
+        const snap = await tx.get(ref);
+        if (!snap.exists || snap.data()?.status !== 'approved') return false;
+        tx.update(ref, {
+          helpfulCount: FieldValue.increment(1),
+        });
+        return true;
+      }),
+      2000
+    );
+    setAdcStatus(true);
     return updated;
   } catch (err) {
     if (isAdminSdkCredentialOrIamError(err)) {
+      setAdcStatus(false);
       throw new AdminSdkUnavailableError(
         err instanceof Error ? err.message : 'Admin SDK helpful update unavailable'
       );
     }
-    return false;
+    throw err;
   }
 }
 
@@ -906,21 +1238,29 @@ export async function adminSubscribeNewsletter(
 ): Promise<{ id: string }> {
   ensureLiveWriteAllowedInTest('adminSubscribeNewsletter');
   ensureAdminAvailable();
+  if (!(await ensureAdminSdkAdcReady())) {
+    throw new AdminSdkUnavailableError('Admin SDK subscriber write unavailable');
+  }
   const clean = email.trim().toLowerCase();
   const id = `sub_${clean.replace(/[^a-z0-9]/g, '_').slice(0, 96)}`;
   try {
     const db = getAdminDb();
-    await db.collection('subscribers').doc(id).set(
-      {
-        email: clean,
-        lang,
-        createdAt: FieldValue.serverTimestamp(),
-      },
-      { merge: true }
+    await withAdminSdkTimeout(
+      db.collection('subscribers').doc(id).set(
+        {
+          email: clean,
+          lang,
+          createdAt: FieldValue.serverTimestamp(),
+        },
+        { merge: true }
+      ),
+      2000
     );
+    setAdcStatus(true);
     return { id };
   } catch (err) {
     if (isAdminSdkCredentialOrIamError(err)) {
+      setAdcStatus(false);
       throw new AdminSdkUnavailableError(
         err instanceof Error ? err.message : 'Admin SDK subscriber write unavailable'
       );

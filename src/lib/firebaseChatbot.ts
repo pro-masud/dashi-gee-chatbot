@@ -374,49 +374,64 @@ export async function saveAdminChatbotKbDoc(docItem: ChatbotKbDocRecord): Promis
     const existingChunks = await getDocs(
       query(collection(db, 'knowledge_chunks'), where('docId', '==', id))
     );
-    const batch = writeBatch(db);
+    const ops: Array<{ type: 'set' | 'delete'; ref: ReturnType<typeof doc>; data?: Record<string, unknown> }> = [];
     // Remove chunks left over from a longer earlier version, or the chatbot keeps quoting them.
     existingChunks.docs
       .filter((chunk) => !newChunkIds.has(chunk.id))
-      .forEach((chunk) => batch.delete(chunk.ref));
-    batch.set(doc(db, 'chatbot_kb_docs', id), {
-      title: docItem.title.trim().slice(0, 160),
-      category: (docItem.category.trim() || 'General').slice(0, 60),
-      sourceType: docItem.sourceType || 'manual',
-      fileName: (docItem.fileName || 'manual-entry.txt').slice(0, 160),
-      content: cleanContent,
-      chunkCount,
-      status,
-      syncStatus: (docItem.syncStatus || 'Synced & Ready').slice(0, 120),
-      version: Math.max(1, Math.min(1000, Math.round(Number(docItem.version) || 1))),
-      owner: (docItem.owner || 'Admin').slice(0, 120),
-      language,
-      effectiveDate: (docItem.effectiveDate || '').slice(0, 32),
-      reviewDate: (docItem.reviewDate || '').slice(0, 32),
-      contentHash: (docItem.contentHash || '').slice(0, 64),
-      accessScope,
-      updatedAt: serverTimestamp(),
+      .forEach((chunk) => ops.push({ type: 'delete', ref: chunk.ref }));
+    ops.push({
+      type: 'set',
+      ref: doc(db, 'chatbot_kb_docs', id),
+      data: {
+        title: docItem.title.trim().slice(0, 160),
+        category: (docItem.category.trim() || 'General').slice(0, 60),
+        sourceType: docItem.sourceType || 'manual',
+        fileName: (docItem.fileName || 'manual-entry.txt').slice(0, 160),
+        content: cleanContent,
+        chunkCount,
+        status,
+        syncStatus: (docItem.syncStatus || 'Synced & Ready').slice(0, 120),
+        version: Math.max(1, Math.min(1000, Math.round(Number(docItem.version) || 1))),
+        owner: (docItem.owner || 'Admin').slice(0, 120),
+        language,
+        effectiveDate: (docItem.effectiveDate || '').slice(0, 32),
+        reviewDate: (docItem.reviewDate || '').slice(0, 32),
+        contentHash: (docItem.contentHash || '').slice(0, 64),
+        accessScope,
+        updatedAt: serverTimestamp(),
+      },
     });
 
     for (const c of chunks.slice(0, 80)) {
       const chunkId = `${id}_c${c.chunkIndex}`;
-      batch.set(doc(db, 'knowledge_chunks', chunkId), {
-        docId: id,
-        title: docItem.title.trim().slice(0, 160),
-        category: (docItem.category.trim() || 'General').slice(0, 60),
-        chunkIndex: c.chunkIndex,
-        sectionHeading: c.sectionHeading.slice(0, 80),
-        text: c.text.slice(0, 4000),
-        tokenEstimate: Math.max(1, Math.min(8000, c.tokenEstimate)),
-        contentHash: c.contentHash.slice(0, 64),
-        language,
-        status,
-        accessScope,
-        updatedAt: serverTimestamp(),
+      ops.push({
+        type: 'set',
+        ref: doc(db, 'knowledge_chunks', chunkId),
+        data: {
+          docId: id,
+          title: docItem.title.trim().slice(0, 160),
+          category: (docItem.category.trim() || 'General').slice(0, 60),
+          chunkIndex: c.chunkIndex,
+          sectionHeading: c.sectionHeading.slice(0, 80),
+          text: c.text.slice(0, 4000),
+          tokenEstimate: Math.max(1, Math.min(8000, c.tokenEstimate)),
+          contentHash: c.contentHash.slice(0, 64),
+          language,
+          status,
+          accessScope,
+          updatedAt: serverTimestamp(),
+        },
       });
     }
 
-    await batch.commit();
+    for (let i = 0; i < ops.length; i += 450) {
+      const batch = writeBatch(db);
+      for (const op of ops.slice(i, i + 450)) {
+        if (op.type === 'delete') batch.delete(op.ref);
+        else batch.set(op.ref, op.data || {});
+      }
+      await batch.commit();
+    }
     return id;
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `chatbot_kb_docs/${id}`);
@@ -425,14 +440,14 @@ export async function saveAdminChatbotKbDoc(docItem: ChatbotKbDocRecord): Promis
 
 export async function deleteAdminChatbotKbDoc(docId: string): Promise<void> {
   try {
-    await deleteDoc(doc(db, 'chatbot_kb_docs', docId));
     const q = query(collection(db, 'knowledge_chunks'), where('docId', '==', docId));
     const chunkSnap = await getDocs(q);
-    if (!chunkSnap.empty) {
+    for (let i = 0; i < chunkSnap.docs.length; i += 450) {
       const batch = writeBatch(db);
-      chunkSnap.docs.forEach((d) => batch.delete(d.ref));
+      chunkSnap.docs.slice(i, i + 450).forEach((d) => batch.delete(d.ref));
       await batch.commit();
     }
+    await deleteDoc(doc(db, 'chatbot_kb_docs', docId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `chatbot_kb_docs/${docId}`);
   }

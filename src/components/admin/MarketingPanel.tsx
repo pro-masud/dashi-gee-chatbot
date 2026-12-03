@@ -86,6 +86,8 @@ export function MarketingPanel({ getIdToken }: { getIdToken: () => Promise<strin
       setDraft(data.state.settings);
       setNewToken('');
       setMsg(clearToken ? 'Token removed.' : 'Saved.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save marketing settings.');
     } finally {
       setSaving(false);
     }
@@ -105,6 +107,8 @@ export function MarketingPanel({ getIdToken }: { getIdToken: () => Promise<strin
         setTestResult(data.result);
       }
       await load();
+    } catch (err) {
+      setTestResult({ ok: false, detail: err instanceof Error ? err.message : 'Test could not be sent.' });
     } finally {
       setTesting(false);
     }

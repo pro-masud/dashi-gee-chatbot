@@ -28,7 +28,6 @@ const capture = (p: Partial<LeadCapture> = {}): LeadCapture => ({
   phone: '01712345678',
   name: '',
   district: '',
-  qty250g: 0,
   qty500g: 1,
   qty1kg: 0,
   sourcePath: '/',

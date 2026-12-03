@@ -11,6 +11,7 @@ import {
 } from './types';
 import {
   appendNotificationLog,
+  claimNotificationJobForProcessing,
   createEventIfNotDuplicate,
   enqueueNotificationJob,
   fetchIntegrationSettings,
@@ -24,6 +25,7 @@ import {
 import { sendTelegramEventNotification } from '../integrations/telegramBot';
 import { sendDiscordEventNotification } from '../integrations/discordWebhook';
 import { sendWhatsAppBusinessEventNotification } from '../integrations/whatsappCloud';
+import { scheduleAfterResponse } from '../server/afterResponse';
 import { isTestProcessRuntime } from '../server/runtimeGuards';
 
 export interface PublishEventOptions {
@@ -264,13 +266,13 @@ export async function publishBusinessEvent(
     };
   }
 
-  // Non-blocking background dispatch so customer checkout / API responses never stall.
-  void processNotificationQueue({
-    jobIds,
-    fetchImpl: options?.fetchImpl,
-    nowMs,
-  }).catch(() => {
-    // Durable job remains queued in Firestore for the scheduled worker.
+  // Non-blocking background dispatch scheduled after response so serverless runtimes complete delivery.
+  await scheduleAfterResponse(async () => {
+    await processNotificationQueue({
+      jobIds,
+      fetchImpl: options?.fetchImpl,
+      nowMs,
+    });
   });
 
   return {
@@ -313,13 +315,11 @@ export async function processNotificationQueue(options?: {
   const outcomes: DispatchOutcome[] = [];
 
   for (const job of jobs) {
-    const attemptNumber = job.attemptCount + 1;
-    await updateNotificationJob(job.jobId, {
-      status: 'processing',
-      attemptCount: attemptNumber,
-      updatedAtMs: nowMs,
-      updatedAtIso: new Date(nowMs).toISOString(),
-    });
+    const claimed = await claimNotificationJobForProcessing(job.jobId, nowMs);
+    if (!claimed) {
+      continue;
+    }
+    const attemptNumber = claimed.attemptCount;
 
     let ok = false;
     let retryable = false;
@@ -330,7 +330,21 @@ export async function processNotificationQueue(options?: {
     const templateOverride = rules.templates?.[job.eventType];
 
     try {
-      if (job.channel === 'telegram') {
+      const channelEnabled =
+        job.channel === 'telegram'
+          ? settings.telegram.enabled
+          : job.channel === 'discord'
+            ? settings.discord.enabled
+            : job.channel === 'whatsapp'
+              ? settings.whatsapp.enabled
+              : false;
+
+      if (!channelEnabled) {
+        ok = false;
+        retryable = false;
+        skippedReason = 'channel_disabled';
+        errorMessage = `${job.channel} channel was disabled before dispatch.`;
+      } else if (job.channel === 'telegram') {
         const res = await sendTelegramEventNotification(job.payload, {
           chatIdsOverride: settings.telegram.chatIdsOverride,
           templateOverride,

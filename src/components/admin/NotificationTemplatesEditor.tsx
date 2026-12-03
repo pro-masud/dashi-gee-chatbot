@@ -170,6 +170,8 @@ export function NotificationTemplatesEditor({
           data.error || `Template test via ${channel} failed (HTTP ${res.status}).`
         );
       }
+    } catch (err) {
+      onFeedback('error', err instanceof Error ? err.message : `Template test via ${channel} failed.`);
     } finally {
       setTestingChannel(null);
     }

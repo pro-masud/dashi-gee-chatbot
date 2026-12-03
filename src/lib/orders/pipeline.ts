@@ -165,6 +165,16 @@ export function validatePipelineUpdate(
     ) {
       return { ok: false, error: 'Cash can only be marked collected after the order is delivered.' };
     }
+    if (
+      (current.settlementStatus === 'settled' || current.settlementStatus === 'disputed') &&
+      (next.collectionStatus === 'awaiting' || next.collectionStatus === 'failed') &&
+      next.collectionStatus !== current.collectionStatus
+    ) {
+      return {
+        ok: false,
+        error: `Settled or disputed COD records cannot be reset back to awaiting or failed collection (${SETTLEMENT_LABELS[current.settlementStatus]}).`,
+      };
+    }
     if (next.collectionStatus === 'partial') {
       const amount = Number(next.collectedAmountBdt);
       if (!Number.isFinite(amount) || amount <= 0 || amount >= current.totalBdt) {

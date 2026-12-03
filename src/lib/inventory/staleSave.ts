@@ -16,7 +16,7 @@ export function resolveStockWrite(opened: number, entered: number, live: number)
   return { ok: true, stock: entered };
 }
 
-const STOCK_KEYS = new Set(['stock250g', 'stock500g', 'stock1kg']);
+const STOCK_KEYS = new Set(['stock500g', 'stock1kg']);
 
 export interface StockConflict {
   key: string;

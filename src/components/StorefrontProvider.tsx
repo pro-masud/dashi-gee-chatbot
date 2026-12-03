@@ -128,7 +128,7 @@ export function StorefrontProvider({
 
   // Defer non-critical marketing pixel/tracker setup until after initial paint
   useEffect(() => {
-    if (pathname.startsWith('/admin')) return;
+    if (isAdminRoute) return;
     let cancelled = false;
     const timer = window.setTimeout(() => {
       fetch('/api/tracking/config')
@@ -145,7 +145,7 @@ export function StorefrontProvider({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [pathname]);
+  }, [isAdminRoute]);
 
   // Mount floating AI support chatbot after initial hydration/paint so heavy chat JS never blocks FCP
   useEffect(() => {
@@ -300,8 +300,7 @@ export function StorefrontProvider({
           const hasSsrSettings = Boolean(
             initialSettings &&
               (initialSettings.price1kg > 0 ||
-                initialSettings.price500g > 0 ||
-                initialSettings.price250g > 0)
+                initialSettings.price500g > 0)
           );
 
           const [loadedSettings, loadedReviews, loadedChatbot] = await Promise.all([
@@ -382,7 +381,6 @@ export function StorefrontProvider({
     if (!rawReorder) return;
 
     const stockByWeight: Record<WeightKey, number> = {
-      '250g': Math.max(0, Math.round(settings.stock250g)),
       '500g': Math.max(0, Math.round(settings.stock500g)),
       '1kg': Math.max(0, Math.round(settings.stock1kg)),
     };
@@ -392,7 +390,7 @@ export function StorefrontProvider({
       const [wRaw, qRaw] = part.split(':');
       const w = wRaw?.trim() as WeightKey;
       const requested = Math.round(Number(qRaw || 0));
-      if ((w === '250g' || w === '500g' || w === '1kg') && requested > 0) {
+      if ((w === '500g' || w === '1kg') && requested > 0) {
         const clamped = Math.min(requested, stockByWeight[w]);
         if (clamped > 0 && !nextCart.some((c) => c.weight === w)) {
           nextCart.push({ weight: w, qty: clamped });
@@ -488,11 +486,7 @@ export function StorefrontProvider({
           .map((item) => {
             if (item.weight !== weight) return item;
             const stock =
-              weight === '250g'
-                ? settings.stock250g
-                : weight === '500g'
-                  ? settings.stock500g
-                  : settings.stock1kg;
+              weight === '500g' ? settings.stock500g : settings.stock1kg;
             const targetQty = item.qty + delta;
             // The whole bag, not each size, must stay within the per-order limit.
             const otherJars = prev.reduce((sum, other) => (other.weight === weight ? sum : sum + other.qty), 0);
@@ -1015,7 +1009,7 @@ export function StorefrontProvider({
               setLang={setLang}
               drawerOpen={drawerOpen}
               onNavigateTrack={(orderNum) => {
-                setTrackPrefill((prev) => ({ ...prev, order: orderNum }));
+                setTrackPrefill({ order: orderNum, phone: '' });
                 router.push(`/track?order=${encodeURIComponent(orderNum)}`);
               }}
             />

@@ -78,9 +78,13 @@ export function LeadsPanel({ getIdToken }: { getIdToken: () => Promise<string> }
     setNote('');
     setMsg('');
     setActivities([]);
-    const res = await authedFetch(`/api/admin/leads?phone=${lead.phone}`);
-    const data = (await res.json().catch(() => ({}))) as { ok?: boolean; activities?: Activity[] };
-    if (res.ok && data.ok) setActivities(data.activities || []);
+    try {
+      const res = await authedFetch(`/api/admin/leads?phone=${lead.phone}`);
+      const data = (await res.json().catch(() => ({}))) as { ok?: boolean; activities?: Activity[] };
+      if (res.ok && data.ok) setActivities(data.activities || []);
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : 'Could not load lead history.');
+    }
   };
 
   const patch = async (body: { status?: LeadStatus; note?: string; followUpDate?: string }) => {
@@ -101,6 +105,8 @@ export function LeadsPanel({ getIdToken }: { getIdToken: () => Promise<string> }
       const a = await authedFetch(`/api/admin/leads?phone=${selected.phone}`);
       const ad = (await a.json().catch(() => ({}))) as { ok?: boolean; activities?: Activity[] };
       if (a.ok && ad.ok) setActivities(ad.activities || []);
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : 'Could not update lead.');
     } finally {
       setBusy(false);
     }
@@ -126,7 +132,7 @@ export function LeadsPanel({ getIdToken }: { getIdToken: () => Promise<string> }
   };
 
   const items = (l: LeadDoc) =>
-    [l.qty250g && `${l.qty250g}×250g`, l.qty500g && `${l.qty500g}×500g`, l.qty1kg && `${l.qty1kg}×1kg`].filter(Boolean).join(' · ');
+    [l.qty500g && `${l.qty500g}×500g`, l.qty1kg && `${l.qty1kg}×1kg`].filter(Boolean).join(' · ');
 
   return (
     <div className="space-y-6">

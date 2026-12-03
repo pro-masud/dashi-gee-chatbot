@@ -24,8 +24,7 @@ import { TEST_CONFIRMED_STORE_SETTINGS } from './helpers/testStoreFixture';
 function makeToken(params: {
   sessionId: string;
   phone?: string;
-  weight?: '250g' | '500g' | '1kg';
-  qty250g?: number;
+  weight?: '500g' | '1kg';
   qty500g?: number;
   qty1kg?: number;
   subtotalBdt?: number;
@@ -36,12 +35,11 @@ function makeToken(params: {
   paymentMethod?: 'cod' | 'bkash' | 'nagad';
   txnId?: string;
 }) {
-  const q250 = params.qty250g ?? 0;
-  const q500 = params.qty500g ?? (q250 === 0 && (params.qty1kg ?? 0) === 0 ? 1 : 0);
+  const q500 = params.qty500g ?? ((params.qty1kg ?? 0) === 0 ? 1 : 0);
   const q1k = params.qty1kg ?? 0;
-  const totalQty = q250 + q500 + q1k;
-  const weight = params.weight || (q1k > 0 ? '1kg' : q500 > 0 ? '500g' : '250g');
-  const subtotal = params.subtotalBdt ?? q250 * 680 + q500 * 1290 + q1k * 2480;
+  const totalQty = q500 + q1k;
+  const weight = params.weight || (q1k > 0 ? '1kg' : '500g');
+  const subtotal = params.subtotalBdt ?? q500 * 1290 + q1k * 2480;
   const fee = params.deliveryFeeBdt ?? (subtotal >= 2500 ? 0 : 80);
   const discount = params.discountBdt ?? 0;
   const total = params.totalBdt ?? subtotal + fee - discount;
@@ -49,9 +47,8 @@ function makeToken(params: {
   const res = tryCreateSignedOrderToken({
     sessionId: params.sessionId,
     draft: {
-      weight,
+      weight: weight === '1kg' ? '1kg' : '500g',
       qty: totalQty,
-      qty250g: q250,
       qty500g: q500,
       qty1kg: q1k,
       customerName: 'Stage3 Buyer',
@@ -66,11 +63,10 @@ function makeToken(params: {
       note: '',
     },
     pricing: {
-      qty250g: q250,
       qty500g: q500,
       qty1kg: q1k,
       itemsSummary: `${totalQty} × ${weight}`,
-      unitPriceBdt: weight === '1kg' ? 2480 : weight === '500g' ? 1290 : 680,
+      unitPriceBdt: weight === '1kg' ? 2480 : 1290,
       subtotalBdt: subtotal,
       deliveryFeeBdt: fee,
       discountBdt: discount,
@@ -262,9 +258,9 @@ describe('Stage 3 — Order & Checkout Integrity Gate Suite [mock]', () => {
   });
 
   it('stale_price_409_with_fresh_token [mock]: live price change returns 409 priceChanged with fresh confirmationToken that succeeds', async () => {
-    const oldToken = makeToken({ sessionId: 'sess_stale_px', phone: '01733330001', qty250g: 1, qty500g: 0 });
-    // Admin updates 250g price before customer clicks Confirm
-    setInventoryMemoryModeForTests({ ...TEST_CONFIRMED_STORE_SETTINGS, price250g: 750, stock250g: 10 });
+    const oldToken = makeToken({ sessionId: 'sess_stale_px', phone: '01733330001', qty500g: 1 });
+    // Admin updates 500g price before customer clicks Confirm
+    setInventoryMemoryModeForTests({ ...TEST_CONFIRMED_STORE_SETTINGS, price500g: 1350, stock500g: 10 });
 
     const staleRes = await orderPost(
       new Request('http://localhost:3000/api/order', {
@@ -282,7 +278,7 @@ describe('Stage 3 — Order & Checkout Integrity Gate Suite [mock]', () => {
       updatedSummary: { totalBdt: number; confirmationToken: string };
     };
     assert.equal(staleBody.priceChanged, true);
-    assert.equal(staleBody.updatedSummary.totalBdt, 830);
+    assert.equal(staleBody.updatedSummary.totalBdt, 1430);
     assert.ok(staleBody.updatedSummary.confirmationToken.length > 20);
 
     const freshRes = await orderPost(
@@ -302,7 +298,7 @@ describe('Stage 3 — Order & Checkout Integrity Gate Suite [mock]', () => {
     assert.equal(freshRes.status, 200);
     const freshBody = (await freshRes.json()) as { ok: boolean; totalBdt: number };
     assert.equal(freshBody.ok, true);
-    assert.equal(freshBody.totalBdt, 830);
+    assert.equal(freshBody.totalBdt, 1430);
   });
 
   it('coupon_usage_cap_atomic [mock]: concurrent orders using a 1-use coupon yield 1 winner (200/201) and 1 rejection (409 coupon_usage_limit_reached)', async () => {
@@ -367,12 +363,12 @@ describe('Stage 3 — Order & Checkout Integrity Gate Suite [mock]', () => {
   });
 
   it('stock_decrement_order_token_tracking_atomic [mock]: order, trackingTokenHash, usedToken, idempotency, fingerprint, auditLog, and stock decrement commit together', async () => {
-    setInventoryMemoryModeForTests({ ...TEST_CONFIRMED_STORE_SETTINGS, stock250g: 10, stock500g: 8 });
+    setInventoryMemoryModeForTests({ ...TEST_CONFIRMED_STORE_SETTINGS, stock500g: 8, stock1kg: 10 });
     const tok = makeToken({
       sessionId: 'sess_atomic_all',
       phone: '01755550001',
-      qty250g: 1,
       qty500g: 1,
+      qty1kg: 1,
     });
 
     const res = await orderPost(
@@ -407,7 +403,7 @@ describe('Stage 3 — Order & Checkout Integrity Gate Suite [mock]', () => {
     assert.equal(mem.idempotency.size, 1);
     assert.equal(mem.fingerprints.size, 1);
     assert.equal(mem.auditLogs.length >= 1, true);
-    assert.equal(getInventoryMemoryStateForTests()?.stock250g, 9);
+    assert.equal(getInventoryMemoryStateForTests()?.stock1kg, 9);
     assert.equal(getInventoryMemoryStateForTests()?.stock500g, 7);
   });
 

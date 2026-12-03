@@ -1,10 +1,9 @@
 import { Timestamp } from 'firebase-admin/firestore';
 import {
-  AdminSdkUnavailableError,
-  getAdminDb,
+  ensureAdminSdkAdcReady,
   isAdminSdkCredentialOrIamError,
-  isAdminSdkKnownUnavailable,
   markAdminSdkAvailability,
+  runAdminDbTask,
   withAdminSdkTimeout,
 } from '../firebaseAdmin';
 import {
@@ -26,13 +25,8 @@ export const PROFIT_ORDER_MAX = 20_000;
  * browsers: firestore.rules denies everything outside explicitly allowed paths.
  */
 
-function wrap<T>(fn: () => Promise<T>): Promise<T> {
-  return fn().catch((err) => {
-    if (isAdminSdkCredentialOrIamError(err)) {
-      throw new AdminSdkUnavailableError();
-    }
-    throw err;
-  });
+function wrap<T>(fn: (db: FirebaseFirestore.Firestore) => Promise<T>): Promise<T> {
+  return runAdminDbTask(fn);
 }
 
 const DHAKA_OFFSET = '+06:00';
@@ -44,12 +38,11 @@ export function dhakaRangeToDates(from: string, to: string): { start: Date; endE
 }
 
 export async function getFinanceSettings(): Promise<FinanceSettings> {
-  return wrap(async () => {
-    const snap = await getAdminDb().collection('finance_settings').doc('main').get();
+  return wrap(async (db) => {
+    const snap = await db.collection('finance_settings').doc('main').get();
     if (!snap.exists) return { ...DEFAULT_FINANCE_SETTINGS };
     const d = snap.data() || {};
     return {
-      cogs250g: Number(d.cogs250g) || 0,
       cogs500g: Number(d.cogs500g) || 0,
       cogs1kg: Number(d.cogs1kg) || 0,
     };
@@ -60,11 +53,17 @@ export async function saveFinanceSettings(
   next: FinanceSettings,
   actor: { email: string; uid: string }
 ): Promise<FinanceSettings> {
-  return wrap(async () => {
-    const db = getAdminDb();
+  return wrap(async (db) => {
     const ref = db.collection('finance_settings').doc('main');
-    const before = await getFinanceSettings();
     await db.runTransaction(async (tx) => {
+      const beforeSnap = await tx.get(ref);
+      const d = beforeSnap.data() || {};
+      const before: FinanceSettings = beforeSnap.exists
+        ? {
+            cogs500g: Number(d.cogs500g) || 0,
+            cogs1kg: Number(d.cogs1kg) || 0,
+          }
+        : { ...DEFAULT_FINANCE_SETTINGS };
       tx.set(ref, { ...next, updatedAtIso: new Date().toISOString(), updatedBy: actor.email });
       tx.set(db.collection('activity_logs').doc(), {
         action: 'finance_settings.update',
@@ -86,8 +85,8 @@ export async function listExpenses(
   to: string,
   max = EXPENSE_MAX
 ): Promise<{ expenses: ExpenseRecord[]; truncated: boolean }> {
-  return wrap(async () => {
-    const query = getAdminDb()
+  return wrap(async (db) => {
+    const query = db
       .collection('expenses')
       .where('date', '>=', from)
       .where('date', '<=', to)
@@ -113,8 +112,7 @@ export async function createExpense(
   input: { date: string; type: ExpenseType; amountBdt: number; description: string },
   actor: { email: string; uid: string }
 ): Promise<ExpenseRecord> {
-  return wrap(async () => {
-    const db = getAdminDb();
+  return wrap(async (db) => {
     const ref = db.collection('expenses').doc();
     const record: ExpenseRecord = {
       id: ref.id,
@@ -142,8 +140,7 @@ export async function deleteExpense(
   id: string,
   actor: { email: string; uid: string }
 ): Promise<boolean> {
-  return wrap(async () => {
-    const db = getAdminDb();
+  return wrap(async (db) => {
     const ref = db.collection('expenses').doc(id);
     return db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
@@ -168,10 +165,10 @@ export async function listOrdersForProfit(
   to: string,
   max = PROFIT_ORDER_MAX
 ): Promise<{ orders: ProfitOrderInput[]; truncated: boolean }> {
-  return wrap(async () => {
+  return wrap(async (db) => {
     const { start, endExclusive } = dhakaRangeToDates(from, to);
     // Only the fields the profit maths needs: payment screenshots are large.
-    const query = getAdminDb()
+    const query = db
       .collection('orders')
       .where('createdAt', '>=', Timestamp.fromDate(start))
       .where('createdAt', '<', Timestamp.fromDate(endExclusive))
@@ -201,8 +198,9 @@ let cachedBestEffortFinance: { value: FinanceSettings; expiresAt: number } | nul
  * returns defaults in test runtimes or when the settings cannot be read.
  */
 export async function getFinanceSettingsBestEffort(): Promise<FinanceSettings> {
-  if (isTestProcessRuntime()) return { ...DEFAULT_FINANCE_SETTINGS };
-  if (isAdminSdkKnownUnavailable()) return { ...DEFAULT_FINANCE_SETTINGS };
+  if (isTestProcessRuntime() || !(await ensureAdminSdkAdcReady())) {
+    return { ...DEFAULT_FINANCE_SETTINGS };
+  }
   if (cachedBestEffortFinance && Date.now() < cachedBestEffortFinance.expiresAt) {
     return { ...cachedBestEffortFinance.value };
   }

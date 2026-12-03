@@ -159,7 +159,7 @@ export function ChatMessageBubble({
   confirmingManageMsgId?: string | null;
   showDiagnostics?: boolean;
   isLatestAssistant?: boolean;
-  onSelectProductVariant?: (weight: '250g' | '500g' | '1kg') => void;
+  onSelectProductVariant?: (weight: '500g' | '1kg') => void;
   onSuggestedReply?: (text: string) => void;
   onSubmitFeedback?: (
     msgId: string,

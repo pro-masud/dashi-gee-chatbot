@@ -86,26 +86,26 @@ export const CHATBOT_FUNCTION_DECLARATIONS: FunctionDeclaration[] = [
   {
     name: 'get_current_price',
     description:
-      'Get live BDT (৳) prices for Deshi Gee 250g, 500g, and 1kg sealed jars.',
+      'Get live BDT (৳) prices for Deshi Gee 500g and 1kg sealed jars.',
     parameters: {
       type: Type.OBJECT,
       properties: {
         weight: {
           type: Type.STRING,
-          description: 'Optional weight variant: 250g, 500g, or 1kg.',
+          description: 'Optional weight variant: 500g or 1kg.',
         },
       },
     },
   },
   {
     name: 'get_product_stock',
-    description: 'Check live remaining jar stock for 250g, 500g, and 1kg.',
+    description: 'Check live remaining jar stock for 500g and 1kg.',
     parameters: {
       type: Type.OBJECT,
       properties: {
         weight: {
           type: Type.STRING,
-          description: 'Optional weight variant: 250g, 500g, or 1kg.',
+          description: 'Optional weight variant: 500g or 1kg.',
         },
       },
     },
@@ -198,21 +198,17 @@ export const CHATBOT_FUNCTION_DECLARATIONS: FunctionDeclaration[] = [
   {
     name: 'prepare_order_summary',
     description:
-      'Validate all collected customer order details (single or mixed 250g/500g/1kg jars), calculate deterministic BDT total on the server, and generate a signed single-use confirmation token for the interactive Confirm Order card. Does NOT place the order.',
+      'Validate all collected customer order details (single or mixed 500g/1kg jars), calculate deterministic BDT total on the server, and generate a signed single-use confirmation token for the interactive Confirm Order card. Does NOT place the order.',
     parameters: {
       type: Type.OBJECT,
       properties: {
         weight: {
           type: Type.STRING,
-          description: 'Primary weight: 250g, 500g, or 1kg (optional when qty_250g/qty_500g/qty_1kg provided)',
+          description: 'Primary weight: 500g or 1kg (optional when qty_500g/qty_1kg provided)',
         },
         quantity: {
           type: Type.NUMBER,
           description: 'Single-variant integer jar quantity (1 to 10)',
-        },
-        qty_250g: {
-          type: Type.NUMBER,
-          description: 'Optional number of 250g jars for mixed carts',
         },
         qty_500g: {
           type: Type.NUMBER,
@@ -272,7 +268,7 @@ export const CHATBOT_FUNCTION_DECLARATIONS: FunctionDeclaration[] = [
   {
     name: 'recommend_jar_variant',
     description:
-      'Recommend the best Deshi Gee jar size (250g, 500g, or 1kg) based on household size, usage purpose, first-time trial, or gifting, verify live stock, suggest alternatives if out of stock, and check free-delivery qualification.',
+      'Recommend the best Deshi Gee jar size (500g or 1kg) based on household size, usage purpose, first-time trial, or gifting, verify live stock, suggest alternatives if out of stock, and check free-delivery qualification.',
     parameters: {
       type: Type.OBJECT,
       properties: {
@@ -386,16 +382,15 @@ export const CHATBOT_FUNCTION_DECLARATIONS: FunctionDeclaration[] = [
   {
     name: 'get_variant_options',
     description:
-      'List all 3 Deshi Gee jar options (250g, 500g, 1kg) with live BDT price, per-100g value rate, remaining stock, and free-delivery status.',
+      'List all Deshi Gee jar options (500g, 1kg) with live BDT price, per-100g value rate, remaining stock, and free-delivery status.',
   },
   {
     name: 'calculate_cart_quote',
     description:
-      'Calculate an authoritative server BDT price quote for a single or mixed-variant jar cart (250g/500g/1kg), delivery zone fee, coupon discount, and free-delivery threshold.',
+      'Calculate an authoritative server BDT price quote for a single or mixed-variant jar cart (500g/1kg), delivery zone fee, coupon discount, and free-delivery threshold.',
     parameters: {
       type: Type.OBJECT,
       properties: {
-        qty_250g: { type: Type.NUMBER },
         qty_500g: { type: Type.NUMBER },
         qty_1kg: { type: Type.NUMBER },
         district: { type: Type.STRING },
@@ -440,7 +435,6 @@ export const CHATBOT_FUNCTION_DECLARATIONS: FunctionDeclaration[] = [
     parameters: {
       type: Type.OBJECT,
       properties: {
-        qty_250g: { type: Type.NUMBER },
         qty_500g: { type: Type.NUMBER },
         qty_1kg: { type: Type.NUMBER },
         district: { type: Type.STRING },
@@ -556,13 +550,12 @@ export async function executeChatbotTool(
         storageInstructions: facts.craft.storageInstructions,
         approvedClaims: facts.approvedClaims,
         activeBatch: facts.activeBatch,
-        variants: ['250g', '500g', '1kg'],
+        variants: ['500g', '1kg'],
       };
     }
 
     case 'get_variant_options': {
       ctx.detectedIntent = 'pricing';
-      ctx.verifiedMonetaryAmounts.add(settings.price250g);
       ctx.verifiedMonetaryAmounts.add(settings.price500g);
       ctx.verifiedMonetaryAmounts.add(settings.price1kg);
       ctx.verifiedMonetaryAmounts.add(settings.freeDeliveryThreshold);
@@ -570,14 +563,6 @@ export async function executeChatbotTool(
         currency: 'BDT (৳)',
         freeDeliveryThresholdBdt: settings.freeDeliveryThreshold,
         options: [
-          {
-            weight: '250g',
-            priceBdt: settings.price250g,
-            per100gBdt: Math.round(settings.price250g / 2.5),
-            stockJars: settings.stock250g,
-            inStock: settings.stock250g > 0,
-            bestFor: 'First-time trial / solo kitchen',
-          },
           {
             weight: '500g',
             priceBdt: settings.price500g,
@@ -601,11 +586,10 @@ export async function executeChatbotTool(
     case 'get_current_price': {
       ctx.detectedIntent = 'pricing';
       const orderingReady = isStorefrontOrderingReady(settings);
-      const p250 = getConfirmedPriceForWeight(settings, '250g');
       const p500 = getConfirmedPriceForWeight(settings, '500g');
       const p1k = getConfirmedPriceForWeight(settings, '1kg');
 
-      if (!orderingReady || (!p250 && !p500 && !p1k)) {
+      if (!orderingReady || (!p500 && !p1k)) {
         return {
           orderingReady: false,
           currency: 'BDT (৳)',
@@ -616,27 +600,21 @@ export async function executeChatbotTool(
         };
       }
 
-      if (p250) ctx.verifiedMonetaryAmounts.add(p250);
       if (p500) ctx.verifiedMonetaryAmounts.add(p500);
       if (p1k) ctx.verifiedMonetaryAmounts.add(p1k);
       if (settings.freeDeliveryThreshold > 0) ctx.verifiedMonetaryAmounts.add(settings.freeDeliveryThreshold);
 
       const requestedWeight = normalizeWeight(args.weight);
       if (requestedWeight) {
-        const price = requestedWeight === '250g' ? p250 : requestedWeight === '500g' ? p500 : p1k;
+        const price = requestedWeight === '500g' ? p500 : p1k;
         const stock =
-          requestedWeight === '250g'
-            ? settings.stock250g
-            : requestedWeight === '500g'
-              ? settings.stock500g
-              : settings.stock1kg;
+          requestedWeight === '500g' ? settings.stock500g : settings.stock1kg;
         return {
           currency: 'BDT (৳)',
           weight: requestedWeight,
           priceBdt: price ?? 0,
           inStock: Boolean(price && stock > 0),
           allPrices: {
-            '250g': p250 ?? 0,
             '500g': p500 ?? 0,
             '1kg': p1k ?? 0,
           },
@@ -647,7 +625,6 @@ export async function executeChatbotTool(
       return {
         currency: 'BDT (৳)',
         prices: {
-          '250g': { priceBdt: p250 ?? 0, inStock: Boolean(p250 && settings.stock250g > 0) },
           '500g': { priceBdt: p500 ?? 0, inStock: Boolean(p500 && settings.stock500g > 0) },
           '1kg': { priceBdt: p1k ?? 0, inStock: Boolean(p1k && settings.stock1kg > 0) },
         },
@@ -659,8 +636,7 @@ export async function executeChatbotTool(
       ctx.detectedIntent = 'stock';
       const w = normalizeWeight(args.weight);
       if (w) {
-        const count =
-          w === '250g' ? settings.stock250g : w === '500g' ? settings.stock500g : settings.stock1kg;
+        const count = w === '500g' ? settings.stock500g : settings.stock1kg;
         return {
           weight: w,
           jarsAvailable: count,
@@ -669,7 +645,6 @@ export async function executeChatbotTool(
       }
       return {
         stock: {
-          '250g': { jarsAvailable: settings.stock250g, inStock: settings.stock250g > 0 },
           '500g': { jarsAvailable: settings.stock500g, inStock: settings.stock500g > 0 },
           '1kg': { jarsAvailable: settings.stock1kg, inStock: settings.stock1kg > 0 },
         },
@@ -817,10 +792,9 @@ export async function executeChatbotTool(
     case 'calculate_cart_quote':
     case 'recalculate_order': {
       ctx.detectedIntent = 'pricing';
-      const q250 = Math.max(0, Math.round(Number(args.qty_250g || 0)));
       const q500 = Math.max(0, Math.round(Number(args.qty_500g || 0)));
       const q1k = Math.max(0, Math.round(Number(args.qty_1kg || 0)));
-      const total = q250 + q500 + q1k;
+      const total = q500 + q1k;
       if (total < 1 || total > CHATBOT_BUILD_CONFIG.MAX_QTY_PER_ORDER) {
         return {
           ok: false,
@@ -863,7 +837,6 @@ export async function executeChatbotTool(
 
       const pricing = computeOrderPricingInPoisha({
         settings,
-        qty250g: q250,
         qty500g: q500,
         qty1kg: q1k,
         deliveryZone: zRes.valid ? zRes.deliveryZone : 'dhaka',
@@ -1049,7 +1022,6 @@ export async function executeChatbotTool(
 
     case 'recommend_jar_variant': {
       ctx.detectedIntent = 'recommendation';
-      ctx.verifiedMonetaryAmounts.add(settings.price250g);
       ctx.verifiedMonetaryAmounts.add(settings.price500g);
       ctx.verifiedMonetaryAmounts.add(settings.price1kg);
       ctx.verifiedMonetaryAmounts.add(settings.freeDeliveryThreshold);
@@ -1414,20 +1386,19 @@ export async function executeChatbotTool(
 
       const singleWeight = normalizeWeight(args.weight) as WeightKey | undefined;
       const singleQtyNum = Number(convertBanglaDigitsToEnglish(String(args.quantity ?? '0')));
-      const q250Arg = Number(convertBanglaDigitsToEnglish(String(args.qty_250g ?? '0')));
       const q500Arg = Number(convertBanglaDigitsToEnglish(String(args.qty_500g ?? '0')));
       const q1kArg = Number(convertBanglaDigitsToEnglish(String(args.qty_1kg ?? '0')));
 
-      const hasExplicitMix = q250Arg > 0 || q500Arg > 0 || q1kArg > 0;
+      const hasExplicitMix = q500Arg > 0 || q1kArg > 0;
       const rawTotal = hasExplicitMix
-        ? Math.max(0, Math.round(q250Arg)) + Math.max(0, Math.round(q500Arg)) + Math.max(0, Math.round(q1kArg))
+        ? Math.max(0, Math.round(q500Arg)) + Math.max(0, Math.round(q1kArg))
         : Math.round(singleQtyNum);
 
       if (!hasExplicitMix && (!singleWeight || !Number.isFinite(singleQtyNum) || rawTotal < 1)) {
         return {
           ready: false,
           reason: 'invalid_items',
-          message: 'Select at least 1 jar of 250g, 500g, or 1kg.',
+          message: 'Select at least 1 jar of 500g or 1kg.',
         };
       }
 
@@ -1443,7 +1414,6 @@ export async function executeChatbotTool(
       const norm = normalizeVariantQuantities({
         weight: singleWeight,
         qty: singleQtyNum,
-        qty250g: hasExplicitMix ? q250Arg : undefined,
         qty500g: hasExplicitMix ? q500Arg : undefined,
         qty1kg: hasExplicitMix ? q1kArg : undefined,
       });
@@ -1532,7 +1502,6 @@ export async function executeChatbotTool(
         settings,
         weight: norm.primaryWeight,
         qty: norm.totalQty,
-        qty250g: norm.qty250g,
         qty500g: norm.qty500g,
         qty1kg: norm.qty1kg,
         deliveryZone: zoneRes.deliveryZone,
@@ -1584,7 +1553,6 @@ export async function executeChatbotTool(
         phone,
         district: zoneRes.canonicalDistrict,
         address,
-        qty250g: pricing.qty250g,
         qty500g: pricing.qty500g,
         qty1kg: pricing.qty1kg,
       });
@@ -1606,7 +1574,6 @@ export async function executeChatbotTool(
       const draft = {
         weight: pricing.primaryWeight,
         qty: pricing.totalQty,
-        qty250g: pricing.qty250g,
         qty500g: pricing.qty500g,
         qty1kg: pricing.qty1kg,
         customerName,
@@ -1625,7 +1592,6 @@ export async function executeChatbotTool(
         sessionId: ctx.sessionId,
         draft,
         pricing: {
-          qty250g: pricing.qty250g,
           qty500g: pricing.qty500g,
           qty1kg: pricing.qty1kg,
           itemsSummary: pricing.itemsSummary,
@@ -1654,7 +1620,6 @@ export async function executeChatbotTool(
         productName: ctx.replyLang === 'bn' ? settings.productNameBn : settings.productNameEn,
         weight: pricing.primaryWeight,
         qty: pricing.totalQty,
-        qty250g: pricing.qty250g,
         qty500g: pricing.qty500g,
         qty1kg: pricing.qty1kg,
         variantLines: pricing.variantBreakdown,
@@ -2087,7 +2052,6 @@ export async function executeChatbotTool(
         value: res.orderNumber || orderId,
         href: res.reorderUrl,
         reorderData: {
-          qty250g: res.qty250g || 0,
           qty500g: res.qty500g || 0,
           qty1kg: res.qty1kg || 0,
           totalBdt: res.subtotalBdt || 0,

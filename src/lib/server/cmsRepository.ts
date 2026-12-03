@@ -1,22 +1,16 @@
 import {
   AdminSdkUnavailableError,
+  ensureAdminSdkAdcReady,
   getAdminDb,
   isAdminSdkCredentialOrIamError,
-  isAdminSdkKnownUnavailable,
   markAdminSdkAvailability,
+  runAdminDbTask,
   withAdminSdkTimeout,
 } from '../firebaseAdmin';
 import { emptyCms, sanitizeCms, type CmsContent, type CmsVersionMeta } from '../cms/cms';
 import { isTestProcessRuntime } from './runtimeGuards';
 
 type Actor = { email: string; uid: string };
-
-function wrap<T>(fn: () => Promise<T>): Promise<T> {
-  return fn().catch((err) => {
-    if (isAdminSdkCredentialOrIamError(err)) throw new AdminSdkUnavailableError();
-    throw err;
-  });
-}
 
 function readContent(raw: unknown): CmsContent {
   const parsed = sanitizeCms(raw);
@@ -33,15 +27,13 @@ export interface CmsState {
 }
 
 export async function readCmsState(): Promise<CmsState> {
-  return wrap(async () => {
-    const db = getAdminDb();
+  return runAdminDbTask(async (db) => {
     const [draftSnap, pubSnap, versionSnap] = await Promise.all([
       db.collection('cms').doc('draft').get(),
       db.collection('cms').doc('published').get(),
       db.collection('cms_versions').orderBy('createdAtIso', 'desc').limit(20).get(),
     ]);
     const published = readContent(pubSnap.data()?.content);
-    // Until the owner saves a draft, the draft starts as a copy of what is live.
     const draft = draftSnap.exists ? readContent(draftSnap.data()?.content) : published;
     return {
       draft,
@@ -62,8 +54,7 @@ export async function readCmsState(): Promise<CmsState> {
 }
 
 export async function saveDraft(content: CmsContent, actor: Actor): Promise<void> {
-  return wrap(async () => {
-    const db = getAdminDb();
+  return runAdminDbTask(async (db) => {
     const nowIso = new Date().toISOString();
     await db.collection('cms').doc('draft').set({ content, updatedAtIso: nowIso, updatedBy: actor.email });
   });
@@ -71,13 +62,12 @@ export async function saveDraft(content: CmsContent, actor: Actor): Promise<void
 
 /** Publish = copy draft to published + keep a restorable version, in one transaction. */
 export async function publishDraft(label: string, actor: Actor): Promise<{ versionId: string } | null> {
-  return wrap(async () => {
-    const db = getAdminDb();
+  return runAdminDbTask(async (db) => {
     const draftRef = db.collection('cms').doc('draft');
     const pubRef = db.collection('cms').doc('published');
     const versionRef = db.collection('cms_versions').doc();
     const nowIso = new Date().toISOString();
-    return db.runTransaction(async (tx) => {
+    const result = await db.runTransaction(async (tx) => {
       const [draftSnap, pubSnap] = await Promise.all([tx.get(draftRef), tx.get(pubRef)]);
       if (!draftSnap.exists) return null;
       const content = readContent(draftSnap.data()?.content);
@@ -98,31 +88,33 @@ export async function publishDraft(label: string, actor: Actor): Promise<{ versi
         atIso: nowIso,
       });
       return { versionId: versionRef.id };
-    }).then((result) => {
-      cachedPublishedCms = null;
-      return result;
     });
+    cachedPublishedCms = null;
+    return result;
   });
 }
 
 /** Restore copies a saved version into the DRAFT only; the owner reviews and publishes it again. */
 export async function restoreVersionToDraft(versionId: string, actor: Actor): Promise<boolean> {
-  return wrap(async () => {
-    const db = getAdminDb();
-    const snap = await db.collection('cms_versions').doc(versionId).get();
-    if (!snap.exists) return false;
+  return runAdminDbTask(async (db) => {
+    const verRef = db.collection('cms_versions').doc(versionId);
+    const draftRef = db.collection('cms').doc('draft');
     const nowIso = new Date().toISOString();
-    await db.collection('cms').doc('draft').set({ content: readContent(snap.data()?.content), updatedAtIso: nowIso, updatedBy: actor.email });
-    await db.collection('activity_logs').add({
-      action: 'cms.restore_to_draft',
-      resource: `cms_versions/${versionId}`,
-      actorEmail: actor.email,
-      actorUid: actor.uid,
-      before: null,
-      after: { versionId },
-      atIso: nowIso,
+    return db.runTransaction(async (tx) => {
+      const snap = await tx.get(verRef);
+      if (!snap.exists) return false;
+      tx.set(draftRef, { content: readContent(snap.data()?.content), updatedAtIso: nowIso, updatedBy: actor.email });
+      tx.set(db.collection('activity_logs').doc(), {
+        action: 'cms.restore_to_draft',
+        resource: `cms_versions/${versionId}`,
+        actorEmail: actor.email,
+        actorUid: actor.uid,
+        before: null,
+        after: { versionId },
+        atIso: nowIso,
+      });
+      return true;
     });
-    return true;
   });
 }
 
@@ -131,8 +123,7 @@ let cachedPublishedCms: { value: CmsContent | null; expiresAt: number } | null =
 
 /** Published content for the public storefront. Null when nothing is published or the DB is unreachable. */
 export async function readPublishedBestEffort(): Promise<CmsContent | null> {
-  if (isTestProcessRuntime()) return null;
-  if (isAdminSdkKnownUnavailable()) return null;
+  if (isTestProcessRuntime() || !(await ensureAdminSdkAdcReady())) return null;
   if (cachedPublishedCms && Date.now() < cachedPublishedCms.expiresAt) {
     return cachedPublishedCms.value;
   }

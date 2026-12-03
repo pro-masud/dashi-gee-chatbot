@@ -2,6 +2,7 @@ import { normalizeBangladeshPhone } from '../../../../src/lib/leads/leads';
 import { validateLeadUpdate } from '../../../../src/lib/leads/leads';
 import { handleAdminError, jsonError, jsonOk, requireAdmin } from '../../../../src/lib/server/adminApi';
 import { listLeadActivities, listLeads, updateLead } from '../../../../src/lib/server/leadsRepository';
+import { readJsonObjectBody } from '../../../../src/lib/server/requestSecurity';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,8 +28,10 @@ export async function PATCH(request: Request) {
   const auth = await requireAdmin(request, { mutation: true, permission: 'leads.manage' });
   if ('response' in auth) return auth.response;
 
-  const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
-  const phone = normalizeBangladeshPhone(String(body?.phone || ''));
+  const parsedBody = await readJsonObjectBody(request);
+  if (!parsedBody.ok) return jsonError(parsedBody.error, parsedBody.status, parsedBody.code);
+  const body = parsedBody.body;
+  const phone = normalizeBangladeshPhone(String(body.phone || ''));
   if (!/^01[3-9]\d{8}$/.test(phone)) return jsonError('Invalid phone number.', 400);
 
   const parsed = validateLeadUpdate(body);

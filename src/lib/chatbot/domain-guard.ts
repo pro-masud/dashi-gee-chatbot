@@ -25,18 +25,6 @@ export function normalizeWeight(raw: unknown): WeightKey | null {
     .replace(/[\s\-_.]+/g, '');
   if (!s) return null;
 
-  // 250g variations (must run before generic 'kg' match so 'poya kg' / 'quarter kg' resolves to 250g)
-  if (
-    s.includes('250') ||
-    s.includes('পোয়া') ||
-    s.includes('পোয়া') ||
-    s.includes('poya') ||
-    s.includes('poa') ||
-    s.includes('quarter')
-  ) {
-    return '250g';
-  }
-
   // 500g variations (must run before generic 'kg' match so 'adha kg' / 'half kg' resolves to 500g)
   if (
     s.includes('500') ||
@@ -65,7 +53,6 @@ export function normalizeWeight(raw: unknown): WeightKey | null {
   }
 
   // Relative size terms
-  if (s.includes('ছোট') || s === 'small') return '250g';
   if (s.includes('মাঝারি') || s === 'medium') return '500g';
   if (s.includes('বড়') || s.includes('বড়') || s === 'large') return '1kg';
 
@@ -110,7 +97,7 @@ const GHEE_DOMAIN_PATTERN =
   /(deshi\s*gee|deshi\s*ghee|দেশী\s*ঘি|দেশি\s*ঘি|\bghee\b|\bgee\b|ঘি(?:য়ের|য়ের|য়ে|র|টা|টি)?|পাবনা|pabna|pabnar|bilona|বিলোনা|দানা|danadar|দই|curd|dahi|doi|makkhan|মাখন|clarified\s*butter|cultured\s*butter|\bbutter\b|milkfat|\bjar\b|jar\b|জার|বয়াম|বয়াম|boyaam|boyam|\bsize\b|\bsizes\b|সাইজ|weight|weights|ওজন|পরিমাণ|variant|variants|ভ্যারিয়েন্ট|ভ্যারিয়েন্ট|বোতল|bottle|প্যাকেট|packet|250\s*g|500\s*g|1\s*kg|১\s*কেজি|গ্রাম|কেজি|\bkg\b|\bgm\b|\bprice\b|\bdam\b|\bdaam\b|দাম|মূল্য|\bcost\b|\btaka\b|\btka\b|\btk\b|টাকা|\bstock\b|স্টক|অর্ডার|\border\b|\bbuy\b|kinte|কিনব|নিব|nibo|lagbe|লাগবে|delivery|ডেলিভারি|shipping|courier|কুরিয়ার|কুরিয়ার|ঢাকা|dhaka|district|জেলা|address|ঠিকানা|location|লোকেশন|\bmap\b|ম্যাপ|\bhours\b|খোলা|বন্ধ|phone|ফোন|whatsapp|হোয়াটসঅ্যাপ|হোয়াটসঅ্যাপ|contact|যোগাযোগ|bkash|বিকাশ|nagad|নগদ|\bcod\b|cash\s*on\s*delivery|payment|পেমেন্ট|\btrack\b|ট্র্যাক|\bstatus\b|অবস্থা|dg-\d+|return|রিটার্ন|refund|রিফান্ড|replace|ভাঙা|নষ্ট|broken|leak|leaking|অভিযোগ|complaint|\bstore\b|সংরক্ষণ|storage|shelf\s*life|মেয়াদ|মেয়াদ|\bbatch\b|ব্যাচ|\boffer\b|অফার|discount|ছাড়|ছাড়|ডিসকাউন্ট|coupon|কুপন|khichuri|খিচুড়ি|খিচুড়ি|polao|পোলাও|halua|হালুয়া|হালুয়া|paratha|পরোটা|ruti|রুটি|bhaat|ভাত|support|সাপোর্ট|help|সাহায্য|human|মানুষ|agent|recommend|suggest|compare|comparison|family|trial|gift|কোনটা|কোন\s*সাইজ|ভাল\s*হবে|ভালো\s*হবে|সাজেস্ট)/i;
 
 const GREETING_OR_CONVERSATIONAL_CONTINUATION_PATTERN =
-  /^(hi|hello|hey|assalamu\s*alaikum|salam|oa\s*alaikum|ওয়ালাইকুম|সালাম|হ্যালো|হাই|ধন্যবাদ|thanks|thank you|ok|okay|hmm|yes|হ্যাঁ|জ্বি|জি|না|no|dhonnobad|bhalo|ভালো|আছি|bangla|english|in\s+english|english\s+please|বাংলায়|বাংলাতে|banglish|(?:\+?88)?01[3-9]\d{8}|[০-৯]{11}|250\s*g|500\s*g|1\s*kg|১\s*কেজি|২৫০\s*গ্রাম|৫০০\s*গ্রাম|cod|bkash|nagad|\d+\s*(?:টি|টা|জার|jar|jars|ta|ti)?)$/i;
+  /^(hi|hello|hey|assalamu\s*alaikum|salam|oa\s*alaikum|ওয়ালাইকুম|সালাম|হ্যালো|হাই|ধন্যবাদ|thanks|thank you|ok|okay|hmm|yes|হ্যাঁ|জ্বি|জি|না|no|dhonnobad|bhalo|ভালো|আছি|bangla|english|in\s+english|english\s+please|বাংলায়|বাংলাতে|banglish|(?:\+?88)?01[3-9]\d{8}|[০-৯]{11}|500\s*g|1\s*kg|১\s*কেজি|৫০০\s*গ্রাম|cod|bkash|nagad|\d+\s*(?:টি|টা|জার|jar|jars|ta|ti)?)$/i;
 
 const ORDER_CONTINUATION_HINT_PATTERN =
   /\b(dhaka|chattogram|chittagong|ctg|sylhet|pabna|rajshahi|khulna|barishal|rangpur|mymensingh|cumilla|comilla|gazipur|narayanganj|savar|uttara|dhanmondi|mirpur|banani|gulshan|mohammadpur|badda|bashundhara|road|house|flat|block|sector|thana|txnid|trx)\b|(ঢাকা|চট্টগ্রাম|সিলেট|পাবনা|রাজশাহী|খুলনা|বরিশাল|রংপুর|ময়মনসিংহ|কুমিল্লা|গাজীপুর|নারায়ণগঞ্জ|উত্তরা|ধানমন্ডি|মিরপুর|রোড|বাসা|সেক্টর|থানা)/i;

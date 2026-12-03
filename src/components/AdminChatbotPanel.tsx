@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   BarChart3,
   Bot,
+  Brain,
   Check,
   Clock,
   Download,
@@ -61,6 +62,7 @@ import {
   type TrackingCardData,
 } from '../lib/chatbot/types';
 import { generateAgentAssistSuggestion } from '../lib/chatbot/channelEngine';
+import type { LearningBrainItem } from '../lib/chatbot/brain';
 import { detectStoreFactConflicts } from '../lib/chatbot/storeFacts';
 import { CURATED_PRODUCT_KNOWLEDGE_PACK } from '../lib/chatbot/hybridRag';
 import { ALLOWED_ADMIN_GEMINI_MODELS } from '../lib/chatbot/schema';
@@ -155,6 +157,16 @@ export function AdminChatbotPanel({
   const [logs, setLogs] = useState<ChatbotLogRecord[]>([]);
   const [supportRequests, setSupportRequests] = useState<ChatbotSupportRequestRecord[]>([]);
   const [feedbackList, setFeedbackList] = useState<ChatbotFeedbackDoc[]>([]);
+  const [brainItems, setBrainItems] = useState<LearningBrainItem[]>([]);
+  const [editingBrainId, setEditingBrainId] = useState<string | null>(null);
+  const [brainAnswerBn, setBrainAnswerBn] = useState('');
+  const [brainAnswerEn, setBrainAnswerEn] = useState('');
+  const [brainKeywords, setBrainKeywords] = useState('');
+  const [teachQuestion, setTeachQuestion] = useState('');
+  const [teachAnswerBn, setTeachAnswerBn] = useState('');
+  const [teachAnswerEn, setTeachAnswerEn] = useState('');
+  const [teachKeywords, setTeachKeywords] = useState('');
+  const [brainBusyKey, setBrainBusyKey] = useState<string | null>(null);
   const [showPromptPreview, setShowPromptPreview] = useState(false);
 
   const slaAnalytics = useMemo(
@@ -395,25 +407,23 @@ export function AdminChatbotPanel({
         setConfigLoaded(true);
       }
 
-      const [faqList, kbList, logList, verList, supList, fbList] = await Promise.all([
+      const [faqList, kbList, logList, verList, fbList] = await Promise.all([
         fetchAdminChatbotFaqs(),
         fetchAdminChatbotKbDocs(),
         fetchAdminChatbotLogs(listMaxRef.current.logs),
         fetchChatbotVersions(),
-        fetchAdminSupportRequests(listMaxRef.current.tickets),
         fetchAdminChatbotFeedback(listMaxRef.current.feedback),
       ]);
       setFaqs(faqList);
       setKbDocs(kbList);
       setLogs(logList);
       setVersions(verList);
-      setSupportRequests(supList);
       setFeedbackList(fbList);
 
       const adminHealthUrl = forceHealthRefresh
         ? '/api/chatbot/admin?refresh=1'
         : '/api/chatbot/admin';
-      const [notifRes, adminRes, ticketRes, attrRes, retRes, intRes] = await Promise.all([
+      const [notifRes, adminRes, ticketRes, attrRes, retRes, intRes, brainRes] = await Promise.all([
         token
           ? fetch('/api/notifications/status', {
               headers: { Authorization: `Bearer ${token}` },
@@ -449,6 +459,11 @@ export function AdminChatbotPanel({
               headers: { Authorization: `Bearer ${token}` },
             }).catch(() => null)
           : Promise.resolve(null),
+        token
+          ? fetch('/api/chatbot/brain', {
+              headers: { Authorization: `Bearer ${token}` },
+            }).catch(() => null)
+          : Promise.resolve(null),
       ]);
       if (notifRes?.ok) {
         setNotificationStatus(await notifRes.json());
@@ -459,16 +474,11 @@ export function AdminChatbotPanel({
       if (ticketRes?.ok) {
         const ticketData = await ticketRes.json().catch(() => null);
         if (ticketData?.ok && Array.isArray(ticketData.tickets)) {
-          const fromServer = ticketData.tickets as ChatbotSupportRequestRecord[];
-          setSupportRequests((prev) => {
-            const updates = new Map(fromServer.map((t) => [t.id, t]));
-            const known = new Set(prev.map((t) => t.id));
-            return [
-              ...prev.map((t) => updates.get(t.id) || t),
-              ...fromServer.filter((t) => !known.has(t.id)),
-            ];
-          });
+          setSupportRequests(ticketData.tickets as ChatbotSupportRequestRecord[]);
         }
+      } else {
+        const supList = await fetchAdminSupportRequests(listMaxRef.current.tickets).catch(() => []);
+        setSupportRequests(supList);
       }
       if (attrRes?.ok) {
         const attrData = await attrRes.json().catch(() => null);
@@ -499,6 +509,12 @@ export function AdminChatbotPanel({
           setIntegrationReadiness(intData);
         }
       }
+      if (brainRes?.ok) {
+        const brainData = await brainRes.json().catch(() => null);
+        if (brainData?.ok && Array.isArray(brainData.items)) {
+          setBrainItems(brainData.items as LearningBrainItem[]);
+        }
+      }
     } catch (err) {
       setStatusMsg(
         err instanceof Error ? err.message : 'Failed to load AI chatbot settings.'
@@ -511,6 +527,143 @@ export function AdminChatbotPanel({
   useEffect(() => {
     loadChatbotAdminData();
   }, [loadChatbotAdminData]);
+
+  const handleGenerateBrainDraft = async (item: LearningBrainItem) => {
+    setBrainBusyKey(`draft:${item.id}`);
+    try {
+      const token = await auth.currentUser?.getIdToken().catch(() => undefined);
+      const res = await fetch('/api/chatbot/brain', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          action: 'generate_draft',
+          question: item.canonicalQuestion,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.ok && data.draft) {
+        setEditingBrainId(item.id);
+        setBrainAnswerBn(String(data.draft.draftAnswerBn || item.draftAnswerBn || ''));
+        setBrainAnswerEn(String(data.draft.draftAnswerEn || item.draftAnswerEn || ''));
+        const kws = Array.isArray(data.draft.suggestedKeywords)
+          ? data.draft.suggestedKeywords
+          : item.suggestedKeywords;
+        setBrainKeywords(kws.join(', '));
+        setStatusMsg('AI draft synthesized from live store facts & knowledge.');
+      } else {
+        setStatusMsg(data?.error || 'Could not synthesize Brain draft.');
+      }
+    } catch (err) {
+      setStatusMsg(err instanceof Error ? err.message : 'Could not synthesize Brain draft.');
+    } finally {
+      setBrainBusyKey(null);
+    }
+  };
+
+  const handleApproveBrainItem = async (params: {
+    id?: string;
+    question: string;
+    answerBn: string;
+    answerEn: string;
+    keywords: string;
+    resetDirect?: boolean;
+  }) => {
+    const cleanQ = params.question.trim();
+    const cleanBn = params.answerBn.trim();
+    const cleanEn = params.answerEn.trim();
+    if (cleanQ.length < 2 || (cleanBn.length < 2 && cleanEn.length < 2)) {
+      setStatusMsg('Question and at least one verified answer (Bangla or English) are required.');
+      return;
+    }
+    setBrainBusyKey(params.id ? `approve:${params.id}` : 'teach_direct');
+    try {
+      const token = await auth.currentUser?.getIdToken().catch(() => undefined);
+      const keywordList = params.keywords
+        .split(',')
+        .map((k) => k.trim())
+        .filter(Boolean);
+      const res = await fetch('/api/chatbot/brain', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          action: params.id ? 'approve_learn' : 'teach_direct',
+          ...(params.id ? { id: params.id } : {}),
+          question: cleanQ,
+          answerBn: cleanBn,
+          answerEn: cleanEn,
+          keywords: keywordList,
+          lang: cleanBn && cleanEn ? 'both' : cleanBn ? 'bn' : 'en',
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.ok) {
+        // Mirror to client Firestore FAQs so NO_ADC local mode also keeps chatbot_faqs synced
+        if (data.faq) {
+          await saveAdminChatbotFaq(data.faq).catch(() => {});
+          setFaqs(await fetchAdminChatbotFaqs().catch(() => faqs));
+        }
+        if (data.item) {
+          const savedItem = data.item as LearningBrainItem;
+          setBrainItems((prev) => {
+            const exists = prev.some((it) => it.id === savedItem.id);
+            return exists
+              ? prev.map((it) => (it.id === savedItem.id ? savedItem : it))
+              : [savedItem, ...prev];
+          });
+        }
+        if (params.id) {
+          setEditingBrainId(null);
+        }
+        if (params.resetDirect) {
+          setTeachQuestion('');
+          setTeachAnswerBn('');
+          setTeachAnswerEn('');
+          setTeachKeywords('');
+        }
+        setStatusMsg('Brain trained & published! Chatbot will remember and answer this right away.');
+      } else {
+        setStatusMsg(data?.error || 'Failed to save Brain lesson.');
+      }
+    } catch (err) {
+      setStatusMsg(err instanceof Error ? err.message : 'Failed to save Brain lesson.');
+    } finally {
+      setBrainBusyKey(null);
+    }
+  };
+
+  const handleDismissBrainItem = async (id: string) => {
+    setBrainBusyKey(`dismiss:${id}`);
+    try {
+      const token = await auth.currentUser?.getIdToken().catch(() => undefined);
+      const res = await fetch('/api/chatbot/brain', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ action: 'dismiss_learn', id }),
+      });
+      if (res.ok) {
+        setBrainItems((prev) =>
+          prev.map((it) => (it.id === id ? { ...it, status: 'dismissed' } : it))
+        );
+        setStatusMsg('Brain item dismissed.');
+      } else {
+        const data = await res.json().catch(() => null);
+        setStatusMsg(data?.error || 'Could not dismiss Brain item.');
+      }
+    } catch (err) {
+      setStatusMsg(err instanceof Error ? err.message : 'Could not dismiss Brain item.');
+    } finally {
+      setBrainBusyKey(null);
+    }
+  };
 
   const handleRunRetentionCampaign = async (dryRun: boolean) => {
     setRetentionBusy(true);
@@ -1249,7 +1402,7 @@ export function AdminChatbotPanel({
         : 0;
 
     const unansweredCount = logs.filter((l) => l.isUnanswered && !l.resolved).length;
-    const handoverCount = supportRequests.filter((s) => s.status === 'open').length;
+    const handoverCount = supportRequests.filter((s) => s.status !== 'resolved').length;
 
     const csatTotal = feedbackList.length;
     const csatPositiveCount = feedbackList.filter((f) => f.rating === 'up').length;
@@ -1535,7 +1688,7 @@ export function AdminChatbotPanel({
             ['kb_docs', `Knowledge Docs (${kbDocs.length})`],
             [
               'unanswered',
-              `Unanswered (${analytics.unansweredCount}) & Support (${analytics.handoverCount})`,
+              `Unanswered (${analytics.unansweredCount}) · Brain (${brainItems.filter((b) => b.status === 'pending').length}) & Support (${analytics.handoverCount})`,
             ],
             ['logs', `Logs (${logs.length})`],
             ['playground', 'Test Playground'],
@@ -2012,13 +2165,7 @@ export function AdminChatbotPanel({
                 The chatbot automatically pulls real-time pricing, jar stock, delivery fees, MFS
                 numbers, and phone/WhatsApp details from your Store Settings tab.
               </p>
-              <div className="grid grid-cols-3 gap-2 rounded-xl bg-[#FAF7F2] p-3 font-mono">
-                <div>
-                  <span className="text-[10px] text-[#635647]">250g</span>
-                  <p className="font-semibold">
-                    {formatBdt(settings.price250g)} ({settings.stock250g})
-                  </p>
-                </div>
+              <div className="grid grid-cols-2 gap-2 rounded-xl bg-[#FAF7F2] p-3 font-mono">
                 <div>
                   <span className="text-[10px] text-[#635647]">500g</span>
                   <p className="font-semibold">
@@ -2918,7 +3065,7 @@ export function AdminChatbotPanel({
 
             {showPromptPreview && (
               <pre className="max-h-60 overflow-auto rounded-xl bg-[#1E1710] p-4 font-mono text-[11px] leading-relaxed text-[#E8DFC5]">
-                {`[CORE GUARDRAILS LOCKED]\n- Product: ${settings.productNameEn} (250g ৳${settings.price250g} | 500g ৳${settings.price500g} | 1kg ৳${settings.price1kg})\n- Tone: ${draftConfig.responseTone} | Length: ${draftConfig.responseLength} | Lang: ${draftConfig.languageBehavior}\n- Admin Custom Instructions:\n${draftConfig.customInstructions}`}
+                {`[CORE GUARDRAILS LOCKED]\n- Product: ${settings.productNameEn} (500g ৳${settings.price500g} | 1kg ৳${settings.price1kg})\n- Tone: ${draftConfig.responseTone} | Length: ${draftConfig.responseLength} | Lang: ${draftConfig.languageBehavior}\n- Admin Custom Instructions:\n${draftConfig.customInstructions}`}
               </pre>
             )}
           </form>
@@ -2944,15 +3091,19 @@ export function AdminChatbotPanel({
                   <button
                     type="button"
                     onClick={async () => {
-                      const restored = {
-                        ...DEFAULT_CHATBOT_CONFIG,
-                        ...(v.snapshot as Partial<ChatbotConfigDoc>),
-                        version: draftConfig.version,
-                        lastSyncStatus: `Restored v${v.version} into draft`,
-                      };
-                      setDraftConfig(restored);
-                      await saveDraftChatbotConfig(restored);
-                      setStatusMsg(`Restored v${v.version} into Draft. Click Publish to push live.`);
+                      try {
+                        const restored = {
+                          ...DEFAULT_CHATBOT_CONFIG,
+                          ...(v.snapshot as Partial<ChatbotConfigDoc>),
+                          version: draftConfig.version,
+                          lastSyncStatus: `Restored v${v.version} into draft`,
+                        };
+                        setDraftConfig(restored);
+                        await saveDraftChatbotConfig(restored);
+                        setStatusMsg(`Restored v${v.version} into Draft. Click Publish to push live.`);
+                      } catch (err) {
+                        setStatusMsg(err instanceof Error ? err.message : 'Failed to restore version into Draft.');
+                      }
                     }}
                     className="rounded-lg border border-[rgba(30,23,16,0.2)] px-3 py-1.5 text-[11px] font-medium hover:bg-[#F2ECE1]"
                   >
@@ -3403,6 +3554,246 @@ export function AdminChatbotPanel({
             </button>
           </div>
 
+          {/* Self-Learning Question Brain Queue & Direct Teach */}
+          <div className="rounded-xl border border-[rgba(180,123,43,0.3)] bg-[#FFFDF9] p-4 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="flex items-center gap-2 font-display text-base font-semibold text-[#1E1710]">
+                <Brain className="h-4 w-4 text-[#B47B2B]" />
+                <span>
+                  Self-Learning Brain Queue ({brainItems.filter((b) => b.status === 'pending').length} pending ·{' '}
+                  {brainItems.filter((b) => b.status === 'approved').length} taught)
+                </span>
+              </h3>
+              <span className="text-[11px] text-[#635647]">
+                Auto-clusters repeated customer questions &amp; bad ratings so you can verify &amp; teach the bot in 1 click.
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+              <div className="space-y-3 lg:col-span-7">
+                {brainItems.filter((b) => b.status === 'pending').length === 0 ? (
+                  <p className="rounded-lg border border-dashed border-[rgba(30,23,16,0.16)] bg-[#FAF7F2] p-3 text-xs text-[#635647]">
+                    No pending learned questions in Brain queue yet. Whenever customers ask something unknown, hit an error, or tap thumbs-down, the Brain clusters it here automatically.
+                  </p>
+                ) : (
+                  brainItems
+                    .filter((b) => b.status === 'pending')
+                    .map((item) => {
+                      const isEditing = editingBrainId === item.id;
+                      return (
+                        <div
+                          key={item.id}
+                          className="rounded-xl border border-[rgba(30,23,16,0.14)] bg-[#FAF7F2] p-3.5 text-xs space-y-2"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="rounded bg-[#1E1710] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#FAF7F2]">
+                                Asked {item.askCount}x
+                              </span>
+                              {item.negativeFeedbackCount > 0 && (
+                                <span className="rounded bg-red-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-red-800">
+                                  👎 {item.negativeFeedbackCount}
+                                </span>
+                              )}
+                              <span className="rounded border border-[rgba(30,23,16,0.15)] bg-[#FFFDF9] px-1.5 py-0.5 font-mono text-[10px] text-[#635647]">
+                                {item.detectedIntent} · {item.lang.toUpperCase()}
+                              </span>
+                            </div>
+                            <span className="font-mono text-[10px] text-[#635647]">
+                              {new Date(item.lastAskedAtIso).toLocaleString()}
+                            </span>
+                          </div>
+
+                          <p className="font-semibold text-[#1E1710]">{item.canonicalQuestion}</p>
+                          {item.questionVariants.length > 1 && (
+                            <p className="text-[11px] text-[#635647]">
+                              Variants: {item.questionVariants.slice(0, 3).join(' | ')}
+                            </p>
+                          )}
+                          {item.lastBotReply && (
+                            <p className="text-[11px] text-[#635647]">
+                              Previous reply: {item.lastBotReply.slice(0, 180)}
+                            </p>
+                          )}
+
+                          {!isEditing ? (
+                            <div className="rounded-lg border border-[rgba(180,123,43,0.22)] bg-[#FFFDF9] p-2.5 space-y-1 text-[11px]">
+                              <p className="font-semibold text-[#8A5A17]">
+                                Brain Suggested Draft ({Math.round(item.draftConfidence * 100)}% confidence):
+                              </p>
+                              {item.draftAnswerBn && <p className="text-[#1E1710]">BN: {item.draftAnswerBn}</p>}
+                              {item.draftAnswerEn && <p className="text-[#635647]">EN: {item.draftAnswerEn}</p>}
+                              {item.suggestedKeywords.length > 0 && (
+                                <p className="font-mono text-[10px] text-[#635647]">
+                                  Keywords: {item.suggestedKeywords.join(', ')}
+                                </p>
+                              )}
+                            </div>
+                          ) : (
+                            <div className="space-y-2 rounded-lg border border-[rgba(180,123,43,0.3)] bg-[#FFFDF9] p-3">
+                              <textarea
+                                rows={2}
+                                value={brainAnswerBn}
+                                onChange={(e) => setBrainAnswerBn(e.target.value)}
+                                placeholder="Verified Bangla / Banglish answer..."
+                                className="w-full rounded border border-[rgba(30,23,16,0.18)] px-2.5 py-1.5 text-xs"
+                              />
+                              <textarea
+                                rows={2}
+                                value={brainAnswerEn}
+                                onChange={(e) => setBrainAnswerEn(e.target.value)}
+                                placeholder="Verified English answer (optional)..."
+                                className="w-full rounded border border-[rgba(30,23,16,0.18)] px-2.5 py-1.5 text-xs"
+                              />
+                              <input
+                                type="text"
+                                value={brainKeywords}
+                                onChange={(e) => setBrainKeywords(e.target.value)}
+                                placeholder="Keywords (comma separated)"
+                                className="w-full rounded border border-[rgba(30,23,16,0.18)] px-2.5 py-1.5 text-xs"
+                              />
+                            </div>
+                          )}
+
+                          <div className="flex flex-wrap gap-2 pt-1">
+                            {isEditing ? (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={brainBusyKey === `approve:${item.id}`}
+                                  onClick={() =>
+                                    handleApproveBrainItem({
+                                      id: item.id,
+                                      question: item.canonicalQuestion,
+                                      answerBn: brainAnswerBn,
+                                      answerEn: brainAnswerEn,
+                                      keywords: brainKeywords,
+                                    })
+                                  }
+                                  className="rounded-lg bg-[#B47B2B] px-3 py-1.5 text-[11px] font-medium text-[#FFFDF9] disabled:opacity-50"
+                                >
+                                  Save &amp; Teach Brain
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingBrainId(null)}
+                                  className="rounded-lg border border-[rgba(30,23,16,0.2)] px-2.5 py-1.5 text-[11px]"
+                                >
+                                  Cancel
+                                </button>
+                              </>
+                            ) : (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={brainBusyKey === `approve:${item.id}`}
+                                  onClick={() =>
+                                    handleApproveBrainItem({
+                                      id: item.id,
+                                      question: item.canonicalQuestion,
+                                      answerBn: item.draftAnswerBn,
+                                      answerEn: item.draftAnswerEn,
+                                      keywords: item.suggestedKeywords.join(', '),
+                                    })
+                                  }
+                                  className="rounded-lg bg-[#1E1710] px-3 py-1.5 text-[11px] font-medium text-[#FAF7F2] disabled:opacity-50"
+                                >
+                                  Approve &amp; Teach Brain
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingBrainId(item.id);
+                                    setBrainAnswerBn(item.draftAnswerBn || '');
+                                    setBrainAnswerEn(item.draftAnswerEn || '');
+                                    setBrainKeywords(item.suggestedKeywords.join(', '));
+                                  }}
+                                  className="rounded-lg border border-[rgba(30,23,16,0.2)] bg-[#FFFDF9] px-2.5 py-1.5 text-[11px]"
+                                >
+                                  Edit Answer
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={brainBusyKey === `draft:${item.id}`}
+                                  onClick={() => handleGenerateBrainDraft(item)}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-[rgba(180,123,43,0.4)] bg-[#FFFDF9] px-2.5 py-1.5 text-[11px] text-[#8A5A17] disabled:opacity-50"
+                                >
+                                  <Wand2 className="h-3 w-3" />
+                                  <span>AI Draft</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={brainBusyKey === `dismiss:${item.id}`}
+                                  onClick={() => handleDismissBrainItem(item.id)}
+                                  className="rounded-lg border border-red-200 px-2.5 py-1.5 text-[11px] text-red-700 disabled:opacity-50"
+                                >
+                                  Dismiss
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })
+                )}
+              </div>
+
+              <div className="rounded-xl border border-[rgba(30,23,16,0.12)] bg-[#FAF7F2] p-3.5 space-y-2.5 lg:col-span-5">
+                <h4 className="flex items-center gap-1.5 text-xs font-semibold text-[#1E1710]">
+                  <Sparkles className="h-3.5 w-3.5 text-[#B47B2B]" />
+                  <span>Teach Brain Directly (Instant Knowledge)</span>
+                </h4>
+                <p className="text-[11px] text-[#635647]">
+                  Add any new question &amp; verified Bangla/English answer straight into the live Brain and FAQ store.
+                </p>
+                <input
+                  type="text"
+                  value={teachQuestion}
+                  onChange={(e) => setTeachQuestion(e.target.value)}
+                  placeholder="Customer question (e.g. ফ্রিজে রাখলে ঘি জমে যায় কেন?)"
+                  className="w-full rounded-lg border border-[rgba(30,23,16,0.18)] bg-[#FFFDF9] px-3 py-2 text-xs"
+                />
+                <textarea
+                  rows={2}
+                  value={teachAnswerBn}
+                  onChange={(e) => setTeachAnswerBn(e.target.value)}
+                  placeholder="Verified Bangla answer..."
+                  className="w-full rounded-lg border border-[rgba(30,23,16,0.18)] bg-[#FFFDF9] px-3 py-2 text-xs"
+                />
+                <textarea
+                  rows={2}
+                  value={teachAnswerEn}
+                  onChange={(e) => setTeachAnswerEn(e.target.value)}
+                  placeholder="Verified English answer (optional)..."
+                  className="w-full rounded-lg border border-[rgba(30,23,16,0.18)] bg-[#FFFDF9] px-3 py-2 text-xs"
+                />
+                <input
+                  type="text"
+                  value={teachKeywords}
+                  onChange={(e) => setTeachKeywords(e.target.value)}
+                  placeholder="Keywords (comma separated, optional)"
+                  className="w-full rounded-lg border border-[rgba(30,23,16,0.18)] bg-[#FFFDF9] px-3 py-2 text-xs"
+                />
+                <button
+                  type="button"
+                  disabled={brainBusyKey === 'teach_direct'}
+                  onClick={() =>
+                    handleApproveBrainItem({
+                      question: teachQuestion,
+                      answerBn: teachAnswerBn,
+                      answerEn: teachAnswerEn,
+                      keywords: teachKeywords,
+                      resetDirect: true,
+                    })
+                  }
+                  className="w-full rounded-lg bg-[#B47B2B] px-3 py-2 text-xs font-medium text-[#FFFDF9] disabled:opacity-50"
+                >
+                  {brainBusyKey === 'teach_direct' ? 'Teaching Brain...' : 'Teach Brain & Publish'}
+                </button>
+              </div>
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
             <div className="space-y-4 lg:col-span-6">
               <h3 className="flex items-center gap-2 font-display text-base font-semibold">
@@ -3431,10 +3822,14 @@ export function AdminChatbotPanel({
                     <button
                       type="button"
                       onClick={async () => {
-                        await markChatbotLogResolved(logItem.id, true);
-                        setLogs((prev) =>
-                          prev.map((l) => (l.id === logItem.id ? { ...l, resolved: true } : l))
-                        );
+                        try {
+                          await markChatbotLogResolved(logItem.id, true);
+                          setLogs((prev) =>
+                            prev.map((l) => (l.id === logItem.id ? { ...l, resolved: true } : l))
+                          );
+                        } catch (err) {
+                          setStatusMsg(err instanceof Error ? err.message : 'Could not mark log resolved.');
+                        }
                       }}
                       className="rounded-lg border border-[rgba(30,23,16,0.2)] px-3 py-1.5 text-[11px]"
                     >
@@ -3456,24 +3851,28 @@ export function AdminChatbotPanel({
                           type="button"
                           onClick={async () => {
                             if (!convertAnswer.trim()) return;
-                            await saveAdminChatbotFaq({
-                              id: '',
-                              question: logItem.userMessage,
-                              answer: convertAnswer.trim(),
-                              lang: logItem.lang === 'bn' ? 'bn' : 'both',
-                              category: 'Customer Q&A',
-                              active: true,
-                              published: true,
-                            });
-                            await markChatbotLogResolved(logItem.id, true);
-                            setLogs((prev) =>
-                              prev.map((l) =>
-                                l.id === logItem.id ? { ...l, resolved: true } : l
-                              )
-                            );
-                            setFaqs(await fetchAdminChatbotFaqs());
-                            setConvertingLog(null);
-                            setStatusMsg('Saved verified FAQ & marked question resolved.');
+                            try {
+                              await saveAdminChatbotFaq({
+                                id: '',
+                                question: logItem.userMessage,
+                                answer: convertAnswer.trim(),
+                                lang: logItem.lang === 'bn' ? 'bn' : 'both',
+                                category: 'Customer Q&A',
+                                active: true,
+                                published: true,
+                              });
+                              await markChatbotLogResolved(logItem.id, true);
+                              setLogs((prev) =>
+                                prev.map((l) =>
+                                  l.id === logItem.id ? { ...l, resolved: true } : l
+                                )
+                              );
+                              setFaqs(await fetchAdminChatbotFaqs());
+                              setConvertingLog(null);
+                              setStatusMsg('Saved verified FAQ & marked question resolved.');
+                            } catch (err) {
+                              setStatusMsg(err instanceof Error ? err.message : 'Failed to publish FAQ.');
+                            }
                           }}
                           className="rounded bg-[#B47B2B] px-3 py-1.5 text-[11px] font-medium text-[#FFFDF9]"
                         >
@@ -3538,12 +3937,16 @@ export function AdminChatbotPanel({
                         <button
                           type="button"
                           onClick={async () => {
-                            await resolveChatbotFeedback(fb.id, true);
-                            setFeedbackList((prev) =>
-                              prev.map((item) =>
-                                item.id === fb.id ? { ...item, resolved: true } : item
-                              )
-                            );
+                            try {
+                              await resolveChatbotFeedback(fb.id, true);
+                              setFeedbackList((prev) =>
+                                prev.map((item) =>
+                                  item.id === fb.id ? { ...item, resolved: true } : item
+                                )
+                              );
+                            } catch (err) {
+                              setStatusMsg(err instanceof Error ? err.message : 'Could not mark feedback resolved.');
+                            }
                           }}
                           className="rounded-lg border border-[rgba(30,23,16,0.2)] px-3 py-1.5 text-[11px]"
                         >
@@ -4175,8 +4578,12 @@ export function AdminChatbotPanel({
                     <button
                       type="button"
                       onClick={async () => {
-                        await deleteChatbotLogEntry(l.id);
-                        setLogs((prev) => prev.filter((item) => item.id !== l.id));
+                        try {
+                          await deleteChatbotLogEntry(l.id);
+                          setLogs((prev) => prev.filter((item) => item.id !== l.id));
+                        } catch (err) {
+                          setStatusMsg(err instanceof Error ? err.message : 'Could not delete chat log.');
+                        }
                       }}
                       aria-label="Delete chat log"
                       className="text-red-700 hover:underline"

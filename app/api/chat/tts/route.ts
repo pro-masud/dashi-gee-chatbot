@@ -30,26 +30,57 @@ function sanitizeTextForSpeech(raw: string): string {
     .slice(0, MAX_TTS_CHARS);
 }
 
+import {
+  readJsonObjectBody,
+  verifySameOriginAndCsrf,
+} from '../../../../src/lib/server/requestSecurity';
+
+function sanitizeTtsErrorDetail(raw: string): string {
+  return String(raw || '')
+    .replace(/https?:\/\/[^\s"'<>]+/gi, '[redacted-url]')
+    .replace(/(key|token|secret|authorization)[=:\s]+[^\s,;]+/gi, '$1=[redacted]')
+    .slice(0, 140);
+}
+
+const TTS_TIMEOUT_MS = 12_000;
+
+async function withTtsTimeout<T>(promise: Promise<T>, ms = TTS_TIMEOUT_MS): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('TTS_TIMEOUT')), ms);
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
 export async function POST(request: Request) {
-  if (request.headers.get('x-requested-with') !== 'DeshiGeeStorefront') {
+  const csrf = verifySameOriginAndCsrf(request);
+  if (!csrf.ok) {
     return NextResponse.json(
-      { ok: false, error: 'Invalid storefront origin header.' },
-      { status: 403 }
+      { ok: false, code: csrf.reason, error: 'Invalid storefront origin header.' },
+      { status: 403, headers: { 'Cache-Control': 'no-store' } }
     );
   }
 
-  let body: {
+  const parsedBody = await readJsonObjectBody(request);
+  if (!parsedBody.ok) {
+    return NextResponse.json(
+      { ok: false, code: parsedBody.code, error: parsedBody.error },
+      { status: parsedBody.status, headers: { 'Cache-Control': 'no-store' } }
+    );
+  }
+  const body = parsedBody.body as {
     text?: string;
     lang?: string;
     voiceName?: string;
     sessionId?: string;
     ttsToken?: string;
-  } = {};
-  try {
-    body = (await request.json()) as typeof body;
-  } catch {
-    return NextResponse.json({ ok: false, error: 'Malformed JSON body.' }, { status: 400 });
-  }
+  };
 
   const rawText = String(body.text || '');
   const cleanText = sanitizeTextForSpeech(rawText);
@@ -106,7 +137,13 @@ export async function POST(request: Request) {
             ? 'অনুগ্রহ করে কিছুক্ষণ পর আবার অডিও চালান।'
             : 'Please wait a moment before generating more audio.',
       },
-      { status: 429 }
+      {
+        status: 429,
+        headers: {
+          'Retry-After': String(Math.max(15, rate.retryAfterSec || 60)),
+          'Cache-Control': 'no-store',
+        },
+      }
     );
   }
 
@@ -124,7 +161,13 @@ export async function POST(request: Request) {
             ? 'আজকের ভয়েস অডিও লিমিট পূর্ণ হয়েছে। অনুগ্রহ করে লিখিত উত্তরটি পড়ুন।'
             : 'Daily voice synthesis budget has been reached. Please read the text reply.',
       },
-      { status: 429 }
+      {
+        status: 429,
+        headers: {
+          'Retry-After': '3600',
+          'Cache-Control': 'no-store',
+        },
+      }
     );
   }
 
@@ -150,32 +193,35 @@ export async function POST(request: Request) {
   const isBangla = body.lang === 'bn' || /[\u0980-\u09FF]/.test(cleanText);
 
   try {
-    const response = await ai.models.generateContent({
-      model: TTS_MODEL,
-      contents: [
-        {
-          role: 'user',
-          parts: [
-            {
-              text: cleanText,
-              speechMetadata: {
-                style: isBangla
-                  ? 'Warm, polite, clear Bangladeshi customer support assistant speaking naturally in Bangla'
-                  : 'Warm, polite, clear artisanal food customer support assistant speaking naturally',
+    const response = await withTtsTimeout(
+      ai.models.generateContent({
+        model: TTS_MODEL,
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              {
+                text: cleanText,
+                speechMetadata: {
+                  style: isBangla
+                    ? 'Warm, polite, clear Bangladeshi customer support assistant speaking naturally in Bangla'
+                    : 'Warm, polite, clear artisanal food customer support assistant speaking naturally',
+                },
               },
+            ],
+          },
+        ],
+        config: {
+          abortSignal: AbortSignal.timeout(TTS_TIMEOUT_MS),
+          responseModalities: ['AUDIO'],
+          speechConfig: {
+            voiceConfig: {
+              prebuiltVoiceConfig: { voiceName },
             },
-          ],
-        },
-      ],
-      config: {
-        responseModalities: ['AUDIO'],
-        speechConfig: {
-          voiceConfig: {
-            prebuiltVoiceConfig: { voiceName },
           },
         },
-      },
-    });
+      })
+    );
 
     const audioPart = response.candidates?.[0]?.content?.parts?.[0]?.inlineData;
     const base64Audio = audioPart?.data;
@@ -216,14 +262,14 @@ export async function POST(request: Request) {
       { status: 200, headers: { 'Cache-Control': 'no-store' } }
     );
   } catch (err) {
-    const detail = err instanceof Error ? err.message : 'TTS generation failed';
+    const detail = sanitizeTtsErrorDetail(err instanceof Error ? err.message : 'TTS generation failed');
     return NextResponse.json(
       {
         ok: false,
         code: 'tts_generation_failed',
         error: isBangla
           ? 'এই মুহূর্তে অডিও তৈরি করা যায়নি। অনুগ্রহ করে পরে চেষ্টা করুন।'
-          : `Speech synthesis failed: ${detail.slice(0, 140)}`,
+          : `Speech synthesis failed: ${detail}`,
       },
       { status: 502 }
     );

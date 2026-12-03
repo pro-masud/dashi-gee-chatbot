@@ -137,10 +137,10 @@ export function PackagesPanel({ getIdToken }: { getIdToken: () => Promise<string
 
       <div className="rounded-xl border border-[rgba(30,23,16,0.08)] bg-[#FAF7F2] px-4 py-3 text-xs text-[#635647]">
         Customer price = <strong>offer price</strong> when set, otherwise the <strong>regular price</strong>. Sizes are fixed
-        to 250g, 500g and 1kg; other sizes (for example 2kg) need an order-engine extension and are not part of this page.
+        to 500g and 1kg; other sizes (for example 2kg) need an order-engine extension and are not part of this page.
       </div>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         {PACKAGE_SLOTS.map((slot) => {
           const p = draft[slot];
           const e = packageEconomics(p);

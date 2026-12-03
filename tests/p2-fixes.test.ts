@@ -58,9 +58,9 @@ test('delay_note_bn [unit]: the Bangla delivery note names the status in Bangla'
 test('order_quantity_total [unit]: totals follow quantities above 20', () => {
   const totals = computeFreshCheckoutTotals({
     settings: TEST_CONFIRMED_STORE_SETTINGS,
-    weight: '250g',
+    weight: '500g',
     qty: 25,
     zone: 'dhaka',
   });
-  assert.equal(totals.subtotalBdt, 25 * TEST_CONFIRMED_STORE_SETTINGS.price250g);
+  assert.equal(totals.subtotalBdt, 25 * TEST_CONFIRMED_STORE_SETTINGS.price500g);
 });

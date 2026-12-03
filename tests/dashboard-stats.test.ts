@@ -93,15 +93,14 @@ describe('Dashboard statistics', () => {
   it('package sales sum jars from non-cancelled orders', () => {
     const s = computeDashboardStats(
       [
-        o({ orderNumber: 'A', qty250g: 1, qty500g: 0, qty1kg: 0 }),
-        o({ orderNumber: 'B', qty250g: 0, qty500g: 2, qty1kg: 1 }),
-        o({ orderNumber: 'C', status: 'cancelled', qty250g: 9, qty500g: 9, qty1kg: 9 }),
+        o({ orderNumber: 'A', qty500g: 0, qty1kg: 0 }),
+        o({ orderNumber: 'B', qty500g: 2, qty1kg: 1 }),
+        o({ orderNumber: 'C', status: 'cancelled', qty500g: 9, qty1kg: 9 }),
       ],
       '2026-11-20',
       '2026-11-20'
     );
     assert.deepEqual(s.packageSales, [
-      { slot: '250g', jars: 1 },
       { slot: '500g', jars: 2 },
       { slot: '1kg', jars: 1 },
     ]);

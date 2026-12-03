@@ -31,7 +31,6 @@ export function ManualOrderModal({
     phone: '',
     district: 'Dhaka',
     address: '',
-    qty250g: 0,
     qty500g: 1,
     qty1kg: 0,
     source: 'facebook_inbox',
@@ -61,7 +60,7 @@ export function ManualOrderModal({
         return;
       }
       onCreated(data.orderNumber);
-      setForm((f) => ({ ...f, customerName: '', phone: '', address: '', note: '', couponCode: '', qty250g: 0, qty500g: 1, qty1kg: 0 }));
+      setForm((f) => ({ ...f, customerName: '', phone: '', address: '', note: '', couponCode: '', qty500g: 1, qty1kg: 0 }));
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'The order could not be created.');
@@ -70,7 +69,7 @@ export function ManualOrderModal({
     }
   };
 
-  const num = (k: 'qty250g' | 'qty500g' | 'qty1kg', label: string) => (
+  const num = (k: 'qty500g' | 'qty1kg', label: string) => (
     <label className="block">
       <span className="text-xs font-medium text-[#3F3328]">{label}</span>
       <input type="number" min={0} max={20} value={form[k]} onChange={(e) => setForm({ ...form, [k]: Math.max(0, Number(e.target.value) || 0) })} className={`${field} font-mono`} />
@@ -107,7 +106,7 @@ export function ManualOrderModal({
         <label className="block"><span className="text-xs font-medium text-[#3F3328]">Full delivery address *</span>
           <textarea required rows={2} value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} placeholder="House, road, area / thana" className={field} /></label>
 
-        <div className="grid grid-cols-3 gap-3">{num('qty250g', '250g jars')}{num('qty500g', '500g jars')}{num('qty1kg', '1kg jars')}</div>
+        <div className="grid grid-cols-2 gap-3">{num('qty500g', '500g jars')}{num('qty1kg', '1kg jars')}</div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <label className="block"><span className="text-xs font-medium text-[#3F3328]">Coupon (optional)</span>

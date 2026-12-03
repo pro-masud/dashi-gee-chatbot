@@ -6,6 +6,11 @@ import {
 } from '../../../../src/lib/chatbot/firestoreRest';
 import { evaluateCouponEligibility } from '../../../../src/lib/chatbot/orderToken';
 import { extractClientIp, hashIdentifier } from '../../../../src/lib/chatbot/rateLimit';
+import { AdminSdkUnavailableError } from '../../../../src/lib/firebaseAdmin';
+import {
+  readJsonObjectBody,
+  verifySameOriginAndCsrf,
+} from '../../../../src/lib/server/requestSecurity';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,11 +20,13 @@ export const dynamic = 'force-dynamic';
  * returns localized EN/BN explanations so checkout and order submission never diverge.
  */
 export async function POST(request: Request) {
-  if (request.headers.get('x-requested-with') !== 'DeshiGeeStorefront') {
+  const csrf = verifySameOriginAndCsrf(request);
+  if (!csrf.ok) {
     return NextResponse.json(
       {
         ok: false,
         valid: false,
+        code: csrf.reason,
         error: 'Invalid request origin header.',
         messageEn: 'Invalid request origin header.',
         messageBn: 'অবৈধ রিকোয়েস্ট হেডার।',
@@ -40,14 +47,35 @@ export async function POST(request: Request) {
         messageEn: 'Too many coupon checks. Please wait a moment.',
         messageBn: 'অনেকবার কুপন যাচাই করা হয়েছে। কিছুক্ষণ পর আবার চেষ্টা করুন।',
       },
-      { status: 429, headers: { 'Cache-Control': 'no-store' } }
+      {
+        status: 429,
+        headers: {
+          'Retry-After': String(Math.max(15, rl.retryAfterSec)),
+          'Cache-Control': 'no-store',
+        },
+      }
     );
   }
 
-  const body = await request.json().catch(() => ({}));
+  const parsedBody = await readJsonObjectBody(request);
+  if (!parsedBody.ok) {
+    return NextResponse.json(
+      {
+        ok: false,
+        valid: false,
+        code: parsedBody.code,
+        error: parsedBody.error,
+        messageEn: parsedBody.error,
+        messageBn: 'অবৈধ JSON অনুরোধ।',
+      },
+      { status: parsedBody.status, headers: { 'Cache-Control': 'no-store' } }
+    );
+  }
+  const body = parsedBody.body;
   const uiLang = body.uiLang === 'bn' ? 'bn' : 'en';
   const code = String(body.code || '').trim().toUpperCase().slice(0, 32);
-  const subtotalBdt = Math.max(0, Math.round(Number(body.subtotalBdt || 0)));
+  const rawSubtotal = Number(body.subtotalBdt);
+  const subtotalBdt = Number.isFinite(rawSubtotal) ? Math.max(0, Math.round(rawSubtotal)) : 0;
   const rawPayment = String(body.paymentMethod || 'cod').trim();
   const paymentMethod: PaymentMethod =
     rawPayment === 'bkash' || rawPayment === 'nagad' ? rawPayment : 'cod';
@@ -68,7 +96,25 @@ export async function POST(request: Request) {
     );
   }
 
-  const coupon = await fetchServerCouponByCode(code);
+  let coupon = null;
+  try {
+    coupon = await fetchServerCouponByCode(code);
+  } catch (err) {
+    if (err instanceof AdminSdkUnavailableError) {
+      return NextResponse.json(
+        {
+          ok: false,
+          valid: false,
+          code: 'service_unavailable',
+          error: 'Coupon verification service temporarily unavailable.',
+          messageEn: 'Coupon verification service temporarily unavailable.',
+          messageBn: 'কুপন যাচাই সেবা সাময়িকভাবে অনুপলব্ধ।',
+        },
+        { status: 503, headers: { 'Cache-Control': 'no-store' } }
+      );
+    }
+    throw err;
+  }
   const evaluation = evaluateCouponEligibility(coupon, subtotalBdt, paymentMethod);
 
   if (!evaluation.valid || !coupon) {

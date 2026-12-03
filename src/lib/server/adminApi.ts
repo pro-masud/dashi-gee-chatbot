@@ -1,6 +1,13 @@
 import { NextResponse } from 'next/server';
 import { verifyServerAdminToken } from '../chatbot/firestoreRest';
-import { AdminSdkUnavailableError, getAdminDb, isAdminSdkCredentialOrIamError } from '../firebaseAdmin';
+import {
+  AdminSdkUnavailableError,
+  ensureAdminSdkAdcReady,
+  getAdminDb,
+  isAdminSdkCredentialOrIamError,
+  markAdminSdkAvailability,
+  withAdminSdkTimeout,
+} from '../firebaseAdmin';
 import {
   roleFromStaffDoc,
   roleHasPermission,
@@ -37,13 +44,22 @@ export function jsonError(error: string, status: number, code?: string): NextRes
 
 async function lookupStaffRole(uid: string): Promise<Role | null> {
   if (isTestProcessRuntime()) return null;
+  if (!(await ensureAdminSdkAdcReady())) throw new AdminSdkUnavailableError();
   try {
-    const snap = await getAdminDb().collection('staff').doc(uid).get();
+    const snap = await withAdminSdkTimeout(getAdminDb().collection('staff').doc(uid).get(), 1500);
+    markAdminSdkAvailability(true);
     return roleFromStaffDoc(snap.exists ? (snap.data() as { email?: string; role?: string; active?: boolean }) : null);
   } catch (err) {
-    if (isAdminSdkCredentialOrIamError(err)) throw new AdminSdkUnavailableError();
+    if (isAdminSdkCredentialOrIamError(err)) {
+      markAdminSdkAvailability(false);
+      throw new AdminSdkUnavailableError();
+    }
     return null;
   }
+}
+
+export function isAdminAuthUnavailableReason(reason?: string): boolean {
+  return reason === 'admin_sdk_unavailable' || reason === 'admin_allowlist_lookup_failed';
 }
 
 export async function requireAdmin(
@@ -60,9 +76,29 @@ export async function requireAdmin(
 
   if (check.ok) {
     actor = { email: check.email, uid: check.uid, role: 'owner' };
+  } else if (isAdminAuthUnavailableReason(check.reason)) {
+    return {
+      response: jsonError(
+        'Server database access is unavailable. Check Admin SDK credentials / IAM.',
+        503,
+        'admin_sdk_unavailable'
+      ),
+    };
   } else if (check.reason === 'not_an_admin' && check.uid) {
-    const staffRole = await lookupStaffRole(check.uid).catch(() => null);
-    if (staffRole) actor = { email: check.email, uid: check.uid, role: staffRole };
+    try {
+      const staffRole = await lookupStaffRole(check.uid);
+      if (staffRole) actor = { email: check.email, uid: check.uid, role: staffRole };
+    } catch (err) {
+      if (err instanceof AdminSdkUnavailableError) {
+        return {
+          response: jsonError(
+            'Server database access is unavailable. Check Admin SDK credentials / IAM.',
+            503,
+            err.code
+          ),
+        };
+      }
+    }
   }
 
   if (!actor) return { response: jsonError('Admin authorization required.', 401) };

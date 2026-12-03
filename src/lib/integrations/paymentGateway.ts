@@ -20,7 +20,14 @@ export function computeSslCommerzIpnSignature(
     .map((k) => k.trim())
     .filter((k) => k.length > 0 && k !== 'store_passwd');
 
-  if (keys.length === 0) return null;
+  if (
+    keys.length === 0 ||
+    !keys.includes('tran_id') ||
+    !keys.includes('val_id') ||
+    !keys.includes('amount')
+  ) {
+    return null;
+  }
 
   const storePassMd5 = createHash('md5').update(cleanPass, 'utf8').digest('hex');
   const map: Record<string, string> = {
@@ -291,6 +298,15 @@ export async function initiateSslCommerzPayment(
     };
   }
 
+  if (!Number.isFinite(input.amountBdt) || input.amountBdt <= 0) {
+    return {
+      ok: false,
+      gateway: 'sslcommerz',
+      code: 'invalid_amount',
+      error: 'Valid positive order amount is required for payment.',
+    };
+  }
+
   const base = input.siteBaseUrl.replace(/\/+$/, '');
   const callbackBase = `${base}/api/payments/callback?gateway=sslcommerz&order=${encodeURIComponent(
     input.orderNumber
@@ -325,6 +341,7 @@ export async function initiateSslCommerzPayment(
   try {
     const res = await fetch(`${getSslCommerzBaseUrl()}/gwprocess/v4/api.php`, {
       method: 'POST',
+      signal: AbortSignal.timeout(12_000),
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: form.toString(),
     });
@@ -418,7 +435,7 @@ export async function validateSslCommerzPayment(params: {
   )}&v=1&format=json`;
 
   try {
-    const res = await fetch(url, { method: 'GET' });
+    const res = await fetch(url, { method: 'GET', signal: AbortSignal.timeout(12_000) });
     const data = (await res.json().catch(() => ({}))) as {
       status?: string;
       tran_id?: string;
@@ -478,6 +495,7 @@ export async function validateSslCommerzPayment(params: {
 async function grantBkashToken(): Promise<{ ok: boolean; idToken?: string; error?: string }> {
   const res = await fetch(`${getBkashBaseUrl()}/tokenized/checkout/token/grant`, {
     method: 'POST',
+    signal: AbortSignal.timeout(12_000),
     headers: {
       'Content-Type': 'application/json',
       Accept: 'application/json',
@@ -515,6 +533,15 @@ export async function initiateBkashCheckout(
     };
   }
 
+  if (!Number.isFinite(input.amountBdt) || input.amountBdt <= 0) {
+    return {
+      ok: false,
+      gateway: 'bkash',
+      code: 'invalid_amount',
+      error: 'Valid positive order amount is required for payment.',
+    };
+  }
+
   try {
     const tokenRes = await grantBkashToken();
     if (!tokenRes.ok || !tokenRes.idToken) {
@@ -533,6 +560,7 @@ export async function initiateBkashCheckout(
 
     const res = await fetch(`${getBkashBaseUrl()}/tokenized/checkout/create`, {
       method: 'POST',
+      signal: AbortSignal.timeout(12_000),
       headers: {
         'Content-Type': 'application/json',
         Accept: 'application/json',
@@ -649,6 +677,7 @@ export async function executeBkashCheckout(params: {
 
     const res = await fetch(`${getBkashBaseUrl()}/tokenized/checkout/execute`, {
       method: 'POST',
+      signal: AbortSignal.timeout(12_000),
       headers: {
         'Content-Type': 'application/json',
         Accept: 'application/json',
@@ -671,6 +700,8 @@ export async function executeBkashCheckout(params: {
     const paidAmount = Number(data.amount || 0);
     const invoice = String(data.merchantInvoiceNumber || '').trim().toUpperCase();
     const txStatus = String(data.transactionStatus || '').trim();
+    const currencyUpper = String(data.currency || '').trim().toUpperCase();
+    const currencyMatches = currencyUpper === 'BDT';
     const amountMatches =
       Number.isFinite(paidAmount) && paidAmount >= Math.max(1, params.expectedAmountBdt - 1);
     const orderMatches =
@@ -679,6 +710,7 @@ export async function executeBkashCheckout(params: {
       res.ok &&
       data.statusCode === '0000' &&
       txStatus.toLowerCase() === 'completed' &&
+      currencyMatches &&
       Boolean(data.trxID) &&
       amountMatches &&
       orderMatches;

@@ -1,3 +1,6 @@
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
 import { getApp, getApps, initializeApp, type App } from 'firebase-admin/app';
 import { getAuth, type Auth } from 'firebase-admin/auth';
 import { getFirestore, type Firestore } from 'firebase-admin/firestore';
@@ -109,13 +112,14 @@ type AdminAuthTestHook = (
   authHeader: string | null
 ) => Promise<{ ok: boolean; email: string; uid: string; emailVerified?: boolean }>;
 
-const ADC_NEGATIVE_CACHE_TTL_MS = 60_000;
+const ADC_NEGATIVE_CACHE_TTL_MS = 5 * 60_000;
 
 const adminAuthGlobal = globalThis as unknown as {
   __deshiGeeStrictAdminAuthOverride?: AdminAuthTestHook | null;
   __deshiGeeAdminSdkAvailabilityOverride?: boolean | null;
   __deshiGeeAdcStatus?: boolean | null;
   __deshiGeeAdcCheckedAt?: number;
+  __deshiGeeAdcProbePromise?: Promise<boolean> | null;
 };
 
 export function setStrictAdminAuthOverrideForTests(fn: AdminAuthTestHook | null): void {
@@ -139,7 +143,7 @@ export function getAdminSdkTestAvailabilityOverride(): boolean | null {
 
 /**
  * Shared ADC availability cache across all server repositories.
- * Negative results expire after 60s so environments that later grant IAM self-heal automatically.
+ * Negative results expire after 5 minutes so environments that later grant IAM self-heal automatically.
  */
 export function getCachedAdcAvailability(): boolean | null {
   const override = getAdminSdkTestAvailabilityOverride();
@@ -168,6 +172,115 @@ export function resetCachedAdcAvailabilityForTests(): void {
   if (isTestProcessRuntime()) {
     adminAuthGlobal.__deshiGeeAdcStatus = null;
     adminAuthGlobal.__deshiGeeAdcCheckedAt = 0;
+    adminAuthGlobal.__deshiGeeAdcProbePromise = null;
+  }
+}
+
+function hasLocalOrCloudAdcHintSync(): boolean {
+  if (process.env.FIRESTORE_EMULATOR_HOST) return true;
+  if (
+    process.env.K_SERVICE ||
+    process.env.K_REVISION ||
+    process.env.CLOUD_RUN_JOB ||
+    process.env.CLOUD_RUN_EXECUTION ||
+    process.env.FUNCTION_TARGET ||
+    process.env.FUNCTION_NAME ||
+    process.env.GAE_ENV ||
+    process.env.FIREBASE_APP_HOSTING
+  ) {
+    return true;
+  }
+  const gacPath = process.env.GOOGLE_APPLICATION_CREDENTIALS;
+  if (gacPath && fs.existsSync(gacPath)) {
+    return true;
+  }
+  const gcloudDir =
+    process.env.CLOUDSDK_CONFIG ||
+    (process.platform === 'win32' && process.env.APPDATA
+      ? path.join(process.env.APPDATA, 'gcloud')
+      : path.join(os.homedir(), '.config', 'gcloud'));
+  if (gcloudDir && fs.existsSync(path.join(gcloudDir, 'application_default_credentials.json'))) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Single-flight ADC readiness preflight check. Prevents @google-cloud/firestore's internal
+ * gRPC stub creation from spawning detached unhandledRejections and stalling requests by
+ * 10+ seconds in local dev environments where no ADC credentials or GCP metadata server exist.
+ */
+export async function ensureAdminSdkAdcReady(): Promise<boolean> {
+  const override = getAdminSdkTestAvailabilityOverride();
+  if (override !== null) return override;
+
+  if (isTestProcessRuntime() && !process.env.FIRESTORE_EMULATOR_HOST) {
+    return false;
+  }
+
+  const cached = getCachedAdcAvailability();
+  if (cached !== null) return cached;
+
+  if (hasLocalOrCloudAdcHintSync()) {
+    return true;
+  }
+
+  if (adminAuthGlobal.__deshiGeeAdcProbePromise) {
+    return adminAuthGlobal.__deshiGeeAdcProbePromise;
+  }
+
+  const probe = (async () => {
+    try {
+      const res = await fetch(
+        'http://metadata.google.internal/computeMetadata/v1/project/project-id',
+        {
+          headers: { 'Metadata-Flavor': 'Google' },
+          signal: AbortSignal.timeout(150),
+        }
+      );
+      if (res.ok) {
+        markAdminSdkAvailability(true);
+        return true;
+      }
+    } catch {
+      // Expected on non-GCP local hosts without a service account or gcloud ADC file.
+    }
+    markAdminSdkAvailability(false);
+    return false;
+  })();
+
+  adminAuthGlobal.__deshiGeeAdcProbePromise = probe;
+  try {
+    return await probe;
+  } finally {
+    if (adminAuthGlobal.__deshiGeeAdcProbePromise === probe) {
+      adminAuthGlobal.__deshiGeeAdcProbePromise = null;
+    }
+  }
+}
+
+/**
+ * Runs an Admin SDK Firestore callback with preflight ADC detection, a bounded timeout,
+ * and fail-closed AdminSdkUnavailableError mapping on credential/IAM/timeout failures.
+ */
+export async function runAdminDbTask<T>(
+  fn: (db: Firestore) => Promise<T>,
+  timeoutMs = 3500
+): Promise<T> {
+  if (!(await ensureAdminSdkAdcReady())) {
+    throw new AdminSdkUnavailableError();
+  }
+  try {
+    const db = getAdminDb();
+    const res = await withAdminSdkTimeout(fn(db), timeoutMs);
+    markAdminSdkAvailability(true);
+    return res;
+  } catch (err) {
+    if (isAdminSdkCredentialOrIamError(err)) {
+      markAdminSdkAvailability(false);
+      throw new AdminSdkUnavailableError();
+    }
+    throw err;
   }
 }
 
@@ -245,7 +358,7 @@ export async function verifyAdminIdTokenStrict(
   }
 
   try {
-    const decoded = await getAdminAuth().verifyIdToken(idToken);
+    const decoded = await withAdminSdkTimeout(getAdminAuth().verifyIdToken(idToken), 3000);
     const email = String(decoded.email || '').trim().toLowerCase();
     const uid = String(decoded.uid || '').trim();
     const emailVerified = decoded.email_verified === true;
@@ -265,8 +378,20 @@ export async function verifyAdminIdTokenStrict(
     }
 
     // Check admins/{uid} allowlist via Admin SDK
+    if (!(await ensureAdminSdkAdcReady())) {
+      return {
+        ok: false,
+        email,
+        uid,
+        emailVerified: true,
+        reason: 'admin_sdk_unavailable',
+      };
+    }
     try {
-      const adminDoc = await getAdminDb().collection('admins').doc(uid).get();
+      const adminDoc = await withAdminSdkTimeout(
+        getAdminDb().collection('admins').doc(uid).get(),
+        1500
+      );
       if (adminDoc.exists) {
         return { ok: true, email, uid, emailVerified: true };
       }
@@ -346,7 +471,7 @@ export async function checkAdminSdkReadiness(): Promise<AdminSdkReadinessReport>
     };
   }
 
-  if (isAdminSdkKnownUnavailable()) {
+  if (!(await ensureAdminSdkAdcReady())) {
     return {
       ok: false,
       mode: 'unavailable',

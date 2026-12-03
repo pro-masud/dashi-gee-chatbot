@@ -335,8 +335,16 @@ export function TrackOrderView({
 
   // The chat's "Track order" button can send a new order number while this page is already open.
   useEffect(() => {
-    if (initialOrderNumber) setOrderInput(initialOrderNumber);
-  }, [initialOrderNumber]);
+    if (initialOrderNumber) {
+      setOrderInput(initialOrderNumber);
+      if (!initialPhone) {
+        setPhoneInput('');
+        setVerifiedPhone('');
+        setResult((prev) => (prev && prev.orderNumber !== initialOrderNumber ? null : prev));
+        setSearched(false);
+      }
+    }
+  }, [initialOrderNumber, initialPhone]);
 
   const handleUnlockActions = async (e: FormEvent) => {
     e.preventDefault();
@@ -925,6 +933,7 @@ export function TrackOrderView({
           </div>
 
           {result.status !== 'cancelled' &&
+            result.paymentMethod !== 'cod' &&
             result.paymentStatus !== 'verified' &&
             !actionsLocked &&
             (onlineGateways.sslcommerz || onlineGateways.bkash) && (

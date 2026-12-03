@@ -80,13 +80,39 @@ export async function sendDirectSms(params: {
     try {
       const res = await fetch('https://bulksmsbd.net/api/smsapi', {
         method: 'POST',
+        signal: AbortSignal.timeout(10_000),
         headers: {
           'Content-Type': 'application/x-www-form-urlencoded',
         },
         body: formBody.toString(),
       });
       const bodyText = await res.text().catch(() => '');
-      const ok = res.ok && !/error|invalid|100[1-9]|101\d/i.test(bodyText);
+      const trimmedBody = bodyText.trim();
+      let jsonResponseCode: number | undefined;
+      let jsonErrorText = '';
+      if (trimmedBody.startsWith('{')) {
+        try {
+          const parsed = JSON.parse(trimmedBody) as {
+            response_code?: number | string;
+            error_message?: string;
+            error?: string;
+          };
+          if (parsed && typeof parsed === 'object') {
+            const parsedCode = Number(parsed.response_code);
+            if (Number.isFinite(parsedCode)) jsonResponseCode = parsedCode;
+            jsonErrorText = String(parsed.error_message || parsed.error || '').trim();
+          }
+        } catch {
+          // Non-JSON text body; fall back to plain-text status check below
+        }
+      }
+      const plainErrorCode =
+        /^(?:error|invalid|10(?:0[1-9]|[12]\d|3[0-2]))(?:\b|[:\s-])/i.test(trimmedBody);
+      const ok =
+        res.ok &&
+        (jsonResponseCode !== undefined
+          ? jsonResponseCode === 202 && !jsonErrorText
+          : !plainErrorCode && !jsonErrorText);
       return {
         orderNumber,
         channel: 'bulksmsbd',
@@ -122,6 +148,7 @@ export async function sendDirectSms(params: {
         `https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(sid)}/Messages.json`,
         {
           method: 'POST',
+          signal: AbortSignal.timeout(10_000),
           headers: {
             Authorization: `Basic ${auth}`,
             'Content-Type': 'application/x-www-form-urlencoded',
@@ -143,7 +170,7 @@ export async function sendDirectSms(params: {
         orderNumber,
         channel: 'twilio_sms',
         status: 'failed',
-        detail: `Twilio HTTP ${res.status}: ${errBody.slice(0, 120)}`,
+        detail: `Twilio HTTP ${res.status}: ${sanitizeGatewayDetail(errBody)}`,
         timestamp,
       };
     } catch (err) {
@@ -151,7 +178,7 @@ export async function sendDirectSms(params: {
         orderNumber,
         channel: 'twilio_sms',
         status: 'failed',
-        detail: err instanceof Error ? err.message : 'Twilio network error',
+        detail: sanitizeGatewayDetail(err instanceof Error ? err.message : 'Twilio network error'),
         timestamp,
       };
     }
@@ -206,6 +233,7 @@ export async function sendDirectEmail(params: {
   try {
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
+      signal: AbortSignal.timeout(10_000),
       headers: {
         Authorization: `Bearer ${(process.env.RESEND_API_KEY || '').trim()}`,
         'Content-Type': 'application/json',
@@ -232,7 +260,7 @@ export async function sendDirectEmail(params: {
       orderNumber,
       channel: 'resend_email',
       status: 'failed',
-      detail: `Resend HTTP ${res.status}: ${errText.slice(0, 120)}`,
+      detail: `Resend HTTP ${res.status}: ${sanitizeGatewayDetail(errText)}`,
       timestamp,
     };
   } catch (err) {
@@ -240,7 +268,7 @@ export async function sendDirectEmail(params: {
       orderNumber,
       channel: 'resend_email',
       status: 'failed',
-      detail: err instanceof Error ? err.message : 'Resend network error',
+      detail: sanitizeGatewayDetail(err instanceof Error ? err.message : 'Resend network error'),
       timestamp,
     };
   }

@@ -1,4 +1,3 @@
-import { createHash, timingSafeEqual } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import {
   checkAndIncrementFirestoreRateLimit,
@@ -6,8 +5,16 @@ import {
 } from '../../../../src/lib/chatbot/firestoreRest';
 import { extractClientIp, hashIdentifier } from '../../../../src/lib/chatbot/rateLimit';
 import { dispatchOrderNotificationsServerSide } from '../../../../src/lib/integrations/orderNotify';
+import {
+  readJsonObjectBody,
+  timingSafeSecretHashEqual,
+  verifySameOriginIfPresent,
+} from '../../../../src/lib/server/requestSecurity';
+import { isAdminAuthUnavailableReason } from '../../../../src/lib/server/adminApi';
 
 export const dynamic = 'force-dynamic';
+
+const NO_STORE = { 'Cache-Control': 'no-store' } as const;
 
 function isAuthorizedInternalNotifyCaller(request: Request): boolean {
   const internalSecret = (
@@ -18,21 +25,33 @@ function isAuthorizedInternalNotifyCaller(request: Request): boolean {
   if (internalSecret.length < 16) return false;
   const provided = (request.headers.get('x-internal-notify-secret') || '').trim();
   if (!provided) return false;
-  const a = createHash('sha256').update(provided).digest();
-  const b = createHash('sha256').update(internalSecret).digest();
-  return timingSafeEqual(a, b);
+  return timingSafeSecretHashEqual(provided, internalSecret);
 }
 
 export async function POST(request: Request) {
+  const originCheck = verifySameOriginIfPresent(request);
+  if (!originCheck.ok) {
+    return NextResponse.json(
+      { ok: false, code: originCheck.reason || 'cross_origin_rejected', error: 'Invalid request origin header.' },
+      { status: 403, headers: NO_STORE }
+    );
+  }
+
   // S0-05: Never allow client-supplied static header (`x-requested-with`) to trigger SMS/email/webhooks.
   // Caller must be either a verified Admin (Bearer Firebase ID token) or a server-internal caller.
   const isInternal = isAuthorizedInternalNotifyCaller(request);
   if (!isInternal) {
     const adminCheck = await verifyServerAdminToken(request.headers.get('authorization'));
     if (!adminCheck.ok) {
+      if (isAdminAuthUnavailableReason(adminCheck.reason)) {
+        return NextResponse.json(
+          { ok: false, code: 'admin_sdk_unavailable', error: 'Server database access is unavailable.' },
+          { status: 503, headers: NO_STORE }
+        );
+      }
       return NextResponse.json(
         { ok: false, error: 'Unauthorized: admin or server-internal authorization required.' },
-        { status: 401, headers: { 'Cache-Control': 'no-store' } }
+        { status: 401, headers: NO_STORE }
       );
     }
   }
@@ -52,16 +71,33 @@ export async function POST(request: Request) {
     );
   }
 
-  const payload = await request.json().catch(() => ({}));
+  const parsedBody = await readJsonObjectBody(request);
+  if (!parsedBody.ok) {
+    return NextResponse.json(
+      { ok: false, code: parsedBody.code, error: parsedBody.error },
+      { status: parsedBody.status, headers: { 'Cache-Control': 'no-store' } }
+    );
+  }
+  const payload = parsedBody.body;
+  const orderNumber = String(payload.orderNumber || '').trim().toUpperCase();
+  if (!/^DG-[0-9]{4,8}$/.test(orderNumber)) {
+    return NextResponse.json(
+      { ok: false, code: 'invalid_order_number', error: 'Valid orderNumber (DG-XXXXX) is required.' },
+      { status: 400, headers: { 'Cache-Control': 'no-store' } }
+    );
+  }
+  const rawTotal = Number(payload.totalBdt);
+  const totalBdt = Number.isFinite(rawTotal) && rawTotal >= 0 ? rawTotal : 0;
+
   const dispatched = await dispatchOrderNotificationsServerSide({
     ...payload,
-    orderNumber: String(payload.orderNumber || '').trim(),
-    customerName: String(payload.customerName || 'Customer').trim(),
+    orderNumber,
+    customerName: String(payload.customerName || 'Customer').trim().slice(0, 120),
     phone: String(payload.phone || '').trim(),
-    totalBdt: Number(payload.totalBdt || 0),
-    itemsSummary: String(payload.itemsSummary || 'Deshi Gee Pure Cow Ghee').trim(),
+    totalBdt,
+    itemsSummary: String(payload.itemsSummary || 'Deshi Gee Pure Cow Ghee').trim().slice(0, 300),
     paymentMethod: String(payload.paymentMethod || 'cod'),
   });
 
-  return NextResponse.json(dispatched);
+  return NextResponse.json(dispatched, { headers: { 'Cache-Control': 'no-store' } });
 }

@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { AdminSdkUnavailableError } from '../../../../src/lib/firebaseAdmin';
 import { DELIVERY_FEE_MISSING } from '../../../../src/lib/orders/money';
 import type { PaymentMethod, WeightKey } from '../../../../src/lib/storeTypes';
 import {
@@ -18,16 +19,28 @@ import {
 } from '../../../../src/lib/chatbot/orderToken';
 import { phoneRateWindow } from '../../../../src/lib/serverState';
 import { normalizeWeight } from '../../../../src/lib/chatbot/domain-guard';
+import {
+  readJsonObjectBody,
+  verifySameOriginAndCsrf,
+} from '../../../../src/lib/server/requestSecurity';
 
 export async function POST(request: Request) {
-  if (request.headers.get('x-requested-with') !== 'DeshiGeeStorefront') {
+  const csrf = verifySameOriginAndCsrf(request);
+  if (!csrf.ok) {
     return NextResponse.json(
-      { error: 'Invalid request origin header.' },
-      { status: 403 }
+      { ok: false, code: csrf.reason, error: 'Invalid request origin header.' },
+      { status: 403, headers: { 'Cache-Control': 'no-store' } }
     );
   }
 
-  const body = await request.json().catch(() => ({}));
+  const parsedBody = await readJsonObjectBody(request);
+  if (!parsedBody.ok) {
+    return NextResponse.json(
+      { ok: false, code: parsedBody.code, error: parsedBody.error },
+      { status: parsedBody.status, headers: { 'Cache-Control': 'no-store' } }
+    );
+  }
+  const body = parsedBody.body;
   const customerName = String(body.customerName || '').trim();
   const phone = normalizeBangladeshPhone(String(body.phone || ''));
   const districtInput = String(body.district || '').trim();
@@ -41,15 +54,9 @@ export async function POST(request: Request) {
   const fallbackWeight = normalizeWeight(String(body.weight || '')) as WeightKey | null;
   const fallbackQty = Number(body.qty || 0);
   const hasSplitQtys =
-    body.qty250g !== undefined ||
     body.qty500g !== undefined ||
     body.qty1kg !== undefined;
 
-  const qty250g = hasSplitQtys
-    ? Number(body.qty250g || 0)
-    : fallbackWeight === '250g'
-      ? fallbackQty
-      : 0;
   const qty500g = hasSplitQtys
     ? Number(body.qty500g || 0)
     : fallbackWeight === '500g'
@@ -60,7 +67,7 @@ export async function POST(request: Request) {
     : fallbackWeight === '1kg'
       ? fallbackQty
       : 0;
-  const totalQty = qty250g + qty500g + qty1kg;
+  const totalQty = qty500g + qty1kg;
 
   if (customerName.length < 2 || customerName.length > 100) {
     return NextResponse.json(
@@ -120,8 +127,6 @@ export async function POST(request: Request) {
   }
 
   if (
-    !Number.isInteger(qty250g) ||
-    qty250g < 0 ||
     !Number.isInteger(qty500g) ||
     qty500g < 0 ||
     !Number.isInteger(qty1kg) ||
@@ -157,19 +162,30 @@ export async function POST(request: Request) {
   if (windowHits.length >= 6) {
     return NextResponse.json(
       { error: 'Too many order attempts. Please wait a few minutes.' },
-      { status: 429 }
+      { status: 429, headers: { 'Retry-After': '300', 'Cache-Control': 'no-store' } }
     );
   }
 
   // Fetch authoritative live settings, coupon, and duplicate fingerprint check from server
-  const [settings, coupon] = await Promise.all([
-    fetchServerStoreSettings(),
-    couponCode ? fetchServerCouponByCode(couponCode) : Promise.resolve(null),
-  ]);
+  let settings: Awaited<ReturnType<typeof fetchServerStoreSettings>>;
+  let coupon: Awaited<ReturnType<typeof fetchServerCouponByCode>> = null;
+  try {
+    [settings, coupon] = await Promise.all([
+      fetchServerStoreSettings(),
+      couponCode ? fetchServerCouponByCode(couponCode) : Promise.resolve(null),
+    ]);
+  } catch (err) {
+    if (err instanceof AdminSdkUnavailableError) {
+      return NextResponse.json(
+        { ok: false, code: err.code, error: 'Order preparation is temporarily unavailable.' },
+        { status: 503, headers: { 'Cache-Control': 'no-store' } }
+      );
+    }
+    throw err;
+  }
 
   const pricing = computeOrderPricingInPoisha({
     settings,
-    qty250g,
     qty500g,
     qty1kg,
     deliveryZone: zoneResolved.deliveryZone,
@@ -226,7 +242,6 @@ export async function POST(request: Request) {
     phone,
     district: zoneResolved.canonicalDistrict,
     address,
-    qty250g: pricing.qty250g,
     qty500g: pricing.qty500g,
     qty1kg: pricing.qty1kg,
   });
@@ -261,7 +276,6 @@ export async function POST(request: Request) {
     deliveryZone: zoneResolved.deliveryZone,
     weight: pricing.primaryWeight,
     qty: pricing.totalQty,
-    qty250g: pricing.qty250g,
     qty500g: pricing.qty500g,
     qty1kg: pricing.qty1kg,
     itemsSummary: pricing.itemsSummary,

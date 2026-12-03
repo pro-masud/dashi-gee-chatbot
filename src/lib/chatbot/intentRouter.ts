@@ -232,7 +232,6 @@ export function classifyTurnIntent(
       needsProductCards: Boolean(
         isExplicitOrderStart &&
           !activeDraft?.weight &&
-          !activeDraft?.qty250g &&
           !activeDraft?.qty500g &&
           !activeDraft?.qty1kg
       ),
@@ -242,7 +241,7 @@ export function classifyTurnIntent(
   // 6. Pricing & Sizes (avoid capturing pure delivery-fee questions like "ঢাকায় ডেলিভারি চার্জ কত?")
   const asksDeliveryNotPrice =
     /(delivery|shipping|courier|ডেলিভারি|কুরিয়ার|কুরিয়ার|চার্জ)/i.test(clean) &&
-    !/(price|dam|daam|দাম|মূল্য|সাইজ|size|weight|ওজন|250|500|1\s*kg|১\s*কেজি)/i.test(clean);
+    !/(price|dam|daam|দাম|মূল্য|সাইজ|size|weight|ওজন|500|1\s*kg|১\s*কেজি)/i.test(clean);
   if (
     !asksDeliveryNotPrice &&
     /(how\s+much|price|cost|rate|dam|daam|koto|taka|tka|tk|দাম|মূল্য|কত|সাইজ|size|weight|ওজন)/i.test(
@@ -396,13 +395,6 @@ export function recommendJarVariant(
   let target: WeightKey = prefWeight || '500g';
   if (!prefWeight) {
     if (
-      args.isFirstTime ||
-      /(trial|first|try|taste|solo|single|1 person|ছোট|ট্রায়াল|ট্রায়াল|প্রথম|টেস্ট)/i.test(
-        `${purposeLower} ${householdLower}`
-      )
-    ) {
-      target = '250g';
-    } else if (
       /(gift|bulk|festive|cooking|biryani|polao|halua|large|joint|value|sav|৫\+|5\+|গিফট|উপহার|বেশি|রান্না|সাশ্রয়ী)/i.test(
         `${purposeLower} ${householdLower} ${freqLower}`
       )
@@ -414,12 +406,10 @@ export function recommendJarVariant(
   }
 
   const priceMap: Record<WeightKey, number> = {
-    '250g': Math.round(settings.price250g),
     '500g': Math.round(settings.price500g),
     '1kg': Math.round(settings.price1kg),
   };
   const stockMap: Record<WeightKey, number> = {
-    '250g': Math.round(settings.stock250g),
     '500g': Math.round(settings.stock500g),
     '1kg': Math.round(settings.stock1kg),
   };
@@ -427,7 +417,7 @@ export function recommendJarVariant(
   let alternativeWeight: WeightKey | undefined;
   let effectiveWeight = target;
   if (stockMap[target] <= 0) {
-    const order: WeightKey[] = target === '250g' ? ['500g', '1kg'] : target === '500g' ? ['1kg', '250g'] : ['500g', '250g'];
+    const order: WeightKey[] = target === '500g' ? ['1kg'] : ['500g'];
     const found = order.find((w) => stockMap[w] > 0);
     if (found) {
       alternativeWeight = found;
@@ -440,12 +430,10 @@ export function recommendJarVariant(
   const shortfall = threshold > 0 ? Math.max(0, threshold - priceBdt) : 0;
 
   const reasonMapEn: Record<WeightKey, string> = {
-    '250g': 'Best first-time trial jar or solo kitchen starter size.',
     '500g': 'Most popular everyday family jar with balanced value and shelf convenience.',
     '1kg': 'Best per-gram value for regular cooking, larger households, or gifting.',
   };
   const reasonMapBn: Record<WeightKey, string> = {
-    '250g': 'প্রথমবার স্বাদ পরখ বা ছোট পরিবারের জন্য আদর্শ ট্রায়াল সাইজ।',
     '500g': 'নিয়মিত পারিবারিক ব্যবহারের জন্য সবচেয়ে জনপ্রিয় ও সাশ্রয়ী সাইজ।',
     '1kg': 'বড় পরিবার, নিয়মিত রান্না বা উপহারের জন্য প্রতি গ্রামে সর্বোচ্চ সাশ্রয়ী সাইজ।',
   };
@@ -479,21 +467,13 @@ export function buildProductComparisonCards(
   if (!isStorefrontOrderingReady(settings)) {
     return [];
   }
-  const p250 = Math.round(settings.price250g || 0);
   const p500 = Math.round(settings.price500g || 0);
   const p1k = Math.round(settings.price1kg || 0);
-  if (p250 <= 0 && p500 <= 0 && p1k <= 0) {
+  if (p500 <= 0 && p1k <= 0) {
     return [];
   }
 
   const variants: { weight: WeightKey; labelEn: string; labelBn: string; price: number; stock: number }[] = [
-    {
-      weight: '250g',
-      labelEn: '250g Starter Jar',
-      labelBn: '২৫০ গ্রাম ট্রায়াল জার',
-      price: Math.round(settings.price250g),
-      stock: Math.round(settings.stock250g),
-    },
     {
       weight: '500g',
       labelEn: '500g Family Jar',
@@ -534,8 +514,8 @@ export function buildContextualSuggestedReplies(
   if (activeDraft && activeDraft.state === 'collecting_details') {
     if (!activeDraft.weight) {
       return replyLang === 'bn'
-        ? ['২৫০ গ্রাম নেব', '৫০০ গ্রাম নেব', '১ কেজি নেব']
-        : ['Order 250g', 'Order 500g', 'Order 1kg'];
+        ? ['৫০০ গ্রাম নেব', '১ কেজি নেব']
+        : ['Order 500g', 'Order 1kg'];
     }
     if (!activeDraft.paymentMethod && activeDraft.address) {
       return replyLang === 'bn'

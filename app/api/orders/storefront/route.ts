@@ -24,6 +24,7 @@ import {
   buildDuplicateFingerprintHash,
   buildOrderIdempotencyKey,
   computeOrderPricingInPoisha,
+  generateOrderNumber,
   getDispatchWindowInfo,
   isValidBangladeshPhone,
   normalizeBangladeshPhone,
@@ -42,8 +43,42 @@ import {
   hasConfiguredOrderNotificationChannels,
 } from '../../../../src/lib/integrations/orderNotify';
 import { scheduleAfterResponse } from '../../../../src/lib/server/afterResponse';
+import {
+  isValidInternalManualOrderToken,
+  validateRasterImageDataUrl,
+  verifySameOriginAndCsrf,
+} from '../../../../src/lib/server/requestSecurity';
+
+const MAX_STOREFRONT_BODY_BYTES = 260 * 1024;
+
+import { isTestProcessRuntime } from '../../../../src/lib/server/runtimeGuards';
 
 export const dynamic = 'force-dynamic';
+
+const RECENT_ORDER_RETRY_TTL_MS = 15 * 60_000;
+const recentStorefrontOrdersByRetryKey = new Map<
+  string,
+  { order: ReturnType<typeof toCustomerOrder>; trackingHref: string; expiresAt: number }
+>();
+
+function cacheStorefrontRetryOrder(
+  retryKey: string,
+  phone: string,
+  order: ReturnType<typeof toCustomerOrder>,
+  trackingHref: string
+): void {
+  if (!retryKey || isTestProcessRuntime()) return;
+  const cacheKey = `${retryKey}:${phone}`;
+  if (recentStorefrontOrdersByRetryKey.size >= 500) {
+    const oldest = recentStorefrontOrdersByRetryKey.keys().next().value;
+    if (oldest) recentStorefrontOrdersByRetryKey.delete(oldest);
+  }
+  recentStorefrontOrdersByRetryKey.set(cacheKey, {
+    order,
+    trackingHref,
+    expiresAt: Date.now() + RECENT_ORDER_RETRY_TTL_MS,
+  });
+}
 
 function localizedError(
   uiLang: 'en' | 'bn',
@@ -65,17 +100,24 @@ function localizedError(
 }
 
 /** The success response for an order that an earlier identical request already saved. */
-async function savedOrderResponse(idemKey: string, phone: string) {
-  const existing = await checkOrderIdempotency(idemKey);
-  if (!existing.found || !existing.orderNumber) return null;
-  const order = await fetchServerOrderForAdmin(existing.orderNumber, '');
+async function savedOrderResponse(idemKey: string, phone: string, knownOrderNumber?: string) {
+  let targetOrderNumber = knownOrderNumber;
+  if (!targetOrderNumber) {
+    const existing = await checkOrderIdempotency(idemKey);
+    if (!existing.found || !existing.orderNumber) return null;
+    targetOrderNumber = existing.orderNumber;
+  }
+  const order = await fetchServerOrderForAdmin(targetOrderNumber, '');
   if (!order || order.phone !== phone) return null;
+  const customerOrder = toCustomerOrder(order);
+  const trackingHref = `/track?order=${encodeURIComponent(order.orderNumber)}`;
+  cacheStorefrontRetryOrder(idemKey, phone, customerOrder, trackingHref);
   return NextResponse.json(
     {
       ok: true,
       duplicatePrevented: true,
-      order: toCustomerOrder(order),
-      trackingHref: `/track?order=${encodeURIComponent(order.orderNumber)}`,
+      order: customerOrder,
+      trackingHref,
       notificationStatus: 'already_processed',
     },
     { status: 200, headers: { 'Cache-Control': 'no-store' } }
@@ -89,7 +131,8 @@ async function savedOrderResponse(idemKey: string, phone: string) {
  * on the server without reopening /api/orders/notify to unauthenticated browsers.
  */
 export async function POST(request: Request) {
-  if (request.headers.get('x-requested-with') !== 'DeshiGeeStorefront') {
+  const csrf = verifySameOriginAndCsrf(request);
+  if (!csrf.ok) {
     return localizedError(
       'en',
       'Invalid request origin header.',
@@ -98,7 +141,42 @@ export async function POST(request: Request) {
     );
   }
 
-  const body = await request.json().catch(() => ({}));
+  const contentLen = Number(request.headers.get('content-length') || 0);
+  if (Number.isFinite(contentLen) && contentLen > MAX_STOREFRONT_BODY_BYTES) {
+    return localizedError(
+      'en',
+      'Order payload exceeds maximum allowed size.',
+      'অর্ডারের তথ্য অনুমোদিত সীমার চেয়ে বড়।',
+      413
+    );
+  }
+
+  let rawText = '';
+  try {
+    rawText = await request.text();
+  } catch {
+    return localizedError('en', 'Invalid request body.', 'অবৈধ রিকোয়েস্ট বডি।', 400);
+  }
+  if (Buffer.byteLength(rawText, 'utf8') > MAX_STOREFRONT_BODY_BYTES) {
+    return localizedError(
+      'en',
+      'Order payload exceeds maximum allowed size.',
+      'অর্ডারের তথ্য অনুমোদিত সীমার চেয়ে বড়।',
+      413
+    );
+  }
+
+  let body: Record<string, unknown> = {};
+  try {
+    const parsed = JSON.parse(rawText || '{}');
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return localizedError('en', 'Invalid JSON order payload.', 'অবৈধ অর্ডার ফরম্যাট।', 400);
+    }
+    body = parsed as Record<string, unknown>;
+  } catch {
+    return localizedError('en', 'Malformed JSON body.', 'অবৈধ JSON তথ্য।', 400);
+  }
+
   const uiLang: 'en' | 'bn' = body.uiLang === 'bn' ? 'bn' : 'en';
   const customerName = String(body.customerName || '').trim().slice(0, 100);
   const phone = normalizeBangladeshPhone(String(body.phone || ''));
@@ -109,21 +187,24 @@ export async function POST(request: Request) {
   const zoneHint = String(body.deliveryZone || '').trim();
   const paymentMethod = String(body.paymentMethod || '') as PaymentMethod;
   const txnId = String(body.txnId || '').trim().slice(0, 64);
-  const paymentProofData = String(body.paymentProofData || '').slice(0, 180000);
+  const proofCheck = validateRasterImageDataUrl(body.paymentProofData, 180_000);
+  if (!proofCheck.ok) {
+    return localizedError(
+      uiLang,
+      proofCheck.error,
+      'পেমেন্ট স্ক্রিনশট কেবল PNG, JPEG বা WebP ছবি (সর্বোচ্চ ১৮০ কেবি) হতে হবে।',
+      400
+    );
+  }
+  const paymentProofData = proofCheck.dataUrl;
   const couponCode = String(body.couponCode || '').trim().toUpperCase();
 
   const fallbackWeight = normalizeWeight(String(body.weight || '')) as WeightKey | null;
   const fallbackQty = Number(body.qty || 0);
   const hasSplitQtys =
-    body.qty250g !== undefined ||
     body.qty500g !== undefined ||
     body.qty1kg !== undefined;
 
-  const qty250g = hasSplitQtys
-    ? Number(body.qty250g || 0)
-    : fallbackWeight === '250g'
-      ? fallbackQty
-      : 0;
   const qty500g = hasSplitQtys
     ? Number(body.qty500g || 0)
     : fallbackWeight === '500g'
@@ -134,7 +215,7 @@ export async function POST(request: Request) {
     : fallbackWeight === '1kg'
       ? fallbackQty
       : 0;
-  const totalQty = qty250g + qty500g + qty1kg;
+  const totalQty = qty500g + qty1kg;
 
   if (customerName.length < 2 || customerName.length > 100) {
     return localizedError(
@@ -200,8 +281,6 @@ export async function POST(request: Request) {
   }
 
   if (
-    !Number.isInteger(qty250g) ||
-    qty250g < 0 ||
     !Number.isInteger(qty500g) ||
     qty500g < 0 ||
     !Number.isInteger(qty1kg) ||
@@ -234,9 +313,15 @@ export async function POST(request: Request) {
   }
 
   // The checkout form sends the same requestId when it retries an unchanged order.
+  // Bind requestId with cart quantities, district, address, and payment method so modified checkouts never collide.
   const requestId = String(body.requestId || '');
   const retryKey = /^[A-Za-z0-9-]{16,64}$/.test(requestId)
-    ? createHash('sha256').update(`storefront-retry|${phone}|${requestId}`).digest('hex').slice(0, 40)
+    ? createHash('sha256')
+        .update(
+          `storefront-retry-v2|${phone}|${requestId}|${qty500g}|${qty1kg}|${zoneResolved.canonicalDistrict}|${address}|${paymentMethod}`
+        )
+        .digest('hex')
+        .slice(0, 40)
     : '';
 
   const ipHash = hashIdentifier(`storefront_order_ip:${extractClientIp(request)}`);
@@ -245,29 +330,53 @@ export async function POST(request: Request) {
     phone,
     district: zoneResolved.canonicalDistrict,
     address,
-    qty250g,
     qty500g,
     qty1kg,
   });
 
-  // Fetch all read-only data in one parallel batch (skipping rate-limit burn when retryKey hits).
-  const [alreadySaved, settings, coupon, duplicateCheck, enabledSlots, financeSettings] =
-    await Promise.all([
-      retryKey ? savedOrderResponse(retryKey, phone) : Promise.resolve(null),
-      fetchServerStoreSettings(),
-      couponCode ? fetchServerCouponByCode(couponCode) : Promise.resolve(null),
-      checkRecentOrderFingerprint(fingerprintHash),
-      getEnabledSlotsBestEffort(),
-      getFinanceSettingsBestEffort(),
-    ]);
-  if (alreadySaved) return alreadySaved;
+  // Fast 0ms in-memory retry check; remote idempotency is enforced atomically in the order transaction
+  // so fresh orders avoid a speculative uncached idempotency lookup before writing.
+  if (retryKey && !isTestProcessRuntime()) {
+    const cacheHit = recentStorefrontOrdersByRetryKey.get(`${retryKey}:${phone}`);
+    if (cacheHit) {
+      if (cacheHit.expiresAt > Date.now()) {
+        return NextResponse.json(
+          {
+            ok: true,
+            duplicatePrevented: true,
+            order: cacheHit.order,
+            trackingHref: cacheHit.trackingHref,
+            notificationStatus: 'already_processed',
+          },
+          { status: 200, headers: { 'Cache-Control': 'no-store' } }
+        );
+      }
+      recentStorefrontOrdersByRetryKey.delete(`${retryKey}:${phone}`);
+    }
+  }
 
-  // Persistent IP + phone rate limits
+  // Fetch all required read-only data in one parallel batch (settings/slots/finance are cached on warm servers).
+  const [settings, coupon, duplicateCheck, enabledSlots, financeSettings] = await Promise.all([
+    fetchServerStoreSettings(),
+    couponCode ? fetchServerCouponByCode(couponCode) : Promise.resolve(null),
+    checkRecentOrderFingerprint(fingerprintHash),
+    getEnabledSlotsBestEffort(),
+    getFinanceSettingsBestEffort(),
+  ]);
+
+  // Persistent IP + phone rate limits (staff manual order bypasses shared-IP limit)
+  const isInternalManualOrder = isValidInternalManualOrderToken(request);
   const [ipLimit, phoneLimit] = await Promise.all([
-    checkAndIncrementFirestoreRateLimit(`sf_ord_ip_${ipHash}`, 8, 300_000),
+    isInternalManualOrder
+      ? Promise.resolve({ allowed: true, retryAfterSec: 0 })
+      : checkAndIncrementFirestoreRateLimit(`sf_ord_ip_${ipHash}`, 8, 300_000),
     checkAndIncrementFirestoreRateLimit(`sf_ord_ph_${phoneHash}`, 6, 300_000),
   ]);
   if (!ipLimit.allowed || !phoneLimit.allowed) {
+    if (retryKey) {
+      const alreadySaved = await savedOrderResponse(retryKey, phone);
+      if (alreadySaved) return alreadySaved;
+    }
     return localizedError(
       uiLang,
       'Too many order attempts. Please wait a few minutes.',
@@ -300,7 +409,6 @@ export async function POST(request: Request) {
 
   const pricing = computeOrderPricingInPoisha({
     settings,
-    qty250g,
     qty500g,
     qty1kg,
     deliveryZone: zoneResolved.deliveryZone,
@@ -328,6 +436,10 @@ export async function POST(request: Request) {
   }
 
   if (!pricing.stockSufficient) {
+    if (retryKey) {
+      const alreadySaved = await savedOrderResponse(retryKey, phone);
+      if (alreadySaved) return alreadySaved;
+    }
     const weightsList = pricing.insufficientWeights.join(', ');
     return localizedError(
       uiLang,
@@ -342,6 +454,10 @@ export async function POST(request: Request) {
   }
 
   if (couponCode && pricing.couponEvaluation && !pricing.couponEvaluation.valid) {
+    if (retryKey) {
+      const alreadySaved = await savedOrderResponse(retryKey, phone);
+      if (alreadySaved) return alreadySaved;
+    }
     return localizedError(
       uiLang,
       pricing.couponEvaluation.messageEn,
@@ -363,7 +479,7 @@ export async function POST(request: Request) {
   });
 
   const disabledSlots = disabledSlotsInOrder(
-    { qty250g: pricing.qty250g, qty500g: pricing.qty500g, qty1kg: pricing.qty1kg },
+    { qty500g: pricing.qty500g, qty1kg: pricing.qty1kg },
     enabledSlots
   );
   if (disabledSlots.length > 0) {
@@ -376,12 +492,12 @@ export async function POST(request: Request) {
   }
 
   const cogsBdt = computeOrderCogs(
-    { qty250g: pricing.qty250g, qty500g: pricing.qty500g, qty1kg: pricing.qty1kg },
+    { qty500g: pricing.qty500g, qty1kg: pricing.qty1kg },
     financeSettings
   );
 
   const dispatchWindow = getDispatchWindowInfo(settings);
-  const orderNumber = `DG-${Math.floor(10000 + Math.random() * 89999)}`;
+  let orderNumber = generateOrderNumber();
   const paymentStatus = paymentMethod === 'cod' ? 'cod_due' : 'pending_verification';
   const duplicateWarning = duplicateCheck.duplicateFound
     ? `Similar recent order (${duplicateCheck.recentOrderNumber}) detected within 2 hours. Team will double-check before shipping.`
@@ -398,7 +514,6 @@ export async function POST(request: Request) {
     deliveryZone: zoneResolved.deliveryZone,
     weight: pricing.primaryWeight,
     qty: pricing.totalQty,
-    qty250g: pricing.qty250g,
     qty500g: pricing.qty500g,
     qty1kg: pricing.qty1kg,
     itemsSummary: pricing.itemsSummary,
@@ -430,7 +545,6 @@ export async function POST(request: Request) {
     phone,
     weight: pricing.primaryWeight,
     qty: pricing.totalQty,
-    qty250g: pricing.qty250g,
     qty500g: pricing.qty500g,
     qty1kg: pricing.qty1kg,
     totalBdt: pricing.totalBdt,
@@ -441,15 +555,37 @@ export async function POST(request: Request) {
   const tokenId = `sf_${minuteKey}`;
   const idemKey = retryKey || minuteKey;
 
-  const writeRes = await createServerOrderAtomically(
+  let writeRes = await createServerOrderAtomically(
     orderDoc,
     {
       tokenId,
       sessionId: `storefront_${phoneHash}`,
       idemKey,
     },
-    { fingerprintHash }
+    {
+      fingerprintHash,
+      prefetchedSettings: settings,
+      prefetchedCoupon: pricing.couponEvaluation?.valid ? coupon : null,
+    }
   );
+
+  for (let collisionTry = 0; collisionTry < 2 && writeRes.orderNumberCollision; collisionTry++) {
+    orderNumber = generateOrderNumber();
+    orderDoc.orderNumber = orderNumber;
+    writeRes = await createServerOrderAtomically(
+      orderDoc,
+      {
+        tokenId,
+        sessionId: `storefront_${phoneHash}`,
+        idemKey,
+      },
+      {
+        fingerprintHash,
+        prefetchedSettings: settings,
+        prefetchedCoupon: pricing.couponEvaluation?.valid ? coupon : null,
+      }
+    );
+  }
 
   if (!writeRes.ok) {
     if (writeRes.serviceUnavailable) {
@@ -462,8 +598,8 @@ export async function POST(request: Request) {
       );
     }
     // A twin request may have saved this order and taken the last jar or coupon use.
-    if (writeRes.conflict) {
-      const alreadySaved = await savedOrderResponse(idemKey, phone);
+    if (writeRes.conflict || writeRes.outOfStock || writeRes.couponExhausted) {
+      const alreadySaved = await savedOrderResponse(idemKey, phone, writeRes.existingOrderNumber);
       if (alreadySaved) return alreadySaved;
     }
     if (writeRes.couponExhausted) {
@@ -503,6 +639,11 @@ export async function POST(request: Request) {
 
   const hasNotifyChannels = hasConfiguredOrderNotificationChannels(orderDoc.phone);
 
+  const remainingPrimaryStock =
+    orderDoc.weight === '1kg'
+      ? Math.max(0, settings.stock1kg - qty1kg)
+      : Math.max(0, settings.stock500g - qty500g);
+
   // Run non-critical post-order work (lead conversion, Meta CAPI, owner webhooks/SMS/email)
   // after the HTTP 201 confirmation is sent so the customer never waits on third-party calls.
   await scheduleAfterResponse(async () => {
@@ -528,6 +669,8 @@ export async function POST(request: Request) {
         address: orderDoc.address,
         weight: orderDoc.weight,
         qty: orderDoc.qty,
+        variantWeight: orderDoc.weight,
+        remainingStock: remainingPrimaryStock,
         itemsSummary: orderDoc.itemsSummary,
         totalBdt: orderDoc.totalBdt,
         paymentMethod: orderDoc.paymentMethod,
@@ -537,19 +680,30 @@ export async function POST(request: Request) {
     ]);
   });
 
+  const customerOrder = toCustomerOrder(orderDoc);
+  const trackingHref = writeRes.trackingToken
+    ? `/track?token=${encodeURIComponent(writeRes.trackingToken)}`
+    : `/track?order=${encodeURIComponent(orderDoc.orderNumber)}`;
+  if (retryKey) {
+    cacheStorefrontRetryOrder(
+      retryKey,
+      phone,
+      customerOrder,
+      `/track?order=${encodeURIComponent(orderDoc.orderNumber)}`
+    );
+  }
+
   return NextResponse.json(
     {
       ok: true,
-      order: toCustomerOrder(orderDoc),
+      order: customerOrder,
       dispatchCutoffNote: dispatchWindow.noticeEn,
       dispatchCutoffNoteBn: dispatchWindow.noticeBn,
       trackingToken: writeRes.trackingToken || undefined,
-      trackingHref: writeRes.trackingToken
-        ? `/track?token=${encodeURIComponent(writeRes.trackingToken)}`
-        : `/track?order=${encodeURIComponent(orderDoc.orderNumber)}`,
+      trackingHref,
       notified: false,
       notificationStatus: hasNotifyChannels ? 'queued' : 'logged_no_webhook_url',
     },
-    { status: 201 }
+    { status: 201, headers: { 'Cache-Control': 'no-store' } }
   );
 }

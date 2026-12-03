@@ -28,10 +28,8 @@ import { TEST_CONFIRMED_STORE_SETTINGS } from './helpers/testStoreFixture';
 const REPO_ROOT = process.cwd();
 
 test('ui_hides_unset_store_values [mock/static]: default store settings are strictly unset and hidden until owner confirms', () => {
-  assert.equal(DEFAULT_STORE_SETTINGS.price250g, 0);
   assert.equal(DEFAULT_STORE_SETTINGS.price500g, 0);
   assert.equal(DEFAULT_STORE_SETTINGS.price1kg, 0);
-  assert.equal(DEFAULT_STORE_SETTINGS.stock250g, 0);
   assert.equal(DEFAULT_STORE_SETTINGS.stock500g, 0);
   assert.equal(DEFAULT_STORE_SETTINGS.stock1kg, 0);
   assert.equal(DEFAULT_STORE_SETTINGS.insideDhakaFee, 0);
@@ -44,7 +42,6 @@ test('ui_hides_unset_store_values [mock/static]: default store settings are stri
   assert.equal(DEFAULT_STORE_SETTINGS.activeBatchCode, '');
 
   // Confirmed helpers return null/false for unset defaults
-  assert.equal(getConfirmedPriceForWeight(DEFAULT_STORE_SETTINGS, '250g'), null);
   assert.equal(getConfirmedPriceForWeight(DEFAULT_STORE_SETTINGS, '500g'), null);
   assert.equal(getConfirmedPriceForWeight(DEFAULT_STORE_SETTINGS, '1kg'), null);
   assert.equal(getConfirmedDeliveryFeeForZone(DEFAULT_STORE_SETTINGS, 'dhaka'), null);
@@ -196,7 +193,6 @@ test('checkout_blocked_when_prices_unset [mock]: /api/orders/storefront and /api
       draft: {
         weight: '500g',
         qty: 1,
-        qty250g: 0,
         qty500g: 1,
         qty1kg: 0,
         customerName: 'Masud Test',
@@ -211,7 +207,6 @@ test('checkout_blocked_when_prices_unset [mock]: /api/orders/storefront and /api
         note: '',
       },
       pricing: {
-        qty250g: 0,
         qty500g: 1,
         qty1kg: 0,
         itemsSummary: '1x 500g',

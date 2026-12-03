@@ -1,6 +1,7 @@
 import { validateExpenseInput } from '../../../../../src/lib/finance/profit';
 import { handleAdminError, jsonError, jsonOk, requireAdmin } from '../../../../../src/lib/server/adminApi';
 import { createExpense, deleteExpense } from '../../../../../src/lib/server/financeRepository';
+import { readJsonObjectBody } from '../../../../../src/lib/server/requestSecurity';
 
 export const dynamic = 'force-dynamic';
 
@@ -9,8 +10,9 @@ export async function POST(request: Request) {
   const auth = await requireAdmin(request, { mutation: true, permission: 'finance.manage' });
   if ('response' in auth) return auth.response;
 
-  const body = await request.json().catch(() => null);
-  const parsed = validateExpenseInput(body);
+  const parsedBody = await readJsonObjectBody(request);
+  if (!parsedBody.ok) return jsonError(parsedBody.error, parsedBody.status, parsedBody.code);
+  const parsed = validateExpenseInput(parsedBody.body);
   if (!parsed.ok) return jsonError(parsed.error, 400);
 
   try {

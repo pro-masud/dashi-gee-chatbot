@@ -35,13 +35,6 @@ export function buildStorefrontStructuredData(params: {
       confirmed: boolean;
     }> = [
       {
-        name: 'Deshi Gee 250g Sealed Jar',
-        sku: 'DG-250G',
-        price: Math.round(settings.price250g),
-        stock: Math.round(settings.stock250g),
-        confirmed: isStoreFieldConfirmed(settings, 'price250g'),
-      },
-      {
         name: 'Deshi Gee 500g Sealed Jar',
         sku: 'DG-500G',
         price: Math.round(settings.price500g),
@@ -108,7 +101,7 @@ export function buildStorefrontStructuredData(params: {
             name: 'What weight options are available?',
             acceptedAnswer: {
               '@type': 'Answer',
-              text: 'Deshi Gee is offered in 250g, 500g, and 1kg sealed jars.',
+              text: 'Deshi Gee is offered in 500g and 1kg sealed jars.',
             },
           },
         ],

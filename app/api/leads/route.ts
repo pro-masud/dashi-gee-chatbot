@@ -4,7 +4,10 @@ import { checkAndIncrementFirestoreRateLimit } from '../../../src/lib/chatbot/fi
 import { extractClientIp, hashIdentifier } from '../../../src/lib/chatbot/rateLimit';
 import { validateLeadCapture } from '../../../src/lib/leads/leads';
 import { upsertLead } from '../../../src/lib/server/leadsRepository';
-import { enforcePublicMutationGuards } from '../../../src/lib/server/requestSecurity';
+import {
+  enforcePublicMutationGuards,
+  readJsonObjectBody,
+} from '../../../src/lib/server/requestSecurity';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,16 +25,14 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, code: guard.code, error: guard.error }, { status: guard.status, headers: NO_STORE });
   }
 
-  const raw = await request.text().catch(() => '');
-  if (raw.length > 4096) {
-    return NextResponse.json({ ok: false, error: 'Payload too large.' }, { status: 413, headers: NO_STORE });
+  const parsedBody = await readJsonObjectBody(request, { maxBytes: 4096 });
+  if (!parsedBody.ok) {
+    return NextResponse.json(
+      { ok: false, code: parsedBody.code, error: parsedBody.error },
+      { status: parsedBody.status, headers: NO_STORE }
+    );
   }
-  let body: unknown = null;
-  try {
-    body = JSON.parse(raw || '{}');
-  } catch {
-    return NextResponse.json({ ok: false, error: 'Malformed JSON.' }, { status: 400, headers: NO_STORE });
-  }
+  const body = parsedBody.body;
 
   const parsed = validateLeadCapture(body);
   if (!parsed.ok) {

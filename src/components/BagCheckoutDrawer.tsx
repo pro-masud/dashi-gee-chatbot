@@ -34,7 +34,6 @@ import {
 } from '../lib/storeTypes';
 import {
   BANGLADESH_DISTRICTS,
-  IMAGES,
   Lang,
   clientAssessAddressCompleteness,
   clientResolveZoneFromDistrictAndArea,
@@ -42,6 +41,7 @@ import {
   formatBdt,
   toBengaliDigits,
 } from '../data/deshiGeeData';
+import { FRESH_IMAGES } from '../data/freshStorefrontContent';
 import { trackStoreEvent } from '../lib/analytics';
 import { isValidBangladeshPhone, normalizeBangladeshPhone } from '../lib/phone';
 import { computeOrderMoney, DELIVERY_FEE_MISSING } from '../lib/orders/money';
@@ -183,10 +183,9 @@ export function BagCheckoutDrawer({
     const cleanPhone = normalizeBangladeshPhone(phone);
     if (!isValidBangladeshPhone(cleanPhone)) return;
 
-    const qty250g = cart.filter((c) => c.weight === '250g').reduce((s, c) => s + c.qty, 0);
     const qty500g = cart.filter((c) => c.weight === '500g').reduce((s, c) => s + c.qty, 0);
     const qty1kg = cart.filter((c) => c.weight === '1kg').reduce((s, c) => s + c.qty, 0);
-    const signature = [cleanPhone, customerName.trim(), district, qty250g, qty500g, qty1kg].join('|');
+    const signature = [cleanPhone, customerName.trim(), district, qty500g, qty1kg].join('|');
     if (signature === lastLeadSignatureRef.current) return;
 
     const timer = window.setTimeout(() => {
@@ -201,7 +200,6 @@ export function BagCheckoutDrawer({
           phone: cleanPhone,
           name: customerName.trim(),
           district,
-          qty250g,
           qty500g,
           qty1kg,
           source: {
@@ -306,7 +304,6 @@ export function BagCheckoutDrawer({
     getConfirmedPriceForWeight(settings, weight) ?? 0;
 
   const getStockForWeight = (weight: WeightKey): number => {
-    if (weight === '250g') return settings.stock250g;
     if (weight === '500g') return settings.stock500g;
     return settings.stock1kg;
   };
@@ -562,7 +559,6 @@ export function BagCheckoutDrawer({
     setFormError('');
 
     try {
-      const qty250g = cart.find((c) => c.weight === '250g')?.qty || 0;
       const qty500g = cart.find((c) => c.weight === '500g')?.qty || 0;
       const qty1kg = cart.find((c) => c.weight === '1kg')?.qty || 0;
 
@@ -578,7 +574,6 @@ export function BagCheckoutDrawer({
           address: address.trim(),
           note: combinedNote.slice(0, 240),
           deliveryZone,
-          qty250g,
           qty500g,
           qty1kg,
           paymentMethod,
@@ -796,7 +791,8 @@ export function BagCheckoutDrawer({
               </div>
 
               <div className="space-y-2.5">
-                {lastConfirmedOrder.paymentStatus !== 'verified' &&
+                {lastConfirmedOrder.paymentMethod !== 'cod' &&
+                  lastConfirmedOrder.paymentStatus !== 'verified' &&
                   (onlineGateways.sslcommerz || onlineGateways.bkash) && (
                     <div className="space-y-2 rounded-xl border border-[rgba(180,123,43,0.3)] bg-[var(--c-bg)] p-3">
                       <p className="text-xs font-semibold text-[var(--c-ink)]">
@@ -879,8 +875,8 @@ export function BagCheckoutDrawer({
                 </p>
                 <p className="mt-1 max-w-[28ch] text-sm text-[var(--c-muted)]">
                   {bn
-                    ? 'অর্ডার করতে ২৫০ গ্রাম, ৫০০ গ্রাম বা ১ কেজি জার বেছে নিন।'
-                    : 'Choose 250g, 500g, or 1kg Pabna Deshi Cow Ghee to get started.'}
+                    ? 'অর্ডার করতে ৫০০ গ্রাম বা ১ কেজি জার বেছে নিন।'
+                    : 'Choose 500g or 1kg Pabna Deshi Cow Ghee to get started.'}
                 </p>
               </div>
               {lastConfirmedOrder && (
@@ -943,7 +939,7 @@ export function BagCheckoutDrawer({
                     <div key={item.weight} className="flex items-start gap-3.5 p-3.5 rounded-2xl border border-[rgb(var(--c-tint)/0.08)] bg-[var(--c-card)] shadow-xs">
                       <div className="h-20 w-20 shrink-0 overflow-hidden rounded-xl border border-[rgb(var(--c-tint)/0.10)] bg-[var(--c-surface)]">
                         <ResilientImage
-                          src={IMAGES.heroFront}
+                          src={FRESH_IMAGES.checkoutJar}
                           alt="Deshi Gee jar"
                           fallbackTitle={item.weight}
                           className="h-full w-full object-cover"

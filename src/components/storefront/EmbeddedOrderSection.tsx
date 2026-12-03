@@ -265,7 +265,6 @@ export function EmbeddedOrderSection({
         paymentMethod,
         txnId: txnId.trim(),
         couponCode: couponShortfall ? '' : appliedCoupon?.code || '',
-        qty250g: selectedWeight === '250g' ? qty : 0,
         qty500g: selectedWeight === '500g' ? qty : 0,
         qty1kg: selectedWeight === '1kg' ? qty : 0,
       };

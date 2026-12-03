@@ -72,24 +72,20 @@ export function handleFirestoreError(
   operationType: OperationType,
   path: string | null
 ): never {
-  const errInfo: FirestoreErrorInfo = {
+  const rawEmail = auth.currentUser?.email || '';
+  const maskedEmail = rawEmail.includes('@')
+    ? `${rawEmail.slice(0, 2)}***@${rawEmail.split('@')[1]}`
+    : undefined;
+  const errInfo = {
     error: error instanceof Error ? error.message : String(error),
-    authInfo: {
-      userId: auth.currentUser?.uid,
-      email: auth.currentUser?.email,
-      emailVerified: auth.currentUser?.emailVerified,
-      isAnonymous: auth.currentUser?.isAnonymous,
-      tenantId: auth.currentUser?.tenantId,
-      providerInfo:
-        auth.currentUser?.providerData?.map((provider) => ({
-          providerId: provider.providerId,
-          email: provider.email,
-        })) || [],
-    },
+    authenticated: Boolean(auth.currentUser?.uid),
+    emailVerified: Boolean(auth.currentUser?.emailVerified),
+    isAnonymous: Boolean(auth.currentUser?.isAnonymous),
+    maskedEmail,
     operationType,
     path,
   };
-  console.error('Firestore Error: ', JSON.stringify(errInfo));
+  console.error('Firestore Error:', errInfo.operationType, errInfo.path, errInfo.error);
   throw new Error(JSON.stringify(errInfo));
 }
 
@@ -213,10 +209,8 @@ const FIRESTORE_STORE_SETTINGS_ALLOWED_KEYS = new Set([
   'taglineEn',
   'taglineBn',
   'originLocation',
-  'price250g',
   'price500g',
   'price1kg',
-  'stock250g',
   'stock500g',
   'stock1kg',
   'insideDhakaFee',
@@ -551,29 +545,6 @@ export async function fetchAdminOrders(pageSize = 500, after = ''): Promise<Orde
     return snap.docs.map((d) => d.data() as OrderRecord);
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, 'orders');
-  }
-}
-
-export async function updateAdminOrderStatus(
-  order: OrderRecord,
-  nextStatus: OrderStatus,
-  nextPaymentStatus: PaymentStatus
-): Promise<void> {
-  const batch = writeBatch(db);
-  batch.update(doc(db, 'orders', order.orderNumber), {
-    status: nextStatus,
-    paymentStatus: nextPaymentStatus,
-    updatedAt: serverTimestamp(),
-  });
-  batch.update(doc(db, 'order_tracking', `${order.orderNumber}_${order.phone}`), {
-    status: nextStatus,
-    paymentStatus: nextPaymentStatus,
-    updatedAt: serverTimestamp(),
-  });
-  try {
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `orders/${order.orderNumber}`);
   }
 }
 

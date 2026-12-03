@@ -7,7 +7,6 @@ export interface StatsOrder {
   orderNumber: string;
   status: string;
   totalBdt: number;
-  qty250g?: number;
   qty500g?: number;
   qty1kg?: number;
   paymentMethod?: string;
@@ -113,7 +112,7 @@ export interface DashboardStats {
   deliverySuccessPct: number | null;
   days: DayPoint[];
   statusBreakdown: { key: string; label: string; count: number }[];
-  packageSales: { slot: '250g' | '500g' | '1kg'; jars: number }[];
+  packageSales: { slot: '500g' | '1kg'; jars: number }[];
 }
 
 /**
@@ -138,7 +137,7 @@ export function computeDashboardStats(orders: StatsOrder[], from: string, to: st
   let total = 0;
   let gross = 0;
   let deliveredRevenue = 0;
-  const jars = { '250g': 0, '500g': 0, '1kg': 0 };
+  const jars = { '500g': 0, '1kg': 0 };
 
   for (const o of orders) {
     const ms = orderCreatedAtMs(o.createdAt);
@@ -182,7 +181,6 @@ export function computeDashboardStats(orders: StatsOrder[], from: string, to: st
     }
     if (o.status !== 'cancelled') {
       gross += value;
-      jars['250g'] += Number(o.qty250g) || 0;
       jars['500g'] += Number(o.qty500g) || 0;
       jars['1kg'] += Number(o.qty1kg) || 0;
     }
@@ -214,7 +212,6 @@ export function computeDashboardStats(orders: StatsOrder[], from: string, to: st
       { key: 'cancelled', label: 'Cancelled', count: c.cancelled },
     ],
     packageSales: [
-      { slot: '250g', jars: jars['250g'] },
       { slot: '500g', jars: jars['500g'] },
       { slot: '1kg', jars: jars['1kg'] },
     ],

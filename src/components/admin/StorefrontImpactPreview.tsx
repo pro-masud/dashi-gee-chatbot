@@ -43,10 +43,8 @@ const TRACKED_FIELDS: Array<{
   section: string;
   isCurrency?: boolean;
 }> = [
-  { key: 'price250g', label: '250g Jar Price', section: 'Hero & Jar Selector', isCurrency: true },
   { key: 'price500g', label: '500g Jar Price', section: 'Hero & Jar Selector', isCurrency: true },
   { key: 'price1kg', label: '1kg Jar Price', section: 'Hero & Jar Selector', isCurrency: true },
-  { key: 'stock250g', label: '250g Stock', section: 'Hero & Jar Selector' },
   { key: 'stock500g', label: '500g Stock', section: 'Hero & Jar Selector' },
   { key: 'stock1kg', label: '1kg Stock', section: 'Hero & Jar Selector' },
   { key: 'insideDhakaFee', label: 'Dhaka City Delivery', section: 'Checkout Delivery', isCurrency: true },
@@ -88,10 +86,8 @@ export function StorefrontImpactPreview({
   const previewSettings = useMemo<StoreSettingsDoc>(() => {
     const confirmed: Record<string, boolean> = { ...(draftSettings.ownerConfirmedFields || {}) };
     const numericFields: Array<keyof StoreSettingsDoc> = [
-      'price250g',
       'price500g',
       'price1kg',
-      'stock250g',
       'stock500g',
       'stock1kg',
       'freeDeliveryThreshold',
@@ -138,7 +134,7 @@ export function StorefrontImpactPreview({
   const hasSupportPhone = hasValidRealPhone(previewSettings.supportPhone);
   const hasSupportEmail = hasValidRealContact(previewSettings.supportEmail);
 
-  const weights: WeightKey[] = ['250g', '500g', '1kg'];
+  const weights: WeightKey[] = ['500g', '1kg'];
 
   return (
     <div className="rounded-2xl border border-[rgba(30,23,16,0.14)] bg-[#FAF7F2] p-4 sm:p-5 md:col-span-3">
@@ -247,15 +243,11 @@ export function StorefrontImpactPreview({
             </span>
           </div>
 
-          <div className="mt-3 grid grid-cols-3 gap-2">
+          <div className="mt-3 grid grid-cols-2 gap-2">
             {weights.map((w) => {
               const price = getConfirmedPriceForWeight(previewSettings, w);
               const stock =
-                w === '250g'
-                  ? previewSettings.stock250g
-                  : w === '500g'
-                    ? previewSettings.stock500g
-                    : previewSettings.stock1kg;
+                w === '500g' ? previewSettings.stock500g : previewSettings.stock1kg;
               return (
                 <div
                   key={w}

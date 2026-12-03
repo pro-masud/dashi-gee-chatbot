@@ -1,9 +1,9 @@
 import {
-  AdminSdkUnavailableError,
+  ensureAdminSdkAdcReady,
   getAdminDb,
   isAdminSdkCredentialOrIamError,
-  isAdminSdkKnownUnavailable,
   markAdminSdkAvailability,
+  runAdminDbTask,
   withAdminSdkTimeout,
 } from '../firebaseAdmin';
 import {
@@ -16,17 +16,13 @@ import { isTestProcessRuntime } from './runtimeGuards';
 
 type Actor = { email: string; uid: string };
 
-function wrap<T>(fn: () => Promise<T>): Promise<T> {
-  return fn().catch((err) => {
-    if (isAdminSdkCredentialOrIamError(err)) throw new AdminSdkUnavailableError();
-    throw err;
-  });
+function wrap<T>(fn: (db: FirebaseFirestore.Firestore) => Promise<T>): Promise<T> {
+  return runAdminDbTask(fn);
 }
 
 /** Create or update the single lead for this phone number (transactional, no duplicates). */
 export async function upsertLead(capture: LeadCapture, ipHash?: string): Promise<{ id: string; created: boolean }> {
-  return wrap(async () => {
-    const db = getAdminDb();
+  return wrap(async (db) => {
     const ref = db.collection('leads').doc(capture.phone);
     return db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
@@ -43,8 +39,7 @@ export async function upsertLead(capture: LeadCapture, ipHash?: string): Promise
  * must never fail or slow down a customer's order.
  */
 export async function markLeadConvertedByPhone(phone: string, orderNumber: string): Promise<void> {
-  if (isTestProcessRuntime()) return;
-  if (isAdminSdkKnownUnavailable()) return;
+  if (isTestProcessRuntime() || !(await ensureAdminSdkAdcReady())) return;
   try {
     const db = getAdminDb();
     const ref = db.collection('leads').doc(phone);
@@ -74,8 +69,8 @@ export async function markLeadConvertedByPhone(phone: string, orderNumber: strin
 }
 
 export async function listLeads(limit = 500): Promise<LeadDoc[]> {
-  return wrap(async () => {
-    const snap = await getAdminDb().collection('leads').orderBy('updatedAtIso', 'desc').limit(limit).get();
+  return wrap(async (db) => {
+    const snap = await db.collection('leads').orderBy('updatedAtIso', 'desc').limit(limit).get();
     return snap.docs.map((d) => d.data() as LeadDoc);
   });
 }
@@ -89,8 +84,8 @@ export interface LeadActivityRow {
 }
 
 export async function listLeadActivities(phone: string): Promise<LeadActivityRow[]> {
-  return wrap(async () => {
-    const snap = await getAdminDb()
+  return wrap(async (db) => {
+    const snap = await db
       .collection('leads')
       .doc(phone)
       .collection('activities')
@@ -106,8 +101,7 @@ export async function updateLead(
   patch: LeadUpdateInput,
   actor: Actor
 ): Promise<{ ok: true; lead: LeadDoc } | { ok: false; status: 404; error: string }> {
-  return wrap(async () => {
-    const db = getAdminDb();
+  return wrap(async (db) => {
     const ref = db.collection('leads').doc(phone);
     return db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);

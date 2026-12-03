@@ -136,10 +136,10 @@ export const ADMIN_HELP_CONTENT: Record<AdminHelpSectionKey, AdminHelpEntry> = {
   store_pricing_stock: {
     key: 'store_pricing_stock',
     title: 'Single-Product Pricing & Jar Stock',
-    subtitle: 'Controls live 250g, 500g, and 1kg jar prices and real-time inventory counts.',
+    subtitle: 'Controls live 500g and 1kg jar prices and real-time inventory counts.',
     howToUse: {
       whatItDoes:
-        'Sets the official BDT selling price and available jar inventory for each of Deshi Gee’s three jar sizes (250g, 500g, 1kg).',
+        'Sets the official BDT selling price and available jar inventory for each of Deshi Gee’s jar sizes (500g, 1kg).',
       whenToUse:
         'Update whenever ghee harvest batch pricing changes, when new jars are bottled, or when a jar size sells out.',
       steps: [
@@ -156,7 +156,7 @@ export const ADMIN_HELP_CONTENT: Record<AdminHelpSectionKey, AdminHelpEntry> = {
     frontendImpact: {
       summary: 'Directly controls Hero pricing, jar selector cards, Add-to-Order buttons, Checkout totals, and AI Chatbot price answers.',
       affectedAreas: [
-        'Homepage Hero & Jar Selector cards (250g / 500g / 1kg prices and In Stock / Out of Stock badges).',
+        'Homepage Hero & Jar Selector cards (500g / 1kg prices and In Stock / Out of Stock badges).',
         'Checkout Drawer subtotal and server-side order price calculation.',
         'AI Support Chatbot live price & stock responses (always grounded strictly in these values).',
       ],

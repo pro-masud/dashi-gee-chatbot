@@ -968,7 +968,6 @@ describe('Stage 1 P0 Security — S0-01..S0-06', () => {
         deliveryZone: 'dhaka',
         weight: '500g',
         qty: 1,
-        qty250g: 0,
         qty500g: 1,
         qty1kg: 0,
         itemsSummary: '500g × 1',

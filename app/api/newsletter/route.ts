@@ -3,7 +3,10 @@ import { AdminSdkUnavailableError } from '../../../src/lib/firebaseAdmin';
 import { checkAndIncrementFirestoreRateLimit } from '../../../src/lib/chatbot/firestoreRest';
 import { extractClientIp, hashIdentifier } from '../../../src/lib/chatbot/rateLimit';
 import { adminSubscribeNewsletter } from '../../../src/lib/server/adminRepository';
-import { enforcePublicMutationGuards } from '../../../src/lib/server/requestSecurity';
+import {
+  enforcePublicMutationGuards,
+  readJsonObjectBody,
+} from '../../../src/lib/server/requestSecurity';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,7 +19,7 @@ export async function POST(request: Request) {
   if (!guard.ok) {
     return NextResponse.json(
       { ok: false, code: guard.code, error: guard.error },
-      { status: guard.status }
+      { status: guard.status, headers: { 'Cache-Control': 'no-store' } }
     );
   }
 
@@ -29,11 +32,18 @@ export async function POST(request: Request) {
   if (!rl.allowed) {
     return NextResponse.json(
       { ok: false, code: 'rate_limited', error: 'Too many signup requests. Please try again shortly.' },
-      { status: 429, headers: { 'Retry-After': String(rl.retryAfterSec) } }
+      { status: 429, headers: { 'Retry-After': String(rl.retryAfterSec), 'Cache-Control': 'no-store' } }
     );
   }
 
-  const body = await request.json().catch(() => ({}));
+  const parsedBody = await readJsonObjectBody(request);
+  if (!parsedBody.ok) {
+    return NextResponse.json(
+      { ok: false, code: parsedBody.code, error: parsedBody.error },
+      { status: parsedBody.status, headers: { 'Cache-Control': 'no-store' } }
+    );
+  }
+  const body = parsedBody.body;
   const email = String(body.email || '').trim().toLowerCase();
   const lang = body.lang === 'bn' ? 'bn' : 'en';
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || email.length > 120) {

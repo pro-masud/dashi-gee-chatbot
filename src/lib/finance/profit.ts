@@ -47,13 +47,11 @@ export interface ExpenseRecord {
 
 export interface FinanceSettings {
   /** Cost of goods per jar, in BDT. 0 / undefined = not set. */
-  cogs250g: number;
   cogs500g: number;
   cogs1kg: number;
 }
 
 export const DEFAULT_FINANCE_SETTINGS: FinanceSettings = {
-  cogs250g: 0,
   cogs500g: 0,
   cogs1kg: 0,
 };
@@ -240,13 +238,12 @@ export function computeProfitReport(input: {
 
 /** Cost snapshot for an order: sum(qty × cogs per jar). Returns undefined when no cost is configured. */
 export function computeOrderCogs(
-  qty: { qty250g: number; qty500g: number; qty1kg: number },
+  qty: { qty500g: number; qty1kg: number },
   settings: FinanceSettings
 ): number | undefined {
-  const configured = settings.cogs250g > 0 || settings.cogs500g > 0 || settings.cogs1kg > 0;
+  const configured = settings.cogs500g > 0 || settings.cogs1kg > 0;
   if (!configured) return undefined;
   const total =
-    qty.qty250g * (settings.cogs250g || 0) +
     qty.qty500g * (settings.cogs500g || 0) +
     qty.qty1kg * (settings.cogs1kg || 0);
   return round2(total);
@@ -274,10 +271,10 @@ export function validateExpenseInput(
 export function validateFinanceSettings(
   raw: unknown
 ): { ok: true; value: FinanceSettings } | { ok: false; error: string } {
-  if (!raw || typeof raw !== 'object') return { ok: false, error: 'Invalid settings payload.' };
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, error: 'Invalid settings payload.' };
   const body = raw as Record<string, unknown>;
   const out: FinanceSettings = { ...DEFAULT_FINANCE_SETTINGS };
-  for (const key of ['cogs250g', 'cogs500g', 'cogs1kg'] as const) {
+  for (const key of ['cogs500g', 'cogs1kg'] as const) {
     const n = Number(body[key] ?? 0);
     if (!Number.isFinite(n) || n < 0 || n > 1_000_000) {
       return { ok: false, error: `${key} must be between 0 and 1,000,000.` };

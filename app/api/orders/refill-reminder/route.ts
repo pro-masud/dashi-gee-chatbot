@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { AdminSdkUnavailableError } from '../../../../src/lib/firebaseAdmin';
 import {
   checkAndIncrementFirestoreRateLimit,
   fetchRefillReminder,
@@ -29,7 +30,7 @@ export async function GET(request: Request) {
         messageEn,
         messageBn,
       },
-      { status: 429, headers: { 'Cache-Control': 'no-store' } }
+      { status: 429, headers: { 'Retry-After': String(Math.max(15, rl.retryAfterSec)), 'Cache-Control': 'no-store' } }
     );
   }
 
@@ -49,34 +50,51 @@ export async function GET(request: Request) {
   }
 
   // 3-01: Verify matching order + phone ownership before reading reminder state.
-  const tracking = await fetchServerOrderTracking(orderNumber, phone);
-  if (!tracking) {
-    const messageEn = 'Order could not be verified.';
-    const messageBn = 'অর্ডারটি যাচাই করা যায়নি।';
-    return NextResponse.json(
-      {
-        ok: false,
-        code: 'order_not_found',
-        error: uiLang === 'bn' ? messageBn : messageEn,
-        messageEn,
-        messageBn,
-      },
-      { status: 404, headers: { 'Cache-Control': 'no-store' } }
-    );
-  }
+  try {
+    const tracking = await fetchServerOrderTracking(orderNumber, phone);
+    if (!tracking) {
+      const messageEn = 'Order could not be verified.';
+      const messageBn = 'অর্ডারটি যাচাই করা যায়নি।';
+      return NextResponse.json(
+        {
+          ok: false,
+          code: 'order_not_found',
+          error: uiLang === 'bn' ? messageBn : messageEn,
+          messageEn,
+          messageBn,
+        },
+        { status: 404, headers: { 'Cache-Control': 'no-store' } }
+      );
+    }
 
-  const reminder = await fetchRefillReminder(orderNumber, phone);
-  return NextResponse.json(
-    { ok: true, reminder },
-    { status: 200, headers: { 'Cache-Control': 'no-store' } }
-  );
+    const reminder = await fetchRefillReminder(orderNumber, phone);
+    return NextResponse.json(
+      { ok: true, reminder },
+      { status: 200, headers: { 'Cache-Control': 'no-store' } }
+    );
+  } catch (err) {
+    if (err instanceof AdminSdkUnavailableError) {
+      return NextResponse.json(
+        { ok: false, code: err.code, error: uiLang === 'bn' ? err.customerMessageBn : err.customerMessageEn },
+        { status: 503, headers: { 'Cache-Control': 'no-store' } }
+      );
+    }
+    throw err;
+  }
 }
 
+import {
+  readJsonObjectBody,
+  verifySameOriginAndCsrf,
+} from '../../../../src/lib/server/requestSecurity';
+
 export async function POST(request: Request) {
-  if (request.headers.get('x-requested-with') !== 'DeshiGeeStorefront') {
+  const csrf = verifySameOriginAndCsrf(request);
+  if (!csrf.ok) {
     return NextResponse.json(
       {
         ok: false,
+        code: csrf.reason,
         error: 'Invalid request origin header.',
         messageEn: 'Invalid request origin header.',
         messageBn: 'অবৈধ রিকোয়েস্ট হেডার।',
@@ -85,7 +103,20 @@ export async function POST(request: Request) {
     );
   }
 
-  const body = await request.json().catch(() => ({}));
+  const parsedBody = await readJsonObjectBody(request);
+  if (!parsedBody.ok) {
+    return NextResponse.json(
+      {
+        ok: false,
+        code: parsedBody.code,
+        error: parsedBody.error,
+        messageEn: parsedBody.error,
+        messageBn: 'অবৈধ JSON অনুরোধ।',
+      },
+      { status: parsedBody.status, headers: { 'Cache-Control': 'no-store' } }
+    );
+  }
+  const body = parsedBody.body;
   const uiLang = body.uiLang === 'bn' ? 'bn' : 'en';
 
   const ipHash = hashIdentifier(`refill_post_ip:${extractClientIp(request)}`);
@@ -101,7 +132,7 @@ export async function POST(request: Request) {
         messageEn,
         messageBn,
       },
-      { status: 429, headers: { 'Cache-Control': 'no-store' } }
+      { status: 429, headers: { 'Retry-After': String(Math.max(15, rl.retryAfterSec)), 'Cache-Control': 'no-store' } }
     );
   }
 
@@ -117,14 +148,25 @@ export async function POST(request: Request) {
       ? statusRaw
       : undefined;
 
-  const res = await upsertRefillReminder({
-    orderNumber: String(body.orderNumber || ''),
-    phone: normalizeBangladeshPhone(String(body.phone || '')),
-    intervalDays,
-    status,
-    consentGranted: body.consentGranted === true,
-    customerName: typeof body.customerName === 'string' ? body.customerName : undefined,
-  });
+  let res: Awaited<ReturnType<typeof upsertRefillReminder>>;
+  try {
+    res = await upsertRefillReminder({
+      orderNumber: String(body.orderNumber || ''),
+      phone: normalizeBangladeshPhone(String(body.phone || '')),
+      intervalDays,
+      status,
+      consentGranted: body.consentGranted === true,
+      customerName: typeof body.customerName === 'string' ? body.customerName : undefined,
+    });
+  } catch (err) {
+    if (err instanceof AdminSdkUnavailableError) {
+      return NextResponse.json(
+        { ok: false, code: err.code, error: uiLang === 'bn' ? err.customerMessageBn : err.customerMessageEn },
+        { status: 503, headers: { 'Cache-Control': 'no-store' } }
+      );
+    }
+    throw err;
+  }
 
   const statusCode = res.ok ? 200 : res.code === 'order_not_found' ? 404 : 400;
   return NextResponse.json(

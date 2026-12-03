@@ -16,6 +16,7 @@ import {
 } from '../../../../src/lib/integrations/paymentGateway';
 import { dispatchWebhookWithRetry, notificationLogs } from '../../../../src/lib/serverState';
 import { publishBusinessEventSafe } from '../../../../src/lib/notifications/engine';
+import { scheduleAfterResponse } from '../../../../src/lib/server/afterResponse';
 
 export const dynamic = 'force-dynamic';
 
@@ -41,14 +42,39 @@ async function handlePaymentCallback(request: Request) {
 
   const formFields: Record<string, string> = {};
   if (request.method === 'POST') {
+    const MAX_CB_BYTES = 128 * 1024;
+    const contentLen = Number(request.headers.get('content-length') || 0);
+    if (Number.isFinite(contentLen) && contentLen > MAX_CB_BYTES) {
+      return NextResponse.json(
+        { ok: false, verified: false, error: 'Payment callback payload too large.' },
+        { status: 413, headers: { 'Cache-Control': 'no-store' } }
+      );
+    }
+    const rawText = await request.text().catch(() => '');
+    if (Buffer.byteLength(rawText, 'utf8') > MAX_CB_BYTES) {
+      return NextResponse.json(
+        { ok: false, verified: false, error: 'Payment callback payload too large.' },
+        { status: 413, headers: { 'Cache-Control': 'no-store' } }
+      );
+    }
     if (contentType.includes('application/json')) {
-      const json = (await request.json().catch(() => ({}))) as Record<string, unknown>;
-      for (const [k, v] of Object.entries(json)) {
+      let json: unknown = null;
+      try {
+        json = JSON.parse(rawText || '{}');
+      } catch {
+        json = null;
+      }
+      if (!json || typeof json !== 'object' || Array.isArray(json)) {
+        return NextResponse.json(
+          { ok: false, verified: false, error: 'Invalid payment callback JSON object payload.' },
+          { status: 400, headers: { 'Cache-Control': 'no-store' } }
+        );
+      }
+      for (const [k, v] of Object.entries(json as Record<string, unknown>)) {
         formFields[k] = String(v ?? '');
       }
     } else {
-      const text = await request.text().catch(() => '');
-      const params = new URLSearchParams(text);
+      const params = new URLSearchParams(rawText);
       for (const [k, v] of params.entries()) {
         formFields[k] = v;
       }
@@ -148,17 +174,19 @@ async function handlePaymentCallback(request: Request) {
         verified: false,
       }).catch(() => {});
 
-      void publishBusinessEventSafe({
-        type: 'PAYMENT_FAILED',
-        idempotencyKey: `payment_${statusLabel}_${gateway}_${orderNumber}_${safeRef}`,
-        title: `Payment ${isCancel ? 'Cancelled' : 'Failed'} — ${orderNumber}`,
-        summary: `${gateway.toUpperCase()} callback reported status "${statusLabel}" (ref: ${rawRef}).`,
-        orderNumber,
-        customerPhone: phone || undefined,
-        paymentMethod: gateway,
-        paymentStatus: statusLabel,
-        priority: 'high',
-        adminPath: '/admin',
+      await scheduleAfterResponse(async () => {
+        await publishBusinessEventSafe({
+          type: 'PAYMENT_FAILED',
+          idempotencyKey: `payment_${statusLabel}_${gateway}_${orderNumber}_${safeRef}`,
+          title: `Payment ${isCancel ? 'Cancelled' : 'Failed'} — ${orderNumber}`,
+          summary: `${gateway.toUpperCase()} callback reported status "${statusLabel}" (ref: ${rawRef}).`,
+          orderNumber,
+          customerPhone: phone || undefined,
+          paymentMethod: gateway,
+          paymentStatus: statusLabel,
+          priority: 'high',
+          adminPath: '/admin',
+        });
       });
     }
 
@@ -219,6 +247,38 @@ async function handlePaymentCallback(request: Request) {
     );
   }
 
+  if (
+    serverOrder.status === 'cancelled' ||
+    serverOrder.status === 'delivered' ||
+    serverOrder.paymentMethod === 'cod'
+  ) {
+    return NextResponse.json(
+      {
+        ok: false,
+        verified: false,
+        gateway,
+        orderNumber,
+        code: 'invalid_order_state',
+        error: 'Order is cancelled, delivered, or Cash on Delivery and cannot accept online payment verification.',
+      },
+      { status: 409, headers: { 'Cache-Control': 'no-store' } }
+    );
+  }
+
+  if (serverOrder.paymentStatus === 'verified') {
+    return NextResponse.json(
+      {
+        ok: true,
+        verified: true,
+        duplicate: true,
+        orderPaymentUpdated: false,
+        gateway,
+        orderNumber,
+      },
+      { status: 200, headers: { 'Cache-Control': 'no-store' } }
+    );
+  }
+
   const expectedAmountBdt = serverOrder.totalBdt;
 
   const verification =
@@ -235,7 +295,11 @@ async function handlePaymentCallback(request: Request) {
         });
 
   const externalRef = verification.transactionId || verification.valId || `${gateway}_${orderNumber}`;
-  const eventId = `${gateway}_${orderNumber}_${externalRef}`.replace(/[^a-zA-Z0-9_-]/g, '_');
+  const baseEventId = `${gateway}_${orderNumber}_${externalRef}`.replace(/[^a-zA-Z0-9_-]/g, '_');
+  // Failed verification uses a distinct attempt ID so a subsequent successful callback with the same paymentID is never blocked as duplicate
+  const eventId = verification.verified
+    ? baseEventId
+    : `${baseEventId}_fail_${Date.now()}`;
 
   const recordRes = await recordPaymentGatewayEvent({
     eventId,
@@ -264,46 +328,52 @@ async function handlePaymentCallback(request: Request) {
   }
 
   if (verification.verified && !recordRes.duplicate && process.env.OWNER_WEBHOOK_URL) {
-    const log = await dispatchWebhookWithRetry(
-      process.env.OWNER_WEBHOOK_URL,
-      `${gateway}_payment_verified`,
-      {
-        event: 'payment_gateway_verified',
-        gateway,
-        orderNumber,
-        amountBdt: verification.amountBdt,
-        transactionId: externalRef,
-      },
-      1
-    );
-    notificationLogs.unshift(log);
-    if (notificationLogs.length > 50) notificationLogs.pop();
+    const ownerWebhookUrl = process.env.OWNER_WEBHOOK_URL;
+    await scheduleAfterResponse(async () => {
+      const log = await dispatchWebhookWithRetry(
+        ownerWebhookUrl,
+        `${gateway}_payment_verified`,
+        {
+          event: 'payment_gateway_verified',
+          gateway,
+          orderNumber,
+          amountBdt: verification.amountBdt,
+          transactionId: externalRef,
+        },
+        1
+      );
+      notificationLogs.unshift(log);
+      if (notificationLogs.length > 50) notificationLogs.pop();
+    });
   }
 
   if (!recordRes.duplicate) {
-    void publishBusinessEventSafe({
-      type: verification.verified ? 'PAYMENT_SUCCESS' : 'PAYMENT_FAILED',
-      idempotencyKey: `payment_${verification.verified ? 'ok' : 'fail'}_${eventId}`,
-      title: verification.verified
-        ? `Payment Verified — ${orderNumber}`
-        : `Payment Verification Failed — ${orderNumber}`,
-      summary: verification.verified
-        ? `${gateway.toUpperCase()} payment of ৳${Math.round(verification.amountBdt || expectedAmountBdt)} verified (ref: ${externalRef}).`
-        : `${gateway.toUpperCase()} verification failed (${verification.error || verification.rawStatus || 'unverified'}).`,
-      orderNumber,
-      customerPhone: serverOrder.phone || phone || undefined,
-      totalBdt: verification.amountBdt || expectedAmountBdt,
-      paymentMethod: gateway,
-      paymentStatus: verification.verified ? 'verified' : 'failed',
-      priority: verification.verified ? 'normal' : 'high',
-      adminPath: '/admin',
+    await scheduleAfterResponse(async () => {
+      await publishBusinessEventSafe({
+        type: verification.verified ? 'PAYMENT_SUCCESS' : 'PAYMENT_FAILED',
+        idempotencyKey: `payment_${verification.verified ? 'ok' : 'fail'}_${eventId}`,
+        title: verification.verified
+          ? `Payment Verified — ${orderNumber}`
+          : `Payment Verification Failed — ${orderNumber}`,
+        summary: verification.verified
+          ? `${gateway.toUpperCase()} payment of ৳${Math.round(verification.amountBdt || expectedAmountBdt)} verified (ref: ${externalRef}).`
+          : `${gateway.toUpperCase()} verification failed (${verification.error || verification.rawStatus || 'unverified'}).`,
+        orderNumber,
+        customerPhone: serverOrder.phone || phone || undefined,
+        totalBdt: verification.amountBdt || expectedAmountBdt,
+        paymentMethod: gateway,
+        paymentStatus: verification.verified ? 'verified' : 'failed',
+        priority: verification.verified ? 'normal' : 'high',
+        adminPath: '/admin',
+      });
     });
   }
 
   if (wantsJson) {
+    const httpStatus = verification.verified ? (orderPaymentUpdated ? 200 : 500) : 400;
     return NextResponse.json(
       {
-        ok: verification.ok,
+        ok: verification.verified ? orderPaymentUpdated && verification.ok : false,
         verified: verification.verified,
         duplicate: Boolean(recordRes.duplicate),
         orderPaymentUpdated,
@@ -312,16 +382,24 @@ async function handlePaymentCallback(request: Request) {
         transactionId: externalRef,
         amountBdt: verification.amountBdt,
         rawStatus: verification.rawStatus,
-        error: verification.error,
+        error:
+          verification.error ||
+          (verification.verified && !orderPaymentUpdated
+            ? 'Payment verified, but order payment status update failed to persist.'
+            : undefined),
       },
-      { status: verification.verified ? 200 : 400, headers: { 'Cache-Control': 'no-store' } }
+      { status: httpStatus, headers: { 'Cache-Control': 'no-store' } }
     );
   }
 
-  const redirectState = verification.verified ? 'verified' : 'failed';
+  const redirectState = verification.verified
+    ? orderPaymentUpdated
+      ? 'verified'
+      : 'update_failed'
+    : 'failed';
   return NextResponse.redirect(
     `${siteBase}/track?order=${encodeURIComponent(orderNumber)}&payment=${redirectState}&ref=${encodeURIComponent(externalRef)}`,
-    303
+    { status: 303, headers: { 'Cache-Control': 'no-store' } }
   );
 }
 

@@ -16,6 +16,11 @@ import {
   getActiveApprovedClaimsText,
   type StoreFactsSnapshot,
 } from './storeFacts';
+import type { ChatBrainMemory } from './brain';
+import {
+  ALL_BD_DISTRICTS,
+  resolveZoneDeliveryFeeAndEta,
+} from './orderToken';
 import type {
   ChatActionItem,
   ChatbotConfigDoc,
@@ -104,8 +109,11 @@ export function generateLiveFallbackReply(params: {
   batch: BatchRecord;
   config: ChatbotConfigDoc;
   matchedFaqs: ChatbotFaqDoc[];
+  matchedFaqTopScore?: number;
   matchedKbSnippets?: { title: string; category: string; snippet: string }[];
   activeDraft?: OrderDraftDoc | null;
+  memory?: ChatBrainMemory | null;
+  rewrittenQuery?: string;
   facts?: StoreFactsSnapshot;
 }): LiveFallbackResult {
   const { userMessage, replyLang, settings, batch, config, matchedFaqs } = params;
@@ -177,18 +185,32 @@ export function generateLiveFallbackReply(params: {
     });
   };
 
-  const detectedWeight = normalizeWeight(userMessage);
+  const explicitWeight = normalizeWeight(userMessage);
+  const isAnaphoricWeightFollowup =
+    /(এটা|এটার|এটির|ওটা|ওটার|সেটা|সেটার|এইটা|etar|otar|this|that|\bit\b|\bits\b)/i.test(clean);
+  const detectedWeight =
+    explicitWeight ||
+    (isAnaphoricWeightFollowup ? params.activeDraft?.weight || params.memory?.preferredWeight || null : null);
 
-  // 1. Matched verified FAQs or KB snippets from hybrid RAG
+  // Guard against false FAQ hijack on live DB truth intents (prices, stock, delivery, tracking, payment)
+  const isLiveFactOrActionQuery =
+    /(dg-\d+|track|ট্র্যাক|অবস্থা|status|dam|daam|price|cost|koto|taka|tka|\btk\b|দাম|মূল্য|stock|স্টক|মজুদ|delivery|shipping|courier|ডেলিভারি|কুরিয়ার|কুরিয়ার|চার্জ|payment|bkash|nagad|cod|পেমেন্ট|বিকাশ|নগদ|order|অর্ডার|cancel|বাতিল|ক্যানসেল|return|refund|রিটার্ন|রিফান্ড)/i.test(
+      clean
+    );
+
+  // 1. Matched verified FAQs / Brain-learned entries or KB snippets from hybrid RAG
   if (matchedFaqs.length > 0) {
     const topFaq = matchedFaqs[0];
     const faqText = topFaq.answer.trim();
-    if (faqText.length > 10) {
+    const isStrongOrBrainFaq =
+      topFaq.category === 'Brain Learned' || (params.matchedFaqTopScore ?? 0.5) >= 0.45;
+    const allowFaqBeforeLiveRule = !isLiveFactOrActionQuery || (topFaq.category === 'Brain Learned' && (params.matchedFaqTopScore ?? 0) >= 0.55);
+    if (faqText.length > 10 && isStrongOrBrainFaq && allowFaqBeforeLiveRule) {
       addWhatsAppAction();
       addOrderAction();
       return {
         replyText: faqText,
-        intent: 'faq_matched',
+        intent: topFaq.category === 'Brain Learned' ? 'brain_learned_matched' : 'faq_matched',
         actions,
         suggestedReplies: buildContextualSuggestedReplies('product_question', replyLang, params.activeDraft),
         factsVersion: facts.factsVersion,
@@ -196,7 +218,7 @@ export function generateLiveFallbackReply(params: {
     }
   }
 
-  if (params.matchedKbSnippets && params.matchedKbSnippets.length > 0) {
+  if (params.matchedKbSnippets && params.matchedKbSnippets.length > 0 && !isLiveFactOrActionQuery) {
     const topKb = params.matchedKbSnippets[0];
     if (topKb.snippet.trim().length > 12) {
       addWhatsAppAction();
@@ -321,10 +343,12 @@ export function generateLiveFallbackReply(params: {
     };
   }
 
-  // 6. Delivery & Shipping details
+  // 6. Delivery & Shipping details (check mentioned or remembered district first!)
+  const isStorageOrExpiryQuery = /(সংরক্ষণ|মেয়াদ|মেয়াদ|shelf|expir|রাখব|নষ্ট)/i.test(clean);
   if (
-    /(delivery|shipping|courier|ডেলিভারি|কুরিয়ার|কুরিয়ার|পৌঁছাবে|পৌছাবে|pathaben)/i.test(clean) ||
-    (clean.includes('চার্জ') && !clean.includes('দাম'))
+    !isStorageOrExpiryQuery &&
+    (/(delivery|shipping|courier|ডেলিভারি|কুরিয়ার|কুরিয়ার|পৌঁছাবে|পৌছাবে|pathaben|কয়দিন|কতদিন|koto\s*din)/i.test(clean) ||
+      (clean.includes('চার্জ') && !clean.includes('দাম')))
   ) {
     // Check if the customer mentioned a misspelled district (e.g. "Chitagong")
     const candidateTokens = userMessage
@@ -332,6 +356,7 @@ export function generateLiveFallbackReply(params: {
       .split(/\s+/)
       .map((t) => t.trim())
       .filter((t) => t.length >= 4);
+    let matchedDistrictName = '';
     for (const token of candidateTokens) {
       const check = resolveConfiguredDistrictAndZone(token);
       if (check.needsClarification && check.suggestedDistrict) {
@@ -351,6 +376,34 @@ export function generateLiveFallbackReply(params: {
           ],
           factsVersion: facts.factsVersion,
         };
+      }
+      if (check.valid && ALL_BD_DISTRICTS.some((d) => d.toLowerCase() === token.toLowerCase())) {
+        matchedDistrictName = check.canonicalDistrict;
+      }
+    }
+
+    const contextDistrict =
+      matchedDistrictName ||
+      (/(ওখানে|সেখানে|okhane|sekhane|\bthere\b|আমার এলাকায়|আমার এলাকায়|আমার জেলায়|আমার জেলায়|কয়দিন|কতদিন|koto\s*din)/i.test(clean)
+        ? params.activeDraft?.district || params.memory?.preferredDistrict || ''
+        : '');
+    if (contextDistrict) {
+      const resolved = resolveConfiguredDistrictAndZone(contextDistrict);
+      if (resolved.valid) {
+        const feeAndEta = resolveZoneDeliveryFeeAndEta(settings, resolved.deliveryZone);
+        if (feeAndEta.feeBdt !== null) {
+          addOrderAction();
+          addWhatsAppAction();
+          return {
+            replyText: isBn
+              ? `${resolved.canonicalDistrict} জেলায় ডেলিভারি চার্জ **৳${feeAndEta.feeBdt}** (সম্ভাব্য সময়: ${feeAndEta.etaText || 'নিয়মিত কুরিয়ার'})।${freeDeliveryLine(facts, true)}`
+              : `Delivery to ${resolved.canonicalDistrict} is **৳${feeAndEta.feeBdt}** (estimated time: ${feeAndEta.etaText || 'standard courier'}).${freeDeliveryLine(facts, false)}`,
+            intent: 'delivery',
+            actions,
+            suggestedReplies: buildContextualSuggestedReplies('delivery', replyLang, params.activeDraft),
+            factsVersion: facts.factsVersion,
+          };
+        }
       }
     }
 
@@ -393,7 +446,6 @@ export function generateLiveFallbackReply(params: {
     addWhatsAppAction();
 
     const allPricesZero =
-      facts.pricesBdt['250g'] <= 0 &&
       facts.pricesBdt['500g'] <= 0 &&
       facts.pricesBdt['1kg'] <= 0;
 
@@ -411,18 +463,6 @@ export function generateLiveFallbackReply(params: {
 
     const cards = buildProductComparisonCards(settings, detectedWeight || '500g');
 
-    if (detectedWeight === '250g') {
-      return {
-        replyText: isBn
-          ? `আমাদের ২৫০ গ্রাম (250g) দেশী ঘিয়ের জারটির মূল্য ৳${facts.pricesBdt['250g']}। বর্তমান স্টকে ${facts.stockJars['250g']}টি জার উপলব্ধ আছে।${freeDeliveryLine(facts, true)}`
-          : `Our 250g Deshi Gee jar is priced at ৳${facts.pricesBdt['250g']} (${facts.stockJars['250g']} jars in stock).${freeDeliveryLine(facts, false)}`,
-        intent: 'pricing',
-        actions,
-        productCards: cards,
-        suggestedReplies: buildContextualSuggestedReplies('pricing', replyLang, params.activeDraft),
-        factsVersion: facts.factsVersion,
-      };
-    }
     if (detectedWeight === '500g') {
       return {
         replyText: isBn
@@ -450,8 +490,8 @@ export function generateLiveFallbackReply(params: {
 
     return {
       replyText: isBn
-        ? `পাবনার ঐতিহ্যবাহী কাঠের বিলোনার গাওয়া ঘিয়ের বর্তমান মূল্য তালিকা:\n• ২৫০ গ্রাম: ৳${facts.pricesBdt['250g']} (স্টক: ${facts.stockJars['250g']}টি)\n• ৫০০ গ্রাম: ৳${facts.pricesBdt['500g']} (স্টক: ${facts.stockJars['500g']}টি)\n• ১ কেজি: ৳${facts.pricesBdt['1kg']} (স্টক: ${facts.stockJars['1kg']}টি)${freeDeliveryLine(facts, true)}`
-        : `Current prices for Pabna Grass-Fed Bilona Cow Ghee:\n• 250g: ৳${facts.pricesBdt['250g']} (${facts.stockJars['250g']} in stock)\n• 500g: ৳${facts.pricesBdt['500g']} (${facts.stockJars['500g']} in stock)\n• 1kg: ৳${facts.pricesBdt['1kg']} (${facts.stockJars['1kg']} in stock)${freeDeliveryLine(facts, false)}`,
+        ? `পাবনার ঐতিহ্যবাহী কাঠের বিলোনার গাওয়া ঘিয়ের বর্তমান মূল্য তালিকা:\n• ৫০০ গ্রাম: ৳${facts.pricesBdt['500g']} (স্টক: ${facts.stockJars['500g']}টি)\n• ১ কেজি: ৳${facts.pricesBdt['1kg']} (স্টক: ${facts.stockJars['1kg']}টি)${freeDeliveryLine(facts, true)}`
+        : `Current prices for Pabna Grass-Fed Bilona Cow Ghee:\n• 500g: ৳${facts.pricesBdt['500g']} (${facts.stockJars['500g']} in stock)\n• 1kg: ৳${facts.pricesBdt['1kg']} (${facts.stockJars['1kg']} in stock)${freeDeliveryLine(facts, false)}`,
       intent: 'pricing',
       actions,
       productCards: cards,
@@ -466,8 +506,8 @@ export function generateLiveFallbackReply(params: {
     addWhatsAppAction();
     return {
       replyText: isBn
-        ? `Deshi Gee ৩টি এয়ারটাইট সিলযুক্ত জারে পাওয়া যায়:\n১. ২৫০ গ্রাম — ছোট ট্রায়াল সাইজ (৳${facts.pricesBdt['250g']})\n২. ৫০০ গ্রাম — নিয়মিত পারিবারিক সাইজ (৳${facts.pricesBdt['500g']})\n৩. ১ কেজি — বড় সাশ্রয়ী সাইজ (৳${facts.pricesBdt['1kg']})\n\nসবগুলো জার পরিষ্কার অ্যাপোথেকারি বয়ামে সিল করা হয়। আপনি কোন সাইজটি নিতে চান?`
-        : `Deshi Gee is available in 3 sealed apothecary jar sizes:\n1. 250g — Starter Jar (৳${facts.pricesBdt['250g']})\n2. 500g — Family Kitchen Jar (৳${facts.pricesBdt['500g']})\n3. 1kg — Household Reserve Jar (৳${facts.pricesBdt['1kg']})\n\nEach jar is poured warm and sealed with an airtight tamper-evident closure.`,
+        ? `Deshi Gee ২টি এয়ারটাইট সিলযুক্ত জারে পাওয়া যায়:\n১. ৫০০ গ্রাম — নিয়মিত পারিবারিক সাইজ (৳${facts.pricesBdt['500g']})\n২. ১ কেজি — বড় সাশ্রয়ী সাইজ (৳${facts.pricesBdt['1kg']})\n\nসবগুলো জার পরিষ্কার অ্যাপোথেকারি বয়ামে সিল করা হয়। আপনি কোন সাইজটি নিতে চান?`
+        : `Deshi Gee is available in 2 sealed apothecary jar sizes:\n1. 500g — Family Kitchen Jar (৳${facts.pricesBdt['500g']})\n2. 1kg — Household Reserve Jar (৳${facts.pricesBdt['1kg']})\n\nEach jar is poured warm and sealed with an airtight tamper-evident closure.`,
       intent: 'pricing',
       actions,
       productCards: buildProductComparisonCards(settings, '500g'),
@@ -481,8 +521,8 @@ export function generateLiveFallbackReply(params: {
     addOrderAction();
     return {
       replyText: isBn
-        ? `বর্তমান ব্যাচের (${facts.activeBatch.batchCode}) লাইভ স্টক:\n• ২৫০ গ্রাম: ${facts.stockJars['250g']}টি জার উপলব্ধ\n• ৫০০ গ্রাম: ${facts.stockJars['500g']}টি জার উপলব্ধ\n• ১ কেজি: ${facts.stockJars['1kg']}টি জার উপলব্ধ\n\nআপনার প্রয়োজনীয় সাইজ এখনই অর্ডার করে নিশ্চিত করতে পারেন।`
-        : `Live stock for Batch ${facts.activeBatch.batchCode}:\n• 250g: ${facts.stockJars['250g']} jars\n• 500g: ${facts.stockJars['500g']} jars\n• 1kg: ${facts.stockJars['1kg']} jars`,
+        ? `বর্তমান ব্যাচের (${facts.activeBatch.batchCode}) লাইভ স্টক:\n• ৫০০ গ্রাম: ${facts.stockJars['500g']}টি জার উপলব্ধ\n• ১ কেজি: ${facts.stockJars['1kg']}টি জার উপলব্ধ\n\nআপনার প্রয়োজনীয় সাইজ এখনই অর্ডার করে নিশ্চিত করতে পারেন।`
+        : `Live stock for Batch ${facts.activeBatch.batchCode}:\n• 500g: ${facts.stockJars['500g']} jars\n• 1kg: ${facts.stockJars['1kg']} jars`,
       intent: 'stock',
       actions,
       productCards: buildProductComparisonCards(settings),
@@ -638,8 +678,8 @@ export function generateLiveFallbackReply(params: {
 
     return {
       replyText: isBn
-        ? `অর্ডার করার পদ্ধতি খুবই সহজ:\n১. এখানে আপনার পছন্দের সাইজ (২৫০ গ্রাম / ৫০০ গ্রাম / ১ কেজি) দিয়ে শুরু করুন — আমি ধাপে ধাপে অর্ডার সারাংশ তৈরি করে দেব।\n২. অথবা নিচের 'অনলাইনে অর্ডার করুন' বা WhatsApp বাটন ব্যবহার করুন।`
-        : `How to place an order:\n1. Tell me your preferred jar size (250g, 500g, or 1kg) right here and I will prepare an interactive Order Summary step by step.\n2. Or use 'Order Online' or 'Chat on WhatsApp' below.`,
+        ? `অর্ডার করার পদ্ধতি খুবই সহজ:\n১. এখানে আপনার পছন্দের সাইজ (৫০০ গ্রাম / ১ কেজি) দিয়ে শুরু করুন — আমি ধাপে ধাপে অর্ডার সারাংশ তৈরি করে দেব।\n২. অথবা নিচের 'অনলাইনে অর্ডার করুন' বা WhatsApp বাটন ব্যবহার করুন।`
+        : `How to place an order:\n1. Tell me your preferred jar size (500g or 1kg) right here and I will prepare an interactive Order Summary step by step.\n2. Or use 'Order Online' or 'Chat on WhatsApp' below.`,
       intent: 'order',
       actions,
       productCards: buildProductComparisonCards(settings, '500g'),
@@ -667,7 +707,22 @@ export function generateLiveFallbackReply(params: {
     };
   }
 
-  // 16. Clear "no verified information" path when no FAQ/KB/live rule matches specific unverified queries
+  // 16. Second-chance FAQ / Brain match if none of the specific live rules triggered, otherwise honest fallback
+  if (matchedFaqs.length > 0 && (params.matchedFaqTopScore ?? 0) >= 0.35) {
+    const topFaq = matchedFaqs[0];
+    if (topFaq.answer.trim().length > 10) {
+      addWhatsAppAction();
+      addOrderAction();
+      return {
+        replyText: topFaq.answer.trim(),
+        intent: topFaq.category === 'Brain Learned' ? 'brain_learned_matched' : 'faq_matched',
+        actions,
+        suggestedReplies: buildContextualSuggestedReplies('product_question', replyLang, params.activeDraft),
+        factsVersion: facts.factsVersion,
+      };
+    }
+  }
+
   addWhatsAppAction();
   addPhoneAction();
   const honestNoInfoReply = isBn

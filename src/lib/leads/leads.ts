@@ -53,7 +53,6 @@ export interface LeadCapture {
   phone: string;
   name: string;
   district: string;
-  qty250g: number;
   qty500g: number;
   qty1kg: number;
   /** Landing path, e.g. "/" */
@@ -110,10 +109,9 @@ export function validateLeadCapture(
     return { ok: false, error: 'Enter a valid Bangladesh mobile number.', code: 'invalid_phone' };
   }
 
-  const q250 = qty(b.qty250g);
   const q500 = qty(b.qty500g);
   const q1k = qty(b.qty1kg);
-  if (q250 + q500 + q1k === 0) {
+  if (q500 + q1k === 0) {
     return { ok: false, error: 'Select a package first.', code: 'no_items' };
   }
 
@@ -124,7 +122,6 @@ export function validateLeadCapture(
       phone,
       name: clean(b.name, 80),
       district: clean(b.district, 40),
-      qty250g: q250,
       qty500g: q500,
       qty1kg: q1k,
       sourcePath: clean(src.path, 120) || '/',
@@ -170,7 +167,7 @@ export function mergeLeadCapture(
     // newest package selection wins while the lead is still open
     ...(isFinal
       ? {}
-      : { qty250g: incoming.qty250g, qty500g: incoming.qty500g, qty1kg: incoming.qty1kg }),
+      : { qty500g: incoming.qty500g, qty1kg: incoming.qty1kg }),
     utmSource: existing.utmSource || incoming.utmSource,
     utmCampaign: existing.utmCampaign || incoming.utmCampaign,
     utmMedium: existing.utmMedium || incoming.utmMedium,
@@ -215,9 +212,9 @@ export function validateLeadUpdate(
 }
 
 export function leadsToCsv(leads: LeadDoc[]): string {
-  const head = ['phone', 'name', 'district', 'q250g', 'q500g', 'q1kg', 'status', 'source', 'campaign', 'touches', 'created', 'last_captured', 'follow_up', 'order'];
+  const head = ['phone', 'name', 'district', 'q500g', 'q1kg', 'status', 'source', 'campaign', 'touches', 'created', 'last_captured', 'follow_up', 'order'];
   const rows = leads.map((l) =>
-    [l.phone, l.name, l.district, l.qty250g, l.qty500g, l.qty1kg, l.status, l.utmSource, l.utmCampaign, l.touchCount, l.createdAtIso, l.lastCapturedAtIso, l.followUpDate || '', l.convertedOrderNumber || ''].map(quotedCsvCell).join(',')
+    [l.phone, l.name, l.district, l.qty500g, l.qty1kg, l.status, l.utmSource, l.utmCampaign, l.touchCount, l.createdAtIso, l.lastCapturedAtIso, l.followUpDate || '', l.convertedOrderNumber || ''].map(quotedCsvCell).join(',')
   );
   return [head.join(','), ...rows].join('\n');
 }

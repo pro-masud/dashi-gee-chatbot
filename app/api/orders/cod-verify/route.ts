@@ -2,7 +2,10 @@ import { NextResponse } from 'next/server';
 import { getCodVerificationProvider, normalizeBangladeshPhone } from '../../../../src/lib/chatbot/orderToken';
 import { checkAndIncrementFirestoreRateLimit } from '../../../../src/lib/chatbot/firestoreRest';
 import { extractClientIp, hashIdentifier } from '../../../../src/lib/chatbot/rateLimit';
-import { enforcePublicMutationGuards } from '../../../../src/lib/server/requestSecurity';
+import {
+  enforcePublicMutationGuards,
+  readJsonObjectBody,
+} from '../../../../src/lib/server/requestSecurity';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,7 +18,14 @@ export async function POST(request: Request) {
     );
   }
 
-  const body = await request.json().catch(() => ({}));
+  const parsedBody = await readJsonObjectBody(request);
+  if (!parsedBody.ok) {
+    return NextResponse.json(
+      { ok: false, code: parsedBody.code, error: parsedBody.error },
+      { status: parsedBody.status, headers: { 'Cache-Control': 'no-store' } }
+    );
+  }
+  const body = parsedBody.body;
   const action = String(body.action || 'status').trim();
   const orderNumber = String(body.orderNumber || '').trim().toUpperCase();
   const phone = normalizeBangladeshPhone(String(body.phone || ''));

@@ -1,6 +1,7 @@
 import { validateSettlementInput } from '../../../../../src/lib/cod/settlement';
 import { handleAdminError, jsonError, jsonOk, requireAdmin } from '../../../../../src/lib/server/adminApi';
 import { createSettlement } from '../../../../../src/lib/server/codRepository';
+import { readJsonObjectBody } from '../../../../../src/lib/server/requestSecurity';
 
 export const dynamic = 'force-dynamic';
 
@@ -9,8 +10,9 @@ export async function POST(request: Request) {
   const auth = await requireAdmin(request, { mutation: true, permission: 'cod.manage' });
   if ('response' in auth) return auth.response;
 
-  const body = await request.json().catch(() => null);
-  const parsed = validateSettlementInput(body);
+  const parsedBody = await readJsonObjectBody(request);
+  if (!parsedBody.ok) return jsonError(parsedBody.error, parsedBody.status, parsedBody.code);
+  const parsed = validateSettlementInput(parsedBody.body);
   if (!parsed.ok) return jsonError(parsed.error, 400);
 
   try {

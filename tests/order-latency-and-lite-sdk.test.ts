@@ -123,4 +123,29 @@ describe('Firestore gRPC stream fix, ADC circuit-breaker, and order latency opti
     assert.doesNotMatch(drawerSrc, /from\s+['"]\.\.\/lib\/firebase['"]/);
     assert.match(drawerSrc, /from\s+['"]\.\.\/lib\/storeTypes['"]/);
   });
+
+  it('adminRepository batches transaction prechecks with tx.getAll and provides single-round-trip executeDirectAdminOrderTransaction', () => {
+    const repoSrc = fs.readFileSync(path.join(ROOT, 'src/lib/server/adminRepository.ts'), 'utf8');
+    assert.match(repoSrc, /txWithGetAll\.getAll/);
+    assert.doesNotMatch(repoSrc, /for\s*\([^)]*writes[\s\S]{0,300}await\s+tx\.get\(/);
+    assert.match(repoSrc, /export\s+async\s+function\s+executeDirectAdminOrderTransaction/);
+  });
+
+  it('packagesRepository getEnabledSlotsBestEffort queries packages only instead of re-reading store_settings and finance_settings', () => {
+    const pkgSrc = fs.readFileSync(path.join(ROOT, 'src/lib/server/packagesRepository.ts'), 'utf8');
+    const fnStart = pkgSrc.indexOf('export async function getEnabledSlotsBestEffort');
+    assert.ok(fnStart >= 0);
+    const fnBody = pkgSrc.slice(fnStart);
+    assert.match(fnBody, /collection\(['"]packages['"]\)/);
+    assert.doesNotMatch(fnBody, /readPackagesBestEffort\(/);
+  });
+
+  it('storefront order route avoids speculative pre-write idempotency reads while preserving retry fallback on conflict', () => {
+    const sfSrc = fs.readFileSync(path.join(ROOT, 'app/api/orders/storefront/route.ts'), 'utf8');
+    const batchMatch = sfSrc.match(
+      /const\s+\[settings,\s*coupon,\s*duplicateCheck,\s*enabledSlots,\s*financeSettings\]\s*=\s*await\s+Promise\.all\(/
+    );
+    assert.ok(batchMatch, 'Initial Promise.all should fetch store/coupon/fingerprint/slots/finance without speculative savedOrderResponse');
+    assert.match(sfSrc, /if\s*\(writeRes\.conflict\s*\|\|\s*writeRes\.outOfStock\s*\|\|\s*writeRes\.couponExhausted\)/);
+  });
 });

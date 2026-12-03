@@ -1,6 +1,11 @@
 import { NextResponse } from 'next/server';
 import { verifyServerAdminToken } from '../../../../src/lib/chatbot/firestoreRest';
 import { AdminSdkUnavailableError } from '../../../../src/lib/firebaseAdmin';
+import { isAdminAuthUnavailableReason } from '../../../../src/lib/server/adminApi';
+import {
+  readJsonObjectBody,
+  verifySameOriginIfPresent,
+} from '../../../../src/lib/server/requestSecurity';
 import {
   buildAndPublishDailySummaryEvent,
   processNotificationQueue,
@@ -33,6 +38,15 @@ async function authorizeAdmin(request: Request) {
   }
   const admin = await verifyServerAdminToken(authHeader);
   if (!admin.ok) {
+    if (isAdminAuthUnavailableReason(admin.reason)) {
+      return {
+        ok: false as const,
+        response: NextResponse.json(
+          { ok: false, code: 'admin_sdk_unavailable', error: 'Server database access is unavailable.' },
+          { status: 503, headers: { 'Cache-Control': 'no-store' } }
+        ),
+      };
+    }
     return {
       ok: false as const,
       response: NextResponse.json(
@@ -56,8 +70,10 @@ export async function GET(request: Request) {
   const rawStatus = String(searchParams.get('status') || '').trim().toLowerCase() || undefined;
   const rawEventType = String(searchParams.get('eventType') || '').trim().toUpperCase();
   const eventType = isValidBusinessEventType(rawEventType) ? rawEventType : undefined;
-  const limit = Math.min(100, Math.max(1, Number(searchParams.get('limit') || 25)));
-  const offset = Math.max(0, Number(searchParams.get('offset') || 0));
+  const rawLimit = Number(searchParams.get('limit'));
+  const rawOffset = Number(searchParams.get('offset'));
+  const limit = Math.min(100, Math.max(1, Number.isFinite(rawLimit) && rawLimit > 0 ? Math.floor(rawLimit) : 25));
+  const offset = Math.max(0, Number.isFinite(rawOffset) && rawOffset >= 0 ? Math.floor(rawOffset) : 0);
 
   try {
     const [logsRes, jobsRes, stats] = await Promise.all([
@@ -109,19 +125,31 @@ export async function GET(request: Request) {
   }
 }
 
+function finiteNumberOr(value: unknown, fallback = 0): number {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : fallback;
+}
+
 export async function POST(request: Request) {
+  const originCheck = verifySameOriginIfPresent(request);
+  if (!originCheck.ok) {
+    return NextResponse.json(
+      { ok: false, code: originCheck.reason || 'cross_origin_rejected', error: 'Invalid request origin header.' },
+      { status: 403, headers: { 'Cache-Control': 'no-store' } }
+    );
+  }
+
   const auth = await authorizeAdmin(request);
   if (!auth.ok) return auth.response;
 
-  let body: Record<string, unknown>;
-  try {
-    body = (await request.json()) as Record<string, unknown>;
-  } catch {
+  const parsedBody = await readJsonObjectBody(request);
+  if (!parsedBody.ok) {
     return NextResponse.json(
-      { ok: false, code: 'invalid_json', error: 'Malformed JSON body.' },
-      { status: 400, headers: { 'Cache-Control': 'no-store' } }
+      { ok: false, code: parsedBody.code, error: parsedBody.error },
+      { status: parsedBody.status, headers: { 'Cache-Control': 'no-store' } }
     );
   }
+  const body = parsedBody.body;
 
   const action = String(body.action || '').trim().toLowerCase();
 
@@ -148,7 +176,8 @@ export async function POST(request: Request) {
     }
 
     if (action === 'process_queue') {
-      const limit = Math.min(50, Math.max(1, Number(body.limit || 20)));
+      const rawLimit = Number(body.limit);
+      const limit = Math.min(50, Math.max(1, Number.isFinite(rawLimit) && rawLimit > 0 ? Math.floor(rawLimit) : 20));
       const outcomes = await processNotificationQueue({ limit });
       const stats = await getNotificationQueueStats();
       return NextResponse.json(
@@ -161,10 +190,10 @@ export async function POST(request: Request) {
       const stats = await getNotificationQueueStats();
       const result = await buildAndPublishDailySummaryEvent(
         {
-          totalOrders: Number(body.totalOrders || 0),
-          pendingOrders: Number(body.pendingOrders || 0),
-          revenueBdt: Number(body.revenueBdt || 0),
-          openTickets: Number(body.openTickets || 0),
+          totalOrders: finiteNumberOr(body.totalOrders, 0),
+          pendingOrders: finiteNumberOr(body.pendingOrders, 0),
+          revenueBdt: finiteNumberOr(body.revenueBdt, 0),
+          openTickets: finiteNumberOr(body.openTickets, 0),
           deadLetterNotifications: stats.deadLetter,
           force: true,
         },

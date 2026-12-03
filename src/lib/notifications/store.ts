@@ -1,5 +1,7 @@
+import { FieldValue } from 'firebase-admin/firestore';
 import {
   AdminSdkUnavailableError,
+  ensureAdminSdkAdcReady,
   getAdminDb,
   getAdminSdkTestAvailabilityOverride,
   isAdminSdkCredentialOrIamError,
@@ -132,6 +134,23 @@ function wrapAdminError(err: unknown): never {
   throw err;
 }
 
+async function runNotificationAdminTask<T>(
+  fn: (db: ReturnType<typeof getAdminDb>) => Promise<T>,
+  timeoutMs = 2500
+): Promise<T> {
+  ensureAdminAvailable();
+  if (!(await ensureAdminSdkAdcReady())) {
+    throw new AdminSdkUnavailableError('Admin SDK credentials unavailable (ADC preflight).');
+  }
+  try {
+    const result = await withAdminSdkTimeout(fn(getAdminDb()), timeoutMs);
+    markAdminSdkAvailability(true);
+    return result;
+  } catch (err) {
+    wrapAdminError(err);
+  }
+}
+
 export async function fetchIntegrationSettings(): Promise<IntegrationSettingsDoc> {
   if (isNotificationStoreMemoryModeActive()) {
     return mergeIntegrationSettings(getMemoryStore().settings);
@@ -139,29 +158,21 @@ export async function fetchIntegrationSettings(): Promise<IntegrationSettingsDoc
   if (isTestProcessRuntime() && !process.env.FIRESTORE_EMULATOR_HOST) {
     return mergeIntegrationSettings(DEFAULT_INTEGRATION_SETTINGS);
   }
-  ensureAdminAvailable();
-  try {
-    const snap = await withAdminSdkTimeout(
-      getAdminDb().collection(COL_INTEGRATION_SETTINGS).doc('main').get(),
-      1500
-    );
-    markAdminSdkAvailability(true);
+  return runNotificationAdminTask(async (db) => {
+    const snap = await db.collection(COL_INTEGRATION_SETTINGS).doc('main').get();
     if (!snap.exists) {
       return mergeIntegrationSettings(DEFAULT_INTEGRATION_SETTINGS);
     }
     return mergeIntegrationSettings(snap.data() as Partial<IntegrationSettingsDoc>);
-  } catch (err) {
-    wrapAdminError(err);
-  }
+  }, 1500);
 }
 
-export async function saveIntegrationSettings(
+function applyIntegrationSettingsPatch(
+  current: IntegrationSettingsDoc,
   patch: Partial<IntegrationSettingsDoc>,
   updatedBy?: string
-): Promise<IntegrationSettingsDoc> {
-  ensureWriteAllowed('saveIntegrationSettings');
-  const current = await fetchIntegrationSettings();
-  const next = mergeIntegrationSettings({
+): IntegrationSettingsDoc {
+  return mergeIntegrationSettings({
     ...current,
     ...patch,
     telegram: { ...current.telegram, ...(patch.telegram || {}) },
@@ -178,21 +189,37 @@ export async function saveIntegrationSettings(
     updatedAtIso: new Date().toISOString(),
     updatedBy: updatedBy || current.updatedBy,
   });
+}
+
+export async function saveIntegrationSettings(
+  patch: Partial<IntegrationSettingsDoc>,
+  updatedBy?: string
+): Promise<IntegrationSettingsDoc> {
+  ensureWriteAllowed('saveIntegrationSettings');
 
   if (isNotificationStoreMemoryModeActive()) {
-    getMemoryStore().settings = next;
+    const store = getMemoryStore();
+    const next = applyIntegrationSettingsPatch(
+      mergeIntegrationSettings(store.settings),
+      patch,
+      updatedBy
+    );
+    store.settings = next;
     return next;
   }
 
-  try {
-    await getAdminDb()
-      .collection(COL_INTEGRATION_SETTINGS)
-      .doc('main')
-      .set(stripUndefined(next as unknown as Record<string, unknown>), { merge: true });
-    return next;
-  } catch (err) {
-    wrapAdminError(err);
-  }
+  return runNotificationAdminTask(async (db) => {
+    const docRef = db.collection(COL_INTEGRATION_SETTINGS).doc('main');
+    return db.runTransaction(async (tx) => {
+      const snap = await tx.get(docRef);
+      const current = snap.exists
+        ? mergeIntegrationSettings(snap.data() as Partial<IntegrationSettingsDoc>)
+        : mergeIntegrationSettings(DEFAULT_INTEGRATION_SETTINGS);
+      const next = applyIntegrationSettingsPatch(current, patch, updatedBy);
+      tx.set(docRef, stripUndefined(next as unknown as Record<string, unknown>), { merge: true });
+      return next;
+    });
+  }, 3000);
 }
 
 export async function updateChannelConnectionStatus(
@@ -204,21 +231,45 @@ export async function updateChannelConnectionStatus(
   }
 ): Promise<void> {
   ensureWriteAllowed(`updateChannelConnectionStatus:${channel}`);
-  const current = await fetchIntegrationSettings();
-  const prevMeta = current[channel];
-  const nextMeta = {
-    ...prevMeta,
-    ...(update.lastConnectedAtIso !== undefined
-      ? { lastConnectedAtIso: update.lastConnectedAtIso }
-      : {}),
-    ...(update.lastTestedAtIso !== undefined ? { lastTestedAtIso: update.lastTestedAtIso } : {}),
-    lastError:
-      update.lastError !== undefined ? sanitizeNotificationError(update.lastError) : '',
+  const buildMetaPatch = (current: IntegrationSettingsDoc) => {
+    const prevMeta = current[channel];
+    return {
+      ...prevMeta,
+      ...(update.lastConnectedAtIso !== undefined
+        ? { lastConnectedAtIso: update.lastConnectedAtIso }
+        : {}),
+      ...(update.lastTestedAtIso !== undefined ? { lastTestedAtIso: update.lastTestedAtIso } : {}),
+      lastError:
+        update.lastError !== undefined
+          ? sanitizeNotificationError(update.lastError)
+          : update.lastConnectedAtIso !== undefined
+            ? ''
+            : prevMeta.lastError || '',
+    };
   };
 
-  await saveIntegrationSettings({
-    [channel]: nextMeta,
-  } as Partial<IntegrationSettingsDoc>);
+  if (isNotificationStoreMemoryModeActive()) {
+    const store = getMemoryStore();
+    const current = mergeIntegrationSettings(store.settings);
+    store.settings = applyIntegrationSettingsPatch(current, {
+      [channel]: buildMetaPatch(current),
+    } as Partial<IntegrationSettingsDoc>);
+    return;
+  }
+
+  await runNotificationAdminTask(async (db) => {
+    const docRef = db.collection(COL_INTEGRATION_SETTINGS).doc('main');
+    await db.runTransaction(async (tx) => {
+      const snap = await tx.get(docRef);
+      const current = snap.exists
+        ? mergeIntegrationSettings(snap.data() as Partial<IntegrationSettingsDoc>)
+        : mergeIntegrationSettings(DEFAULT_INTEGRATION_SETTINGS);
+      const next = applyIntegrationSettingsPatch(current, {
+        [channel]: buildMetaPatch(current),
+      } as Partial<IntegrationSettingsDoc>);
+      tx.set(docRef, stripUndefined(next as unknown as Record<string, unknown>), { merge: true });
+    });
+  }, 3000);
 }
 
 export async function fetchNotificationRules(): Promise<NotificationRulesDoc> {
@@ -228,20 +279,13 @@ export async function fetchNotificationRules(): Promise<NotificationRulesDoc> {
   if (isTestProcessRuntime() && !process.env.FIRESTORE_EMULATOR_HOST) {
     return mergeNotificationRules(DEFAULT_NOTIFICATION_RULES);
   }
-  ensureAdminAvailable();
-  try {
-    const snap = await withAdminSdkTimeout(
-      getAdminDb().collection(COL_NOTIFICATION_RULES).doc('main').get(),
-      1500
-    );
-    markAdminSdkAvailability(true);
+  return runNotificationAdminTask(async (db) => {
+    const snap = await db.collection(COL_NOTIFICATION_RULES).doc('main').get();
     if (!snap.exists) {
       return mergeNotificationRules(DEFAULT_NOTIFICATION_RULES);
     }
     return mergeNotificationRules(snap.data() as Partial<NotificationRulesDoc>);
-  } catch (err) {
-    wrapAdminError(err);
-  }
+  }, 1500);
 }
 
 export async function saveNotificationRules(
@@ -249,32 +293,45 @@ export async function saveNotificationRules(
   updatedBy?: string
 ): Promise<NotificationRulesDoc> {
   ensureWriteAllowed('saveNotificationRules');
-  const current = await fetchNotificationRules();
-  const next = mergeNotificationRules({
-    ...current,
-    ...patch,
-    events: {
-      ...current.events,
-      ...(patch.events || {}),
-    },
-    updatedAtIso: new Date().toISOString(),
-    updatedBy: updatedBy || current.updatedBy,
-  });
 
   if (isNotificationStoreMemoryModeActive()) {
-    getMemoryStore().rules = next;
+    const store = getMemoryStore();
+    const current = mergeNotificationRules(store.rules);
+    const next = mergeNotificationRules({
+      ...current,
+      ...patch,
+      events: {
+        ...current.events,
+        ...(patch.events || {}),
+      },
+      updatedAtIso: new Date().toISOString(),
+      updatedBy: updatedBy || current.updatedBy,
+    });
+    store.rules = next;
     return next;
   }
 
-  try {
-    await getAdminDb()
-      .collection(COL_NOTIFICATION_RULES)
-      .doc('main')
-      .set(stripUndefined(next as unknown as Record<string, unknown>), { merge: true });
-    return next;
-  } catch (err) {
-    wrapAdminError(err);
-  }
+  return runNotificationAdminTask(async (db) => {
+    const docRef = db.collection(COL_NOTIFICATION_RULES).doc('main');
+    return db.runTransaction(async (tx) => {
+      const snap = await tx.get(docRef);
+      const current = snap.exists
+        ? mergeNotificationRules(snap.data() as Partial<NotificationRulesDoc>)
+        : mergeNotificationRules(DEFAULT_NOTIFICATION_RULES);
+      const next = mergeNotificationRules({
+        ...current,
+        ...patch,
+        events: {
+          ...current.events,
+          ...(patch.events || {}),
+        },
+        updatedAtIso: new Date().toISOString(),
+        updatedBy: updatedBy || current.updatedBy,
+      });
+      tx.set(docRef, stripUndefined(next as unknown as Record<string, unknown>), { merge: true });
+      return next;
+    });
+  }, 3000);
 }
 
 export async function createEventIfNotDuplicate(
@@ -296,8 +353,7 @@ export async function createEventIfNotDuplicate(
     return { created: true, event: eventDoc };
   }
 
-  try {
-    const db = getAdminDb();
+  return runNotificationAdminTask(async (db) => {
     const docRef = db.collection(COL_NOTIFICATION_EVENTS).doc(eventDoc.idempotencyKey);
     const created = await db.runTransaction(async (tx) => {
       const snap = await tx.get(docRef);
@@ -315,9 +371,7 @@ export async function createEventIfNotDuplicate(
       };
     }
     return { created: true, event: eventDoc };
-  } catch (err) {
-    wrapAdminError(err);
-  }
+  }, 3000);
 }
 
 export async function enqueueNotificationJob(
@@ -337,8 +391,7 @@ export async function enqueueNotificationJob(
     return { created: true, job };
   }
 
-  try {
-    const db = getAdminDb();
+  return runNotificationAdminTask(async (db) => {
     const docRef = db.collection(COL_NOTIFICATION_JOBS).doc(job.jobId);
     const created = await db.runTransaction(async (tx) => {
       const snap = await tx.get(docRef);
@@ -351,23 +404,21 @@ export async function enqueueNotificationJob(
       return { created: false, job: (existing.data() as NotificationJobDoc) || job };
     }
     return { created: true, job };
-  } catch (err) {
-    wrapAdminError(err);
-  }
+  }, 3000);
 }
 
 export async function getNotificationJob(jobId: string): Promise<NotificationJobDoc | null> {
   if (isNotificationStoreMemoryModeActive()) {
     return getMemoryStore().jobs.get(jobId) || null;
   }
-  ensureAdminAvailable();
-  try {
-    const snap = await getAdminDb().collection(COL_NOTIFICATION_JOBS).doc(jobId).get();
+  if (isTestProcessRuntime() && !process.env.FIRESTORE_EMULATOR_HOST) {
+    return null;
+  }
+  return runNotificationAdminTask(async (db) => {
+    const snap = await db.collection(COL_NOTIFICATION_JOBS).doc(jobId).get();
     if (!snap.exists) return null;
     return snap.data() as NotificationJobDoc;
-  } catch (err) {
-    wrapAdminError(err);
-  }
+  }, 2000);
 }
 
 export async function updateNotificationJob(
@@ -376,6 +427,8 @@ export async function updateNotificationJob(
 ): Promise<NotificationJobDoc | null> {
   ensureWriteAllowed('updateNotificationJob');
   const nowMs = Date.now();
+  const clearDeadLetter =
+    'deadLetteredAtIso' in patch && patch.deadLetteredAtIso === undefined;
   const enriched: Partial<NotificationJobDoc> = {
     ...patch,
     updatedAtMs: patch.updatedAtMs ?? nowMs,
@@ -387,18 +440,91 @@ export async function updateNotificationJob(
     const existing = store.jobs.get(jobId);
     if (!existing) return null;
     const updated = { ...existing, ...enriched };
+    if (clearDeadLetter) {
+      delete updated.deadLetteredAtIso;
+    }
     store.jobs.set(jobId, updated);
     return updated;
   }
 
-  try {
-    const docRef = getAdminDb().collection(COL_NOTIFICATION_JOBS).doc(jobId);
-    await docRef.set(stripUndefined(enriched as unknown as Record<string, unknown>), { merge: true });
+  return runNotificationAdminTask(async (db) => {
+    const docRef = db.collection(COL_NOTIFICATION_JOBS).doc(jobId);
+    const writePayload = stripUndefined(enriched as unknown as Record<string, unknown>);
+    if (clearDeadLetter) {
+      writePayload.deadLetteredAtIso = FieldValue.delete();
+    }
+    await docRef.set(writePayload, { merge: true });
     const snap = await docRef.get();
     return snap.exists ? (snap.data() as NotificationJobDoc) : null;
-  } catch (err) {
-    wrapAdminError(err);
+  }, 2500);
+}
+
+const DEFAULT_STALE_PROCESSING_MS = 120_000;
+
+function isJobDueOrStale(
+  job: NotificationJobDoc,
+  nowMs: number,
+  staleProcessingMs = DEFAULT_STALE_PROCESSING_MS
+): boolean {
+  if (job.status === 'queued' || job.status === 'failed_retrying') {
+    return job.nextRetryAtMs <= nowMs;
   }
+  if (job.status === 'processing') {
+    return job.updatedAtMs <= nowMs - staleProcessingMs;
+  }
+  return false;
+}
+
+export async function claimNotificationJobForProcessing(
+  jobId: string,
+  nowMs: number,
+  staleProcessingMs = DEFAULT_STALE_PROCESSING_MS
+): Promise<NotificationJobDoc | null> {
+  ensureWriteAllowed('claimNotificationJobForProcessing');
+  const nowIso = new Date(nowMs).toISOString();
+
+  if (isNotificationStoreMemoryModeActive()) {
+    const store = getMemoryStore();
+    const current = store.jobs.get(jobId);
+    if (!current) return null;
+    const claimable =
+      current.status === 'queued' ||
+      current.status === 'failed_retrying' ||
+      (current.status === 'processing' && current.updatedAtMs <= nowMs - staleProcessingMs);
+    if (!claimable) return null;
+    const updated: NotificationJobDoc = {
+      ...current,
+      status: 'processing',
+      attemptCount: current.attemptCount + 1,
+      updatedAtMs: nowMs,
+      updatedAtIso: nowIso,
+    };
+    store.jobs.set(jobId, updated);
+    return updated;
+  }
+
+  return runNotificationAdminTask(async (db) => {
+    const docRef = db.collection(COL_NOTIFICATION_JOBS).doc(jobId);
+    return db.runTransaction(async (tx) => {
+      const snap = await tx.get(docRef);
+      if (!snap.exists) return null;
+      const current = snap.data() as NotificationJobDoc;
+      const claimable =
+        current.status === 'queued' ||
+        current.status === 'failed_retrying' ||
+        (current.status === 'processing' && current.updatedAtMs <= nowMs - staleProcessingMs);
+      if (!claimable) return null;
+      const updated: NotificationJobDoc = {
+        ...current,
+        status: 'processing',
+        attemptCount: (Number(current.attemptCount) || 0) + 1,
+        updatedAtMs: nowMs,
+        updatedAtIso: nowIso,
+      };
+      tx.set(docRef, stripUndefined(updated as unknown as Record<string, unknown>), { merge: true });
+      return updated;
+    });
+  }, 2500);
 }
 
 export async function listDueNotificationJobs(
@@ -407,31 +533,30 @@ export async function listDueNotificationJobs(
 ): Promise<NotificationJobDoc[]> {
   if (isNotificationStoreMemoryModeActive()) {
     return Array.from(getMemoryStore().jobs.values())
-      .filter(
-        (j) =>
-          (j.status === 'queued' || j.status === 'failed_retrying') && j.nextRetryAtMs <= nowMs
-      )
+      .filter((j) => isJobDueOrStale(j, nowMs))
       .sort((a, b) => a.nextRetryAtMs - b.nextRetryAtMs)
       .slice(0, limit);
   }
-  ensureAdminAvailable();
-  try {
-    const snap = await getAdminDb()
-      .collection(COL_NOTIFICATION_JOBS)
-      .orderBy('createdAtMs', 'desc')
-      .limit(Math.max(limit * 4, 100))
-      .get();
-    return snap.docs
-      .map((d) => d.data() as NotificationJobDoc)
-      .filter(
-        (j) =>
-          (j.status === 'queued' || j.status === 'failed_retrying') && j.nextRetryAtMs <= nowMs
-      )
+  if (isTestProcessRuntime() && !process.env.FIRESTORE_EMULATOR_HOST) {
+    return [];
+  }
+  return runNotificationAdminTask(async (db) => {
+    const jobsCol = db.collection(COL_NOTIFICATION_JOBS);
+    const perBucketLimit = Math.max(limit * 3, 75);
+    const [queuedSnap, retryingSnap] = await Promise.all([
+      jobsCol.where('status', '==', 'queued').limit(perBucketLimit).get(),
+      jobsCol.where('status', 'in', ['failed_retrying', 'processing']).limit(perBucketLimit).get(),
+    ]);
+    const byId = new Map<string, NotificationJobDoc>();
+    for (const d of [...queuedSnap.docs, ...retryingSnap.docs]) {
+      const data = d.data() as NotificationJobDoc;
+      byId.set(data.jobId || d.id, data);
+    }
+    return Array.from(byId.values())
+      .filter((j) => isJobDueOrStale(j, nowMs))
       .sort((a, b) => a.nextRetryAtMs - b.nextRetryAtMs)
       .slice(0, limit);
-  } catch (err) {
-    wrapAdminError(err);
-  }
+  }, 2500);
 }
 
 export interface NotificationListFilter {
@@ -442,33 +567,35 @@ export interface NotificationListFilter {
   offset?: number;
 }
 
+async function listAllRecentNotificationJobs(scanLimit = 250): Promise<NotificationJobDoc[]> {
+  if (isNotificationStoreMemoryModeActive()) {
+    return Array.from(getMemoryStore().jobs.values()).sort(
+      (a, b) => b.createdAtMs - a.createdAtMs
+    );
+  }
+  if (isTestProcessRuntime() && !process.env.FIRESTORE_EMULATOR_HOST) {
+    return [];
+  }
+  return runNotificationAdminTask(async (db) => {
+    const snap = await db
+      .collection(COL_NOTIFICATION_JOBS)
+      .orderBy('createdAtMs', 'desc')
+      .limit(scanLimit)
+      .get();
+    return snap.docs.map((d) => d.data() as NotificationJobDoc);
+  }, 2500);
+}
+
 export async function listNotificationJobs(filter?: NotificationListFilter): Promise<{
   jobs: NotificationJobDoc[];
   total: number;
 }> {
-  const limit = Math.min(100, Math.max(1, filter?.limit || 30));
-  const offset = Math.max(0, filter?.offset || 0);
+  const rawLimit = Number(filter?.limit);
+  const rawOffset = Number(filter?.offset);
+  const limit = Math.min(100, Math.max(1, Number.isFinite(rawLimit) && rawLimit > 0 ? Math.floor(rawLimit) : 30));
+  const offset = Math.max(0, Number.isFinite(rawOffset) && rawOffset >= 0 ? Math.floor(rawOffset) : 0);
 
-  let all: NotificationJobDoc[] = [];
-  if (isNotificationStoreMemoryModeActive()) {
-    all = Array.from(getMemoryStore().jobs.values()).sort(
-      (a, b) => b.createdAtMs - a.createdAtMs
-    );
-  } else if (isTestProcessRuntime() && !process.env.FIRESTORE_EMULATOR_HOST) {
-    all = [];
-  } else {
-    ensureAdminAvailable();
-    try {
-      const snap = await getAdminDb()
-        .collection(COL_NOTIFICATION_JOBS)
-        .orderBy('createdAtMs', 'desc')
-        .limit(250)
-        .get();
-      all = snap.docs.map((d) => d.data() as NotificationJobDoc);
-    } catch (err) {
-      wrapAdminError(err);
-    }
-  }
+  const all = await listAllRecentNotificationJobs(250);
 
   const filtered = all.filter((j) => {
     if (filter?.channel && j.channel !== filter.channel) return false;
@@ -497,22 +624,22 @@ export async function appendNotificationLog(log: NotificationLogDoc): Promise<vo
     return;
   }
 
-  try {
-    await getAdminDb()
+  await runNotificationAdminTask(async (db) => {
+    await db
       .collection(COL_NOTIFICATION_LOGS)
       .doc(sanitizedLog.logId)
       .set(stripUndefined(sanitizedLog as unknown as Record<string, unknown>));
-  } catch (err) {
-    wrapAdminError(err);
-  }
+  }, 2500);
 }
 
 export async function listNotificationLogs(filter?: NotificationListFilter): Promise<{
   logs: NotificationLogDoc[];
   total: number;
 }> {
-  const limit = Math.min(100, Math.max(1, filter?.limit || 30));
-  const offset = Math.max(0, filter?.offset || 0);
+  const rawLimit = Number(filter?.limit);
+  const rawOffset = Number(filter?.offset);
+  const limit = Math.min(100, Math.max(1, Number.isFinite(rawLimit) && rawLimit > 0 ? Math.floor(rawLimit) : 30));
+  const offset = Math.max(0, Number.isFinite(rawOffset) && rawOffset >= 0 ? Math.floor(rawOffset) : 0);
 
   let all: NotificationLogDoc[] = [];
   if (isNotificationStoreMemoryModeActive()) {
@@ -520,17 +647,14 @@ export async function listNotificationLogs(filter?: NotificationListFilter): Pro
   } else if (isTestProcessRuntime() && !process.env.FIRESTORE_EMULATOR_HOST) {
     all = [];
   } else {
-    ensureAdminAvailable();
-    try {
-      const snap = await getAdminDb()
+    all = await runNotificationAdminTask(async (db) => {
+      const snap = await db
         .collection(COL_NOTIFICATION_LOGS)
         .orderBy('createdAtMs', 'desc')
         .limit(300)
         .get();
-      all = snap.docs.map((d) => d.data() as NotificationLogDoc);
-    } catch (err) {
-      wrapAdminError(err);
-    }
+      return snap.docs.map((d) => d.data() as NotificationLogDoc);
+    }, 2500);
   }
 
   const filtered = all.filter((l) => {
@@ -558,30 +682,68 @@ export interface NotificationQueueStats {
 }
 
 export async function getNotificationQueueStats(): Promise<NotificationQueueStats> {
-  const { jobs } = await listNotificationJobs({ limit: 250 });
-  const { total: totalLogs } = await listNotificationLogs({ limit: 1 });
-
-  const counts: Record<NotificationJobStatus, number> = {
-    queued: 0,
-    processing: 0,
-    sent: 0,
-    failed_retrying: 0,
-    dead_letter: 0,
-    skipped_disabled: 0,
-  };
-
-  for (const job of jobs) {
-    counts[job.status] = (counts[job.status] || 0) + 1;
+  if (isNotificationStoreMemoryModeActive()) {
+    const store = getMemoryStore();
+    const counts: Record<NotificationJobStatus, number> = {
+      queued: 0,
+      processing: 0,
+      sent: 0,
+      failed_retrying: 0,
+      dead_letter: 0,
+      skipped_disabled: 0,
+    };
+    for (const job of store.jobs.values()) {
+      counts[job.status] = (counts[job.status] || 0) + 1;
+    }
+    return {
+      queued: counts.queued,
+      processing: counts.processing,
+      sent: counts.sent,
+      failedRetrying: counts.failed_retrying,
+      deadLetter: counts.dead_letter,
+      skippedDisabled: counts.skipped_disabled,
+      totalJobs: store.jobs.size,
+      totalLogs: store.logs.length,
+    };
   }
 
-  return {
-    queued: counts.queued,
-    processing: counts.processing,
-    sent: counts.sent,
-    failedRetrying: counts.failed_retrying,
-    deadLetter: counts.dead_letter,
-    skippedDisabled: counts.skipped_disabled,
-    totalJobs: jobs.length,
-    totalLogs,
-  };
+  if (isTestProcessRuntime() && !process.env.FIRESTORE_EMULATOR_HOST) {
+    return {
+      queued: 0,
+      processing: 0,
+      sent: 0,
+      failedRetrying: 0,
+      deadLetter: 0,
+      skippedDisabled: 0,
+      totalJobs: 0,
+      totalLogs: 0,
+    };
+  }
+
+  return runNotificationAdminTask(async (db) => {
+    const jobsCol = db.collection(COL_NOTIFICATION_JOBS);
+    const logsCol = db.collection(COL_NOTIFICATION_LOGS);
+    const [queued, processing, sent, failedRetrying, deadLetter, skippedDisabled, totalJobs, totalLogs] =
+      await Promise.all([
+        jobsCol.where('status', '==', 'queued').count().get(),
+        jobsCol.where('status', '==', 'processing').count().get(),
+        jobsCol.where('status', '==', 'sent').count().get(),
+        jobsCol.where('status', '==', 'failed_retrying').count().get(),
+        jobsCol.where('status', '==', 'dead_letter').count().get(),
+        jobsCol.where('status', '==', 'skipped_disabled').count().get(),
+        jobsCol.count().get(),
+        logsCol.count().get(),
+      ]);
+
+    return {
+      queued: queued.data().count,
+      processing: processing.data().count,
+      sent: sent.data().count,
+      failedRetrying: failedRetrying.data().count,
+      deadLetter: deadLetter.data().count,
+      skippedDisabled: skippedDisabled.data().count,
+      totalJobs: totalJobs.data().count,
+      totalLogs: totalLogs.data().count,
+    };
+  }, 2500);
 }

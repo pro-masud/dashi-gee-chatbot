@@ -11,6 +11,7 @@ import {
 } from '../storeTypes';
 import type { ApprovedClaimMeta, ChatbotConfigDoc } from './types';
 import { convertBanglaDigitsToEnglish } from './domain-guard';
+import { getTodayBstDateKey } from './security';
 
 export interface StoreFactsSnapshot {
   factsVersion: string;
@@ -21,12 +22,10 @@ export interface StoreFactsSnapshot {
   productNameBn: string;
   originLocation: string;
   pricesBdt: {
-    '250g': number;
     '500g': number;
     '1kg': number;
   };
   stockJars: {
-    '250g': number;
     '500g': number;
     '1kg': number;
   };
@@ -151,7 +150,6 @@ export function buildStoreFactsSnapshot(params: {
   const { settings, batch, config } = params;
   const conflicts = detectStoreFactConflicts({ settings, config });
 
-  const price250g = getConfirmedPriceForWeight(settings, '250g') ?? 0;
   const price500g = getConfirmedPriceForWeight(settings, '500g') ?? 0;
   const price1kg = getConfirmedPriceForWeight(settings, '1kg') ?? 0;
 
@@ -171,10 +169,8 @@ export function buildStoreFactsSnapshot(params: {
     : 0;
 
   const canonical = {
-    price250g,
     price500g,
     price1kg,
-    stock250g: isStoreFieldConfirmed(settings, 'stock250g') ? Math.round(settings.stock250g) : Math.max(0, Math.round(settings.stock250g || 0)),
     stock500g: isStoreFieldConfirmed(settings, 'stock500g') ? Math.round(settings.stock500g) : Math.max(0, Math.round(settings.stock500g || 0)),
     stock1kg: isStoreFieldConfirmed(settings, 'stock1kg') ? Math.round(settings.stock1kg) : Math.max(0, Math.round(settings.stock1kg || 0)),
     insideDhakaFee,
@@ -206,12 +202,10 @@ export function buildStoreFactsSnapshot(params: {
     productNameBn: settings.productNameBn,
     originLocation: settings.originLocation,
     pricesBdt: {
-      '250g': canonical.price250g,
       '500g': canonical.price500g,
       '1kg': canonical.price1kg,
     },
     stockJars: {
-      '250g': canonical.stock250g,
       '500g': canonical.stock500g,
       '1kg': canonical.stock1kg,
     },
@@ -302,7 +296,6 @@ export function buildStoreFactsSnapshot(params: {
 export function getSeededVerifiedMonetaryAmounts(facts: StoreFactsSnapshot): Set<number> {
   const seeded = new Set<number>();
   for (const val of [
-    facts.pricesBdt['250g'],
     facts.pricesBdt['500g'],
     facts.pricesBdt['1kg'],
     facts.delivery.insideDhakaFeeBdt,
@@ -352,7 +345,7 @@ export function sanitizeApprovedClaimsMetaForPublish(
 }
 
 export function getActiveApprovedClaimsText(config: ChatbotConfigDoc): string {
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = getTodayBstDateKey();
   const safeLegacyClaims = sanitizeApprovedClaimsStringForPublish(config.approvedClaims);
   const activeMetaClaims = sanitizeApprovedClaimsMetaForPublish(config.approvedClaimsMeta)
     .filter((m) => !m.expiresAt || m.expiresAt >= todayIso)

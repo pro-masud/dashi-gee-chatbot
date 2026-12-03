@@ -50,13 +50,6 @@ export const FRESH_WEIGHT_OPTIONS: {
     subtitleBn: 'প্রতিদিনের রান্নার জন্য',
     subtitleEn: 'Everyday kitchen size',
   },
-  {
-    weight: '250g',
-    labelBn: '২৫০ গ্রাম জার',
-    labelEn: '250g Jar',
-    subtitleBn: 'প্রথমবার স্বাদ যাচাইয়ে',
-    subtitleEn: 'First-time tasting jar',
-  },
 ];
 
 export const ANNOUNCEMENT_HIGHLIGHTS: BilingualText[] = [
@@ -492,7 +485,6 @@ export function getFreshStockForWeight(
   settings: StoreSettingsDoc,
   weight: WeightKey
 ): number {
-  if (weight === '250g') return Number(settings.stock250g || 0);
   if (weight === '500g') return Number(settings.stock500g || 0);
   return Number(settings.stock1kg || 0);
 }
@@ -505,7 +497,7 @@ export function resolvePreferredFlagshipWeight(
   settings: StoreSettingsDoc,
   packageMeta: PublicPackages | null
 ): WeightKey {
-  const order: WeightKey[] = ['1kg', '500g', '250g'];
+  const order: WeightKey[] = ['1kg', '500g'];
   const enabled = order.filter((w) => (packageMeta ? packageMeta[w]?.enabled !== false : true));
   const priced = enabled.filter((w) => getConfirmedPriceForWeight(settings, w) !== null);
   const inStock = priced.find((w) => getFreshStockForWeight(settings, w) > 0);

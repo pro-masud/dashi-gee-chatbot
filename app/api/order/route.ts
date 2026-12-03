@@ -25,6 +25,7 @@ import {
   assessOrderRiskSignals,
   buildDuplicateFingerprintHash,
   computeOrderPricingInPoisha,
+  generateOrderNumber,
   getDispatchWindowInfo,
   isValidBangladeshPhone,
   normalizeVariantQuantities,
@@ -36,12 +37,14 @@ import { sanitizeUserText } from '../../../src/lib/chatbot/security';
 import { sanitizeChannelSource } from '../../../src/lib/chatbot/schema';
 import { dispatchWebhookWithRetry, notificationLogs } from '../../../src/lib/serverState';
 import { scheduleAfterResponse } from '../../../src/lib/server/afterResponse';
+import { verifySameOriginAndCsrf } from '../../../src/lib/server/requestSecurity';
 
 export async function POST(request: Request) {
-  if (request.headers.get('x-requested-with') !== 'DeshiGeeStorefront') {
+  const csrf = verifySameOriginAndCsrf(request);
+  if (!csrf.ok) {
     return Response.json(
-      { ok: false, error: 'Invalid request origin header.' },
-      { status: 403 }
+      { ok: false, code: csrf.reason, error: 'Invalid request origin header.' },
+      { status: 403, headers: { 'Cache-Control': 'no-store' } }
     );
   }
 
@@ -49,18 +52,25 @@ export async function POST(request: Request) {
   try {
     rawBody = await request.text();
   } catch {
-    return Response.json({ ok: false, error: 'Invalid request body.' }, { status: 400 });
+    return Response.json({ ok: false, error: 'Invalid request body.' }, { status: 400, headers: { 'Cache-Control': 'no-store' } });
   }
 
   if (Buffer.byteLength(rawBody, 'utf8') > CHATBOT_BUILD_CONFIG.MAX_BODY_BYTES) {
-    return Response.json({ ok: false, error: 'Payload too large.' }, { status: 413 });
+    return Response.json({ ok: false, error: 'Payload too large.' }, { status: 413, headers: { 'Cache-Control': 'no-store' } });
   }
 
   let body: Record<string, unknown> = {};
   try {
-    body = JSON.parse(rawBody || '{}') as Record<string, unknown>;
+    const parsed = JSON.parse(rawBody || '{}');
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return Response.json(
+        { ok: false, code: 'invalid_json', error: 'Request body must be a JSON object.' },
+        { status: 400, headers: { 'Cache-Control': 'no-store' } }
+      );
+    }
+    body = parsed as Record<string, unknown>;
   } catch {
-    return Response.json({ ok: false, error: 'Malformed JSON body.' }, { status: 400 });
+    return Response.json({ ok: false, error: 'Malformed JSON body.' }, { status: 400, headers: { 'Cache-Control': 'no-store' } });
   }
 
   const uiLang: 'en' | 'bn' = body.uiLang === 'bn' ? 'bn' : 'en';
@@ -81,10 +91,28 @@ export async function POST(request: Request) {
   const sessionId = sanitizeUserText(String(body.sessionId || ''), 64);
   const sourceChannel = sanitizeChannelSource(body.sourceChannel, 'web');
 
-  const orderRate = await checkCompositeOrderRateLimit({
-    request,
-    sessionId: sessionId || 'anon_order',
-  });
+  let orderRate: Awaited<ReturnType<typeof checkCompositeOrderRateLimit>>;
+  try {
+    orderRate = await checkCompositeOrderRateLimit({
+      request,
+      sessionId: sessionId || 'anon_order',
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : '';
+    if (msg.includes('ORDER_TOKEN_SECRET')) {
+      return Response.json(
+        {
+          ok: false,
+          code: 'order_secret_missing',
+          error: bn
+            ? 'দুঃখিত, অনলাইন অর্ডার কনফার্মেশন সিস্টেমটি সাময়িকভাবে কনফিগার করা নেই। অনুগ্রহ করে সরাসরি ফোন বা WhatsApp-এ অর্ডার করুন।'
+            : 'Online order confirmation is temporarily unavailable due to server configuration. Please order directly via Phone or WhatsApp.',
+        },
+        { status: 503, headers: { 'Cache-Control': 'no-store' } }
+      );
+    }
+    throw err;
+  }
 
   const jsonResp = (data: Record<string, unknown>, status = 200) => {
     const headers: Record<string, string> = {
@@ -176,7 +204,6 @@ export async function POST(request: Request) {
   const normVariants = normalizeVariantQuantities({
     weight: payload.weight,
     qty: payload.qty,
-    qty250g: payload.qty250g,
     qty500g: payload.qty500g,
     qty1kg: payload.qty1kg,
   });
@@ -233,8 +260,26 @@ export async function POST(request: Request) {
     );
   }
 
-  // 4. Duplicate idempotency check (same session+phone+items+total+area within 10 min returns original order)
-  const existingIdem = await checkOrderIdempotency(payload.idempotencyKey);
+  // 4. Compute fingerprint + fetch live settings, coupon, idempotency, fingerprint & slots in ONE parallel batch.
+  const fingerprintHash = buildDuplicateFingerprintHash({
+    phone: payload.phone,
+    district: zoneCheck.canonicalDistrict,
+    address: payload.address,
+    qty500g: normVariants.qty500g,
+    qty1kg: normVariants.qty1kg,
+  });
+
+  const [existingIdem, settings, coupon, duplicateCheck, enabledSlots, financeSettings] =
+    await Promise.all([
+      checkOrderIdempotency(payload.idempotencyKey),
+      fetchServerStoreSettings(),
+      payload.couponCode ? fetchServerCouponByCode(payload.couponCode) : Promise.resolve(null),
+      checkRecentOrderFingerprint(fingerprintHash),
+      getEnabledSlotsBestEffort(),
+      getFinanceSettingsBestEffort(),
+    ]);
+
+  // Duplicate idempotency check (same session+phone+items+total+area within 10 min returns original order)
   if (existingIdem.found && existingIdem.orderNumber) {
     return jsonResp({
       ok: true,
@@ -247,24 +292,6 @@ export async function POST(request: Request) {
         : `Your order has already been received cleanly. Order ID: ${existingIdem.orderNumber}.`,
     });
   }
-
-  // 5. Re-fetch live prices, coupons, stock, delivery fee, and fingerprint check from Firestore
-  const fingerprintHash = buildDuplicateFingerprintHash({
-    phone: payload.phone,
-    district: zoneCheck.canonicalDistrict,
-    address: payload.address,
-    qty250g: normVariants.qty250g,
-    qty500g: normVariants.qty500g,
-    qty1kg: normVariants.qty1kg,
-  });
-
-  const [settings, coupon, duplicateCheck, enabledSlots, financeSettings] = await Promise.all([
-    fetchServerStoreSettings(),
-    payload.couponCode ? fetchServerCouponByCode(payload.couponCode) : Promise.resolve(null),
-    checkRecentOrderFingerprint(fingerprintHash),
-    getEnabledSlotsBestEffort(),
-    getFinanceSettingsBestEffort(),
-  ]);
 
   if (!isStorefrontOrderingReady(settings)) {
     return jsonResp(
@@ -297,7 +324,6 @@ export async function POST(request: Request) {
     settings,
     weight: normVariants.primaryWeight,
     qty: normVariants.totalQty,
-    qty250g: normVariants.qty250g,
     qty500g: normVariants.qty500g,
     qty1kg: normVariants.qty1kg,
     deliveryZone: zoneCheck.deliveryZone,
@@ -360,7 +386,6 @@ export async function POST(request: Request) {
       draft: {
         weight: livePricing.primaryWeight,
         qty: livePricing.totalQty,
-        qty250g: livePricing.qty250g,
         qty500g: livePricing.qty500g,
         qty1kg: livePricing.qty1kg,
         customerName: payload.customerName,
@@ -375,7 +400,6 @@ export async function POST(request: Request) {
         note: payload.note,
       },
       pricing: {
-        qty250g: livePricing.qty250g,
         qty500g: livePricing.qty500g,
         qty1kg: livePricing.qty1kg,
         itemsSummary: livePricing.itemsSummary,
@@ -413,7 +437,6 @@ export async function POST(request: Request) {
           productName: bn ? settings.productNameBn : settings.productNameEn,
           weight: livePricing.primaryWeight,
           qty: livePricing.totalQty,
-          qty250g: livePricing.qty250g,
           qty500g: livePricing.qty500g,
           qty1kg: livePricing.qty1kg,
           variantLines: livePricing.variantBreakdown,
@@ -490,7 +513,7 @@ export async function POST(request: Request) {
     codRiskThresholdScore: settings.codRiskThresholdScore,
   });
 
-  const orderNumber = `DG-${Math.floor(10000 + Math.random() * 89999)}`;
+  let orderNumber = generateOrderNumber();
   const paymentStatus =
     payload.paymentMethod === 'cod' ? 'cod_due' : 'pending_verification';
   const estimatedDelivery = livePricing.estimatedDelivery;
@@ -510,7 +533,7 @@ export async function POST(request: Request) {
   ].filter((t) => Boolean(t.url));
 
   const disabledSlots = disabledSlotsInOrder(
-    { qty250g: livePricing.qty250g, qty500g: livePricing.qty500g, qty1kg: livePricing.qty1kg },
+    { qty500g: livePricing.qty500g, qty1kg: livePricing.qty1kg },
     enabledSlots
   );
   if (disabledSlots.length > 0) {
@@ -527,7 +550,7 @@ export async function POST(request: Request) {
   }
 
   const cogsBdt = computeOrderCogs(
-    { qty250g: livePricing.qty250g, qty500g: livePricing.qty500g, qty1kg: livePricing.qty1kg },
+    { qty500g: livePricing.qty500g, qty1kg: livePricing.qty1kg },
     financeSettings
   );
 
@@ -542,7 +565,6 @@ export async function POST(request: Request) {
     deliveryZone: zoneCheck.deliveryZone,
     weight: livePricing.primaryWeight,
     qty: livePricing.totalQty,
-    qty250g: livePricing.qty250g,
     qty500g: livePricing.qty500g,
     qty1kg: livePricing.qty1kg,
     itemsSummary,
@@ -573,15 +595,37 @@ export async function POST(request: Request) {
     attributedSessionId: sessionId.slice(0, 64),
   };
 
-  const writeRes = await createServerOrderAtomically(
+  let writeRes = await createServerOrderAtomically(
     orderDoc,
     {
       tokenId: payload.tokenId,
       sessionId: payload.sessionId,
       idemKey: payload.idempotencyKey,
     },
-    { fingerprintHash }
+    {
+      fingerprintHash,
+      prefetchedSettings: settings,
+      prefetchedCoupon: livePricing.couponEvaluation?.valid ? coupon : null,
+    }
   );
+
+  for (let collisionTry = 0; collisionTry < 2 && writeRes.orderNumberCollision; collisionTry++) {
+    orderNumber = generateOrderNumber();
+    orderDoc.orderNumber = orderNumber;
+    writeRes = await createServerOrderAtomically(
+      orderDoc,
+      {
+        tokenId: payload.tokenId,
+        sessionId: payload.sessionId,
+        idemKey: payload.idempotencyKey,
+      },
+      {
+        fingerprintHash,
+        prefetchedSettings: settings,
+        prefetchedCoupon: livePricing.couponEvaluation?.valid ? coupon : null,
+      }
+    );
+  }
 
   if (!writeRes.ok) {
     if (writeRes.serviceUnavailable) {
@@ -625,7 +669,9 @@ export async function POST(request: Request) {
     }
 
     if (writeRes.conflict) {
-      const retryIdem = await checkOrderIdempotency(payload.idempotencyKey);
+      const retryIdem = writeRes.existingOrderNumber
+        ? { found: true, orderNumber: writeRes.existingOrderNumber }
+        : await checkOrderIdempotency(payload.idempotencyKey);
       if (retryIdem.found && retryIdem.orderNumber) {
         return jsonResp({
           ok: true,

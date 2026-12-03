@@ -1,10 +1,15 @@
-import { timingSafeEqual } from 'crypto';
+import { createHash, timingSafeEqual } from 'crypto';
 import { NextResponse } from 'next/server';
 import {
   dispatchDueRefillReminders,
   fetchAdminRefillReminders,
   verifyServerAdminToken,
 } from '../../../../../src/lib/chatbot/firestoreRest';
+import { isAdminAuthUnavailableReason } from '../../../../../src/lib/server/adminApi';
+import {
+  readJsonObjectBody,
+  verifySameOriginAndCsrf,
+} from '../../../../../src/lib/server/requestSecurity';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,18 +17,17 @@ function isValidCronSecret(request: Request): boolean {
   const expected = String(process.env.CRON_SECRET || '').trim();
   if (expected.length < 16) return false;
   const provided = String(request.headers.get('x-cron-secret') || '').trim();
-  if (!provided || provided.length !== expected.length) return false;
-  try {
-    return timingSafeEqual(Buffer.from(provided), Buffer.from(expected));
-  } catch {
-    return false;
-  }
+  if (!provided) return false;
+  const hashProvided = createHash('sha256').update(provided, 'utf8').digest();
+  const hashExpected = createHash('sha256').update(expected, 'utf8').digest();
+  return timingSafeEqual(hashProvided, hashExpected);
 }
 
 async function authorizeDispatchCaller(request: Request): Promise<{
   ok: boolean;
   adminIdToken?: string;
   actor: string;
+  unavailable?: boolean;
 }> {
   if (isValidCronSecret(request)) {
     return { ok: true, actor: 'cron' };
@@ -31,7 +35,11 @@ async function authorizeDispatchCaller(request: Request): Promise<{
   const authHeader = request.headers.get('authorization');
   const admin = await verifyServerAdminToken(authHeader);
   if (!admin.ok) {
-    return { ok: false, actor: 'unauthorized' };
+    return {
+      ok: false,
+      actor: 'unauthorized',
+      unavailable: isAdminAuthUnavailableReason(admin.reason),
+    };
   }
   return {
     ok: true,
@@ -43,9 +51,15 @@ async function authorizeDispatchCaller(request: Request): Promise<{
 export async function GET(request: Request) {
   const caller = await authorizeDispatchCaller(request);
   if (!caller.ok) {
+    if (caller.unavailable) {
+      return NextResponse.json(
+        { ok: false, code: 'admin_sdk_unavailable', error: 'Server database access is unavailable.' },
+        { status: 503, headers: { 'Cache-Control': 'no-store' } }
+      );
+    }
     return NextResponse.json(
       { ok: false, error: 'Admin authorization or valid CRON_SECRET required.' },
-      { status: 403 }
+      { status: 403, headers: { 'Cache-Control': 'no-store' } }
     );
   }
 
@@ -72,22 +86,38 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   const isCron = isValidCronSecret(request);
-  if (!isCron && request.headers.get('x-requested-with') !== 'DeshiGeeStorefront') {
-    return NextResponse.json(
-      { ok: false, error: 'Invalid request origin header.' },
-      { status: 403 }
-    );
+  if (!isCron) {
+    const csrf = verifySameOriginAndCsrf(request);
+    if (!csrf.ok) {
+      return NextResponse.json(
+        { ok: false, error: 'Invalid request origin header.' },
+        { status: 403 }
+      );
+    }
   }
 
   const caller = await authorizeDispatchCaller(request);
   if (!caller.ok) {
+    if (caller.unavailable) {
+      return NextResponse.json(
+        { ok: false, code: 'admin_sdk_unavailable', error: 'Server database access is unavailable.' },
+        { status: 503, headers: { 'Cache-Control': 'no-store' } }
+      );
+    }
     return NextResponse.json(
       { ok: false, error: 'Admin authorization or valid CRON_SECRET required.' },
-      { status: 403 }
+      { status: 403, headers: { 'Cache-Control': 'no-store' } }
     );
   }
 
-  const body = await request.json().catch(() => ({}));
+  const parsedBody = await readJsonObjectBody(request, { allowEmpty: true });
+  if (!parsedBody.ok) {
+    return NextResponse.json(
+      { ok: false, code: parsedBody.code, error: parsedBody.error },
+      { status: parsedBody.status, headers: { 'Cache-Control': 'no-store' } }
+    );
+  }
+  const body = parsedBody.body;
   const dryRun = body.dryRun === true;
   const reminderIds = Array.isArray(body.reminderIds)
     ? body.reminderIds.map((id: unknown) => String(id || '').trim()).filter(Boolean)

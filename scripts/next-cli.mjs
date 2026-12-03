@@ -7,7 +7,17 @@ const rawArgs = process.argv.slice(2);
 const command = rawArgs[0] === 'start' ? 'start' : 'dev';
 const extraArgs = rawArgs[0] === 'dev' || rawArgs[0] === 'start' ? rawArgs.slice(1) : rawArgs;
 
-let port = process.env.PORT || '3000';
+function readEnvLocalPort() {
+  for (const envFile of ['.env.local', '.env']) {
+    const p = resolve(process.cwd(), envFile);
+    if (!existsSync(p)) continue;
+    const match = readFileSync(p, 'utf8').match(/^\s*PORT\s*=\s*["']?(\d{2,5})["']?/m);
+    if (match) return match[1];
+  }
+  return '';
+}
+
+let port = process.env.PORT || readEnvLocalPort() || '3001';
 let hostname = '0.0.0.0';
 const passThrough = [];
 

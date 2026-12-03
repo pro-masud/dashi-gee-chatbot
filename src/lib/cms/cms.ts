@@ -89,7 +89,7 @@ const MAX_HIGHLIGHTS = 12;
 const MAX_FAQS = 30;
 
 export function sanitizeCms(raw: unknown): { ok: true; value: CmsContent } | { ok: false; error: string } {
-  if (!raw || typeof raw !== 'object') return { ok: false, error: 'Invalid content.' };
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, error: 'Invalid content.' };
   const b = raw as Record<string, unknown>;
   const out = emptyCms();
 

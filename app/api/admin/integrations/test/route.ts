@@ -1,4 +1,9 @@
 import { NextResponse } from 'next/server';
+import { isAdminAuthUnavailableReason } from '../../../../../src/lib/server/adminApi';
+import {
+  readJsonObjectBody,
+  verifySameOriginIfPresent,
+} from '../../../../../src/lib/server/requestSecurity';
 import {
   fetchServerStoreSettingsWithMeta,
   verifyServerAdminToken,
@@ -117,6 +122,14 @@ async function testGeminiReadiness(): Promise<{
 }
 
 export async function POST(request: Request) {
+  const originCheck = verifySameOriginIfPresent(request);
+  if (!originCheck.ok) {
+    return NextResponse.json(
+      { ok: false, code: originCheck.reason || 'cross_origin_rejected', error: 'Invalid request origin header.' },
+      { status: 403, headers: { 'Cache-Control': 'no-store' } }
+    );
+  }
+
   const authHeader = request.headers.get('authorization');
   if (!authHeader || !authHeader.trim().startsWith('Bearer ')) {
     return NextResponse.json(
@@ -126,21 +139,26 @@ export async function POST(request: Request) {
   }
   const admin = await verifyServerAdminToken(authHeader);
   if (!admin.ok) {
+    if (isAdminAuthUnavailableReason(admin.reason)) {
+      return NextResponse.json(
+        { ok: false, code: 'admin_sdk_unavailable', error: 'Server database access is unavailable.' },
+        { status: 503, headers: { 'Cache-Control': 'no-store' } }
+      );
+    }
     return NextResponse.json(
       { ok: false, code: 'forbidden', error: 'Admin authorization required.' },
       { status: 403, headers: { 'Cache-Control': 'no-store' } }
     );
   }
 
-  let body: Record<string, unknown>;
-  try {
-    body = (await request.json()) as Record<string, unknown>;
-  } catch {
+  const parsedBody = await readJsonObjectBody(request);
+  if (!parsedBody.ok) {
     return NextResponse.json(
-      { ok: false, code: 'invalid_json', error: 'Malformed JSON body.' },
-      { status: 400, headers: { 'Cache-Control': 'no-store' } }
+      { ok: false, code: parsedBody.code, error: parsedBody.error },
+      { status: parsedBody.status, headers: { 'Cache-Control': 'no-store' } }
     );
   }
+  const body = parsedBody.body;
 
   const provider = String(body.provider || '').trim().toLowerCase() as TestProvider;
   if (!VALID_PROVIDERS.has(provider)) {
@@ -636,7 +654,7 @@ export async function POST(request: Request) {
             'Steadfast: set STEADFAST_API_KEY and STEADFAST_SECRET_KEY.',
             'Pathao: set PATHAO_CLIENT_ID, PATHAO_CLIENT_SECRET, PATHAO_USERNAME, PATHAO_PASSWORD, PATHAO_STORE_ID, and PATHAO_CITY_ZONE_MAP_JSON.',
             'RedX: set REDX_API_TOKEN and REDX_AREA_ID_MAP_JSON.',
-            'Set COURIER_WEBHOOK_SECRET (12+ chars) so /api/couriers/webhook authenticates courier status callbacks.',
+            'Set COURIER_WEBHOOK_SECRET (12+ chars) so /api/courier/webhook authenticates courier status callbacks.',
           ],
           testedAtIso: nowIso,
         },
@@ -663,7 +681,7 @@ export async function POST(request: Request) {
         possibleReasons: [],
         troubleshootingSteps: readiness.webhookSecret
           ? ['You can book real parcels from any confirmed order inside the Orders tab.']
-          : ['Set COURIER_WEBHOOK_SECRET so courier status updates to /api/couriers/webhook are verified.'],
+          : ['Set COURIER_WEBHOOK_SECRET so courier status updates to /api/courier/webhook are verified.'],
         testedAtIso: nowIso,
       },
       { status: 200, headers: { 'Cache-Control': 'no-store' } }
@@ -790,7 +808,6 @@ export async function POST(request: Request) {
   if (provider === 'storefront_display') {
     const { settings, source } = await fetchServerStoreSettingsWithMeta();
     const orderingReady = isStorefrontOrderingReady(settings);
-    const p250 = getConfirmedPriceForWeight(settings, '250g');
     const p500 = getConfirmedPriceForWeight(settings, '500g');
     const p1kg = getConfirmedPriceForWeight(settings, '1kg');
     const hasContact = hasValidRealPhone(settings.whatsappNumber) || hasValidRealPhone(settings.supportPhone);
@@ -805,7 +822,7 @@ export async function POST(request: Request) {
         orderingReady,
         whatTested: 'Live Storefront Settings projection (confirmed prices, stock, delivery fees, contact readiness).',
         detail: orderingReady
-          ? `Storefront ordering is LIVE (${[p250 ? '250g' : null, p500 ? '500g' : null, p1kg ? '1kg' : null].filter(Boolean).join(', ')} priced · Contact ${hasContact ? 'set' : 'missing'}).`
+          ? `Storefront ordering is LIVE (${[p500 ? '500g' : null, p1kg ? '1kg' : null].filter(Boolean).join(', ')} priced · Contact ${hasContact ? 'set' : 'missing'}).`
           : `Storefront is safely showing "Ordering Temporarily Unavailable" (source: ${source}). Set at least one jar price and base delivery fee in Product, Stock & Delivery.`,
         error: orderingReady
           ? undefined
@@ -813,7 +830,7 @@ export async function POST(request: Request) {
         possibleReasons: orderingReady
           ? []
           : [
-              'No jar price (250g / 500g / 1kg) or base delivery fee has been saved yet.',
+              'No jar price (500g / 1kg) or base delivery fee has been saved yet.',
               source !== 'firestore' ? 'Firestore Admin SDK is unavailable so safe defaults are active.' : '',
             ].filter(Boolean),
         troubleshootingSteps: orderingReady
@@ -832,10 +849,28 @@ export async function POST(request: Request) {
     : 'ORDER_CREATED';
   const channel = String(body.channel || 'telegram').trim().toLowerCase();
   const sampleEvent = SAMPLE_EVENT_PAYLOADS[eventType];
-  const rawTpl =
-    body.templateOverride && typeof body.templateOverride === 'object'
-      ? (body.templateOverride as NotificationTemplateOverride)
+  const rawTplInput =
+    body.templateOverride && typeof body.templateOverride === 'object' && !Array.isArray(body.templateOverride)
+      ? (body.templateOverride as Record<string, unknown>)
       : undefined;
+  const rawTpl: NotificationTemplateOverride | undefined = rawTplInput
+    ? {
+        ...(typeof rawTplInput.titleTemplate === 'string' && rawTplInput.titleTemplate.trim()
+          ? { titleTemplate: rawTplInput.titleTemplate.trim().slice(0, 180) }
+          : {}),
+        ...(typeof rawTplInput.bodyTemplate === 'string' && rawTplInput.bodyTemplate.trim()
+          ? { bodyTemplate: rawTplInput.bodyTemplate.trim().slice(0, 1200) }
+          : {}),
+        ...(typeof rawTplInput.emailSubjectTemplate === 'string' &&
+        rawTplInput.emailSubjectTemplate.trim()
+          ? { emailSubjectTemplate: rawTplInput.emailSubjectTemplate.trim().slice(0, 160) }
+          : {}),
+        ...(typeof rawTplInput.whatsappMessageTemplate === 'string' &&
+        rawTplInput.whatsappMessageTemplate.trim()
+          ? { whatsappMessageTemplate: rawTplInput.whatsappMessageTemplate.trim().slice(0, 1000) }
+          : {}),
+      }
+    : undefined;
 
   if (channel === 'telegram') {
     const settings = await fetchIntegrationSettings().catch(() => null);

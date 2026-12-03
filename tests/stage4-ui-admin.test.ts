@@ -66,10 +66,10 @@ describe('Stage 4 — Chat & Storefront UI/UX, Latency Config, D15 Voice OFF, SE
     const productPartial = partialJsonLd['@graph'].find((n) => n['@type'] === 'Product') as {
       offers?: { offerCount: number; offers: { sku: string }[] };
     };
-    assert.equal(productPartial.offers?.offerCount, 2);
+    assert.equal(productPartial.offers?.offerCount, 1);
     assert.deepEqual(
       productPartial.offers?.offers.map((o) => o.sku),
-      ['DG-250G', 'DG-500G']
+      ['DG-500G']
     );
   });
 

@@ -1,6 +1,7 @@
 import { sanitizeCms } from '../../../../src/lib/cms/cms';
 import { handleAdminError, jsonError, jsonOk, requireAdmin } from '../../../../src/lib/server/adminApi';
 import { publishDraft, readCmsState, restoreVersionToDraft, saveDraft } from '../../../../src/lib/server/cmsRepository';
+import { readJsonObjectBody } from '../../../../src/lib/server/requestSecurity';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,7 +20,9 @@ export async function GET(request: Request) {
 export async function PUT(request: Request) {
   const auth = await requireAdmin(request, { mutation: true, permission: 'cms.manage' });
   if ('response' in auth) return auth.response;
-  const parsed = sanitizeCms(await request.json().catch(() => null));
+  const parsedBody = await readJsonObjectBody(request, { maxBytes: 128 * 1024 });
+  if (!parsedBody.ok) return jsonError(parsedBody.error, parsedBody.status, parsedBody.code);
+  const parsed = sanitizeCms(parsedBody.body);
   if (!parsed.ok) return jsonError(parsed.error, 400);
   try {
     await saveDraft(parsed.value, auth.actor);
@@ -36,7 +39,9 @@ export async function PUT(request: Request) {
 export async function POST(request: Request) {
   const auth = await requireAdmin(request, { mutation: true, permission: 'cms.manage' });
   if ('response' in auth) return auth.response;
-  const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+  const parsedBody = await readJsonObjectBody(request);
+  if (!parsedBody.ok) return jsonError(parsedBody.error, parsedBody.status, parsedBody.code);
+  const body = parsedBody.body;
   try {
     if (body?.action === 'publish') {
       const res = await publishDraft(String(body.label || ''), auth.actor);

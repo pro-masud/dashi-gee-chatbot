@@ -421,15 +421,15 @@ describe('Phase 1 — Hybrid RAG, Session Slots, Intent Router, Guards, Streamin
     assert.equal(craftIntent.canStreamSafely, true);
 
     const rec = recommendJarVariant(
-      { preferredWeight: '250g' },
-      { ...DEFAULT_STORE_SETTINGS, stock250g: 0 }
+      { preferredWeight: '500g' },
+      { ...DEFAULT_STORE_SETTINGS, stock500g: 0 }
     );
-    assert.equal(rec.recommendedWeight, '500g');
-    assert.equal(rec.alternativeWeight, '500g');
-    assert.ok(rec.shortfallForFreeDeliveryBdt > 0);
+    assert.equal(rec.recommendedWeight, '1kg');
+    assert.equal(rec.alternativeWeight, '1kg');
+    assert.ok(rec.shortfallForFreeDeliveryBdt >= 0);
 
     const cards = buildProductComparisonCards(DEFAULT_STORE_SETTINGS, '500g');
-    assert.equal(cards.length, 3);
+    assert.equal(cards.length, 2);
     assert.equal(cards.find((c) => c.weight === '500g')?.recommended, true);
   });
 

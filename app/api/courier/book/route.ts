@@ -2,32 +2,30 @@ import { NextResponse } from 'next/server';
 import {
   fetchServerOrderForAdmin,
   manageServerOrder,
-  verifyServerAdminToken,
 } from '../../../../src/lib/chatbot/firestoreRest';
 import { bookCourierParcel } from '../../../../src/lib/integrations/courierApi';
+import { handleAdminError, requireAdmin } from '../../../../src/lib/server/adminApi';
+import { readJsonObjectBody } from '../../../../src/lib/server/requestSecurity';
 
 export const dynamic = 'force-dynamic';
 
+const NO_STORE = { 'Cache-Control': 'no-store' } as const;
 const inFlightCourierBookings = new Set<string>();
 
 export async function POST(request: Request) {
-  if (request.headers.get('x-requested-with') !== 'DeshiGeeStorefront') {
-    return NextResponse.json(
-      { ok: false, error: 'Invalid request origin header.' },
-      { status: 403 }
-    );
-  }
+  const auth = await requireAdmin(request, { mutation: true, permission: 'orders.update' });
+  if ('response' in auth) return auth.response;
 
   const authHeader = request.headers.get('authorization');
-  const admin = await verifyServerAdminToken(authHeader);
-  if (!admin.ok) {
+
+  const parsedBody = await readJsonObjectBody(request);
+  if (!parsedBody.ok) {
     return NextResponse.json(
-      { ok: false, error: 'Admin authorization required.' },
-      { status: 403 }
+      { ok: false, code: parsedBody.code, error: parsedBody.error },
+      { status: parsedBody.status, headers: NO_STORE }
     );
   }
-
-  let body: {
+  const body = parsedBody.body as {
     orderNumber?: string;
     partner?: string;
     markShipped?: boolean;
@@ -35,35 +33,41 @@ export async function POST(request: Request) {
     recipientCityId?: number;
     recipientZoneId?: number;
     deliveryAreaId?: number;
-  } = {};
-  try {
-    body = (await request.json()) as typeof body;
-  } catch {
-    return NextResponse.json({ ok: false, error: 'Malformed JSON body.' }, { status: 400 });
-  }
+  };
 
   const orderNumber = String(body.orderNumber || '').trim().toUpperCase();
+  if (!/^DG-[0-9]{4,8}$/.test(orderNumber)) {
+    return NextResponse.json(
+      { ok: false, error: 'Valid Deshi Gee orderNumber (e.g. DG-10421) is required.' },
+      { status: 400, headers: NO_STORE }
+    );
+  }
   const partnerRaw = String(body.partner || '').trim().toLowerCase();
   if (partnerRaw !== 'steadfast' && partnerRaw !== 'pathao' && partnerRaw !== 'redx') {
     return NextResponse.json(
       { ok: false, error: 'Live API booking supports steadfast, pathao, or redx.' },
-      { status: 400 }
+      { status: 400, headers: NO_STORE }
     );
   }
 
   const adminIdToken = authHeader ? authHeader.slice(7).trim() : '';
-  const order = await fetchServerOrderForAdmin(orderNumber, adminIdToken);
+  let order: Awaited<ReturnType<typeof fetchServerOrderForAdmin>>;
+  try {
+    order = await fetchServerOrderForAdmin(orderNumber, adminIdToken);
+  } catch (err) {
+    return handleAdminError(err);
+  }
   if (!order) {
     return NextResponse.json(
       { ok: false, error: `Order ${orderNumber} not found.` },
-      { status: 404 }
+      { status: 404, headers: NO_STORE }
     );
   }
 
   if (order.status === 'cancelled' || order.status === 'delivered') {
     return NextResponse.json(
       { ok: false, error: `Cannot book courier for ${order.status} order.` },
-      { status: 409 }
+      { status: 409, headers: NO_STORE }
     );
   }
 
@@ -82,7 +86,7 @@ export async function POST(request: Request) {
         messageEn: `Already booked via ${String(existingPartner).toUpperCase()} · Consignment ${order.consignmentId} (no duplicate parcel created).`,
         messageBn: `${String(existingPartner).toUpperCase()}-এ ইতিমধ্যেই বুক করা আছে · কনসাইনমেন্ট ${order.consignmentId}।`,
       },
-      { status: 200 }
+      { status: 200, headers: NO_STORE }
     );
   }
 
@@ -93,17 +97,14 @@ export async function POST(request: Request) {
         code: 'booking_in_progress',
         error: `Courier booking for ${orderNumber} is already in progress.`,
       },
-      { status: 409 }
+      { status: 409, headers: NO_STORE }
     );
   }
 
   inFlightCourierBookings.add(orderNumber);
   try {
     const weightGrams =
-      (Number(order.qty250g || 0) * 250 +
-        Number(order.qty500g || 0) * 500 +
-        Number(order.qty1kg || 0) * 1000) ||
-      500;
+      (Number(order.qty500g || 0) * 500 + Number(order.qty1kg || 0) * 1000) || 500;
     const codAmountBdt = order.paymentStatus === 'verified' ? 0 : Number(order.totalBdt || 0);
 
     const booking = await bookCourierParcel({
@@ -133,7 +134,7 @@ export async function POST(request: Request) {
               booking.code === 'redx_area_id_required'
             ? 400
             : 502;
-      return NextResponse.json(booking, { status: errStatus });
+      return NextResponse.json(booking, { status: errStatus, headers: NO_STORE });
     }
 
     const persisted = await manageServerOrder({
@@ -144,12 +145,27 @@ export async function POST(request: Request) {
       courierTrackingUrl: booking.courierTrackingUrl,
       markShipped: body.markShipped !== false,
       adminIdToken,
-      actorEmail: admin.email,
+      actorEmail: auth.actor.email,
     });
+
+    if (!persisted.ok) {
+      return NextResponse.json(
+        {
+          ok: false,
+          needsManualLink: true,
+          partner: partnerRaw,
+          consignmentId: booking.consignmentId,
+          courierTrackingUrl: booking.courierTrackingUrl,
+          error:
+            'Parcel booked at courier, but failed to persist consignment ID in database. Link consignment ID manually instead of re-booking.',
+        },
+        { status: 500, headers: NO_STORE }
+      );
+    }
 
     return NextResponse.json(
       {
-        ok: persisted.ok,
+        ok: true,
         idempotentReplay: false,
         partner: partnerRaw,
         consignmentId: booking.consignmentId,
@@ -160,7 +176,7 @@ export async function POST(request: Request) {
         messageEn: `Booked via ${partnerRaw.toUpperCase()} API · Consignment ${booking.consignmentId}`,
         messageBn: `${partnerRaw.toUpperCase()} API-এ পার্সেল বুক হয়েছে · কনসাইনমেন্ট ${booking.consignmentId}`,
       },
-      { status: persisted.ok ? 200 : 500 }
+      { status: 200, headers: NO_STORE }
     );
   } finally {
     inFlightCourierBookings.delete(orderNumber);

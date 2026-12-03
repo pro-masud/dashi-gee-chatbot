@@ -14,10 +14,8 @@ import {
 
 export const TEST_CONFIRMED_STORE_SETTINGS: StoreSettingsDoc = {
   ...DEFAULT_STORE_SETTINGS,
-  price250g: 680,
   price500g: 1290,
   price1kg: 2480,
-  stock250g: 42,
   stock500g: 36,
   stock1kg: 20,
   insideDhakaFee: 80,

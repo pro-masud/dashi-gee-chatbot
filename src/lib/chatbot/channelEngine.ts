@@ -1,4 +1,4 @@
-import { createHash, createHmac, timingSafeEqual } from 'crypto';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'crypto';
 import type { OrderRecord, StoreSettingsDoc } from '../storeTypes';
 import type {
   ChannelSource,
@@ -66,17 +66,35 @@ export function isReplayTimestampValid(
   return Math.abs(nowMs - tsMs) <= maxSkewSec * 1000;
 }
 
+const globalChannelSecretHolder = globalThis as unknown as {
+  __deshiGeeEphemeralChannelSecret?: string;
+};
+
+function getChannelSessionSecret(): string {
+  const configured =
+    (typeof process !== 'undefined' &&
+      ((process.env.CHANNEL_SESSION_SECRET || '').trim() ||
+        (process.env.ORDER_TOKEN_SECRET || '').trim())) ||
+    '';
+  if (configured.length >= 16) return configured;
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error(
+      '[CHANNEL_SECURITY] CHANNEL_SESSION_SECRET or ORDER_TOKEN_SECRET (>= 16 chars) must be configured in production.'
+    );
+  }
+  if (!globalChannelSecretHolder.__deshiGeeEphemeralChannelSecret) {
+    globalChannelSecretHolder.__deshiGeeEphemeralChannelSecret = randomBytes(32).toString('hex');
+  }
+  return globalChannelSecretHolder.__deshiGeeEphemeralChannelSecret;
+}
+
 export function buildChannelSessionId(
   channel: 'messenger' | 'instagram' | 'whatsapp',
   senderId: string
 ): string {
   const prefix =
     channel === 'whatsapp' ? 'ch_wa_' : channel === 'instagram' ? 'ch_ig_' : 'ch_msg_';
-  const secret =
-    (typeof process !== 'undefined' &&
-      ((process.env.CHANNEL_SESSION_SECRET || '').trim() ||
-        (process.env.ORDER_TOKEN_SECRET || '').trim())) ||
-    'deshi_gee_channel_session_dev_hmac_key_v2';
+  const secret = getChannelSessionSecret();
   const digest = createHmac('sha256', secret)
     .update(`channel_session_v2|${channel}|${String(senderId || '').trim()}`, 'utf8')
     .digest('hex')
@@ -298,7 +316,6 @@ export function identifyAbandonedDraftCandidates(params: {
     if (idleMs < minIdleMs) continue;
 
     const qtySummary = [
-      d.qty250g ? `${d.qty250g}x 250g` : '',
       d.qty500g ? `${d.qty500g}x 500g` : '',
       d.qty1kg ? `${d.qty1kg}x 1kg` : '',
     ]

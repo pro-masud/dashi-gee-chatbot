@@ -20,7 +20,6 @@ import type { ChannelSource, ChatSessionDoc, OrderDraftDoc, TurnIntent } from '.
 export interface ExtractedOrderSlots {
   weight?: WeightKey;
   qty?: number;
-  qty250g?: number;
   qty500g?: number;
   qty1kg?: number;
   customerName?: string;
@@ -33,11 +32,15 @@ export interface ExtractedOrderSlots {
   couponCode?: string;
   note?: string;
   explicitCorrection?: boolean;
+  isAdditive?: boolean;
   cancelOrderRequested?: boolean;
 }
 
 const CORRECTION_TRIGGER_RX =
-  /\b(instead|change|actually|update|wrong|edit|make it|switch to|add another)\b|(পরিবর্তন|বদলে|না আসলে|ভুল|এটা না|পাল্টে|চেঞ্জ|সাথে আরও)/i;
+  /\b(instead|change|actually|update|wrong|edit|make it|switch to)\b|(পরিবর্তন|বদলে|না আসলে|ভুল|এটা না|পাল্টে|চেঞ্জ)/i;
+
+const ADDITIVE_TRIGGER_RX =
+  /\b(add another|add more|plus|also add|extra)\b|(সাথে\s*(?:আরও|আরো)|আরও\s*(?:একটা|১টা|২টা|\d+)|আরেকটা)/i;
 
 const CANCEL_DRAFT_RX =
   /\b(cancel draft|stop order|never mind|forget the order)\b|(অর্ডার বাতিল করতে চাই না|ড্রাফট বাদ|ক্যানসেল করুন না|দরকার নেই)/i;
@@ -52,19 +55,14 @@ export function isTypedConfirmationOnly(rawMessage: string): boolean {
 }
 
 export function parseVariantQuantitiesFromText(cleanText: string): {
-  qty250g?: number;
   qty500g?: number;
   qty1kg?: number;
 } {
   const text = convertBanglaDigitsToEnglish(cleanText || '');
-  const out: { qty250g?: number; qty500g?: number; qty1kg?: number } = {};
+  const out: { qty500g?: number; qty1kg?: number } = {};
 
   // Match patterns like "2 jars 500g", "2x 500g", "500g x2", "1kg 1ta", "১ কেজি ২টা"
-  const pairPatterns: Array<{ rx: RegExp; key: 'qty250g' | 'qty500g' | 'qty1kg' }> = [
-    {
-      key: 'qty250g',
-      rx: /(?:([1-9]\d?)\s*(?:x|jars?|pcs|pieces?|bottles?|টি|টা|জার|বোতল)?\s*(?:of\s*)?(?:250\s*g(?:ram|m|ms|s)?|পোয়া|পোয়া|quarter))|(?:(?:250\s*g(?:ram|m|ms|s)?|পোয়া|পোয়া)\s*(?:x|×|[-:])?\s*([1-9]\d?)(?:\s*(?:x|jars?|pcs|টি|টা|জার))?)/gi,
-    },
+  const pairPatterns: Array<{ rx: RegExp; key: 'qty500g' | 'qty1kg' }> = [
     {
       key: 'qty500g',
       rx: /(?:([1-9]\d?)\s*(?:x|jars?|pcs|pieces?|bottles?|টি|টা|জার|বোতল)?\s*(?:of\s*)?(?:500\s*g(?:ram|m|ms|s)?|আধা\s*কেজি|হাফ\s*কেজি|half\s*kg))|(?:(?:500\s*g(?:ram|m|ms|s)?|আধা\s*কেজি|হাফ\s*কেজি)\s*(?:x|×|[-:])?\s*([1-9]\d?)(?:\s*(?:x|jars?|pcs|টি|টা|জার))?)/gi,
@@ -109,28 +107,26 @@ export function extractOrderSlotsFromText(
   }
 
   out.explicitCorrection = CORRECTION_TRIGGER_RX.test(clean);
+  out.isAdditive = ADDITIVE_TRIGGER_RX.test(clean);
 
   // 1. Mixed-variant & single-variant extraction
   const parsedMix = parseVariantQuantitiesFromText(clean);
-  if (parsedMix.qty250g !== undefined) out.qty250g = parsedMix.qty250g;
   if (parsedMix.qty500g !== undefined) out.qty500g = parsedMix.qty500g;
   if (parsedMix.qty1kg !== undefined) out.qty1kg = parsedMix.qty1kg;
 
   const mixCount =
-    (parsedMix.qty250g ? 1 : 0) +
     (parsedMix.qty500g ? 1 : 0) +
     (parsedMix.qty1kg ? 1 : 0);
 
   if (mixCount >= 2) {
     const norm = normalizeVariantQuantities({
-      qty250g: out.qty250g || 0,
       qty500g: out.qty500g || 0,
       qty1kg: out.qty1kg || 0,
     });
     out.weight = norm.primaryWeight;
     out.qty = norm.totalQty;
   } else {
-    if (/(250|500|1\s*kg|1000|পোয়া|পোয়া|আধা|হাফ|কেজি|poya|poa|adha|half|quarter)/i.test(clean)) {
+    if (/(500|1\s*kg|1000|আধা|হাফ|কেজি|adha|half)/i.test(clean)) {
       const w = normalizeWeight(clean);
       if (w) out.weight = w;
     }
@@ -147,10 +143,7 @@ export function extractOrderSlotsFromText(
       }
     }
     if (mixCount === 1) {
-      if (parsedMix.qty250g) {
-        out.weight = '250g';
-        out.qty = parsedMix.qty250g;
-      } else if (parsedMix.qty500g) {
+      if (parsedMix.qty500g) {
         out.weight = '500g';
         out.qty = parsedMix.qty500g;
       } else if (parsedMix.qty1kg) {
@@ -253,9 +246,13 @@ export function extractOrderSlotsFromText(
     }
   }
 
-  // 9. Explicit Name extraction
+  // 9. Explicit Name extraction (avoid misclassifying general conversational comments as a person's name)
   const nameMatch =
-    clean.match(/(?:my\s+name\s+is|name\s*[:=-]|i\s+am|আমার\s+নাম)\s+([^\n,.;0-9]{2,60})/i);
+    clean.match(/(?:my\s+name\s+is|name\s*[:=-]|i\s+am|(?:আমার\s+)?নাম\s*[:=-]?)\s+([^\n,.;0-9]{2,60})/i);
+  const nonNameQuestionOrChatEnRx =
+    /\b(price|dam|daam|koto|delivery|order|track|stock|ghee|ghier|bhalo|valo|khati|khanti|thanks|thank|ok|okay|yes|no|hello|hi|salam|assalamu|bkash|nagad|cod|coupon|offer|why|what|how|when|where|which)\b/i;
+  const nonNameQuestionOrChatBnRx =
+    /(?:^|[\s,।?!])(কত|দাম|কেমন|ভালো|ভাল|খাঁটি|আসল|ঘি|চাই|হবে|আছে|কেন|কবে|কিভাবে|কোথায়|কোথায়|ধন্যবাদ|সালাম|হ্যালো|হাই|জ্বি|হ্যাঁ|না|তো|নাকি|বলুন|দেন|দিন|নিব|লাগবে)(?=$|[\s,।?!])/i;
   if (nameMatch && nameMatch[1]) {
     const candidateName = nameMatch[1].trim().slice(0, 100);
     if (candidateName.length >= 2 && !/^(cod|bkash|nagad|dhaka|order)$/i.test(candidateName)) {
@@ -263,17 +260,24 @@ export function extractOrderSlotsFromText(
     }
   } else if (
     currentDraft &&
-    (currentDraft.weight || (currentDraft.qty250g || 0) + (currentDraft.qty500g || 0) + (currentDraft.qty1kg || 0) > 0) &&
+    currentDraft.state === 'collecting_details' &&
+    Boolean(currentDraft.weight || (currentDraft.qty500g || 0) + (currentDraft.qty1kg || 0) > 0) &&
+    Boolean(currentDraft.qty) &&
     !currentDraft.customerName &&
     !out.phone &&
     !out.weight &&
     !out.paymentMethod &&
+    !out.district &&
+    !out.area &&
+    !out.isAdditive &&
     !addressIndicator.test(clean) &&
     !isTypedConfirmationOnly(clean) &&
     clean.length >= 2 &&
-    clean.length <= 48 &&
-    !/[0-9?]/.test(clean) &&
-    !/\b(price|dam|daam|delivery|order|track|stock|ghee|ghier)\b/i.test(lower)
+    clean.length <= 42 &&
+    clean.split(/\s+/).length <= 4 &&
+    !/[0-9?!।]/.test(clean) &&
+    !nonNameQuestionOrChatEnRx.test(lower) &&
+    !nonNameQuestionOrChatBnRx.test(lower)
   ) {
     out.customerName = clean.slice(0, 100);
   }
@@ -295,7 +299,7 @@ export type OrderDraftMissingField =
 export function getMissingOrderDraftFields(draft: OrderDraftDoc): OrderDraftMissingField[] {
   const missing: OrderDraftMissingField[] = [];
   const totalMixed =
-    (draft.qty250g || 0) + (draft.qty500g || 0) + (draft.qty1kg || 0);
+    (draft.qty500g || 0) + (draft.qty1kg || 0);
   if (!draft.weight && totalMixed === 0) missing.push('weight');
   if ((!draft.qty || draft.qty < 1) && totalMixed === 0) missing.push('qty');
   if (!draft.customerName || draft.customerName.trim().length < 2) missing.push('customerName');
@@ -328,8 +332,8 @@ export function getNextOrderSlotQuestion(
   switch (missingField) {
     case 'weight':
       return lang === 'bn'
-        ? `আপনি কোন সাইজের ঘি নিতে চান? (২৫০ গ্রাম ৳${settings.price250g}, ৫০০ গ্রাম ৳${settings.price500g}, বা ১ কেজি ৳${settings.price1kg})`
-        : `Which jar size would you like to order? (250g ৳${settings.price250g}, 500g ৳${settings.price500g}, or 1kg ৳${settings.price1kg})`;
+        ? `আপনি কোন সাইজের ঘি নিতে চান? (৫০০ গ্রাম ৳${settings.price500g}, বা ১ কেজি ৳${settings.price1kg})`
+        : `Which jar size would you like to order? (500g ৳${settings.price500g}, or 1kg ৳${settings.price1kg})`;
     case 'qty':
       return lang === 'bn'
         ? `আপনার ${draft.weight || ''} ঘিয়ের অর্ডারের জন্য কয়টি জার নিতে চান? (১ থেকে ১০টি)`
@@ -402,7 +406,6 @@ export function applySlotsToOrderDraft(params: {
   const priceSensitiveKeys: (keyof ExtractedOrderSlots)[] = [
     'weight',
     'qty',
-    'qty250g',
     'qty500g',
     'qty1kg',
     'district',
@@ -423,7 +426,6 @@ export function applySlotsToOrderDraft(params: {
 
   assignIfChanged('weight');
   assignIfChanged('qty');
-  assignIfChanged('qty250g');
   assignIfChanged('qty500g');
   assignIfChanged('qty1kg');
   assignIfChanged('customerName');
@@ -436,28 +438,44 @@ export function applySlotsToOrderDraft(params: {
   assignIfChanged('couponCode');
   assignIfChanged('note');
 
-  // Synchronize qty250g / qty500g / qty1kg when single weight/qty changes and no multi-variant quantities exist
+  // Synchronize qty500g / qty1kg when single weight/qty changes or additive update arrives
   const hasExplicitMix =
-    params.extracted.qty250g !== undefined ||
     params.extracted.qty500g !== undefined ||
     params.extracted.qty1kg !== undefined;
 
-  if (!hasExplicitMix && (params.extracted.weight || params.extracted.qty)) {
+  if (params.extracted.isAdditive && (hasExplicitMix || params.extracted.weight)) {
+    const prev500 = Number(params.currentDraft?.qty500g || 0);
+    const prev1k = Number(params.currentDraft?.qty1kg || 0);
+    const add500 = hasExplicitMix
+      ? Number(params.extracted.qty500g || 0)
+      : params.extracted.weight === '500g'
+        ? Number(params.extracted.qty || 1)
+        : 0;
+    const add1k = hasExplicitMix
+      ? Number(params.extracted.qty1kg || 0)
+      : params.extracted.weight === '1kg'
+        ? Number(params.extracted.qty || 1)
+        : 0;
+    const norm = normalizeVariantQuantities({
+      qty500g: prev500 + add500,
+      qty1kg: prev1k + add1k,
+    });
+    base.qty500g = norm.qty500g;
+    base.qty1kg = norm.qty1kg;
+    base.weight = norm.primaryWeight;
+    base.qty = norm.totalQty;
+  } else if (!hasExplicitMix && (params.extracted.weight || params.extracted.qty)) {
     const w = base.weight || '500g';
     const q = base.qty || 1;
-    const isAdditive = /\b(add another|plus)\b|(সাথে আরও|আরো)/i.test('');
-    if (!isAdditive && ((base.qty250g || 0) + (base.qty500g || 0) + (base.qty1kg || 0) <= q || params.extracted.explicitCorrection)) {
-      base.qty250g = w === '250g' ? q : 0;
+    if ((base.qty500g || 0) + (base.qty1kg || 0) <= q || params.extracted.explicitCorrection) {
       base.qty500g = w === '500g' ? q : 0;
       base.qty1kg = w === '1kg' ? q : 0;
     }
   } else if (hasExplicitMix) {
     const norm = normalizeVariantQuantities({
-      qty250g: base.qty250g || 0,
       qty500g: base.qty500g || 0,
       qty1kg: base.qty1kg || 0,
     });
-    base.qty250g = norm.qty250g;
     base.qty500g = norm.qty500g;
     base.qty1kg = norm.qty1kg;
     base.weight = norm.primaryWeight;
@@ -491,13 +509,9 @@ export function applySlotsToOrderDraft(params: {
   const norm = normalizeVariantQuantities({
     weight: base.weight,
     qty: base.qty,
-    qty250g: base.qty250g,
     qty500g: base.qty500g,
     qty1kg: base.qty1kg,
   });
-  if (norm.qty250g > params.settings.stock250g) {
-    validationErrors.push(`Only ${params.settings.stock250g} jars of 250g available.`);
-  }
   if (norm.qty500g > params.settings.stock500g) {
     validationErrors.push(`Only ${params.settings.stock500g} jars of 500g available.`);
   }
@@ -521,9 +535,8 @@ export function buildDraftPromptSummary(draft: OrderDraftDoc | null): string {
     return 'No active order draft yet.';
   }
   const collected: string[] = [];
-  if ((draft.qty250g || 0) + (draft.qty500g || 0) + (draft.qty1kg || 0) > 0) {
+  if ((draft.qty500g || 0) + (draft.qty1kg || 0) > 0) {
     const norm = normalizeVariantQuantities({
-      qty250g: draft.qty250g,
       qty500g: draft.qty500g,
       qty1kg: draft.qty1kg,
     });

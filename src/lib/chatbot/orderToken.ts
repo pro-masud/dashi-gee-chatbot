@@ -1,4 +1,4 @@
-import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'crypto';
+import { createHash, createHmac, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'crypto';
 import { computeKeyedHmacDigest } from '../server/requestSecurity';
 import { ALL_64_BANGLADESH_DISTRICTS } from '../../data/deshiGeeData';
 import type {
@@ -11,6 +11,7 @@ import type {
 } from '../storeTypes';
 import { CHATBOT_BUILD_CONFIG } from './build-config';
 import { convertBanglaDigitsToEnglish } from './domain-guard';
+import { getTodayBstDateKey } from './security';
 import {
   DHAKA_SUBURBAN_AREA_KEYWORDS,
   DHAKA_SUBURBAN_DISTRICTS,
@@ -21,8 +22,11 @@ import { getConfirmedDeliveryFeeForZone, getConfirmedPriceForWeight } from '../s
 import { isValidBangladeshPhone, normalizeBangladeshPhone } from '../phone';
 import { computeOrderMoney, resolveDeliveryFee } from '../orders/money';
 
+export function generateOrderNumber(): string {
+  return `DG-${randomInt(100000, 1000000)}`;
+}
+
 export interface VariantQuantities {
-  '250g': number;
   '500g': number;
   '1kg': number;
 }
@@ -37,7 +41,6 @@ export interface VariantLineItem {
 export interface OrderDraftInput {
   weight: WeightKey;
   qty: number;
-  qty250g?: number;
   qty500g?: number;
   qty1kg?: number;
   customerName: string;
@@ -55,7 +58,6 @@ export interface OrderDraftInput {
 export interface SignedOrderTokenPayload extends OrderDraftInput {
   tokenId: string;
   sessionId: string;
-  qty250g: number;
   qty500g: number;
   qty1kg: number;
   itemsSummary: string;
@@ -517,12 +519,10 @@ export function assessAddressCompleteness(
 export function normalizeVariantQuantities(params: {
   weight?: WeightKey;
   qty?: number;
-  qty250g?: number;
   qty500g?: number;
   qty1kg?: number;
   maxTotalQty?: number;
 }): {
-  qty250g: number;
   qty500g: number;
   qty1kg: number;
   totalQty: number;
@@ -530,41 +530,34 @@ export function normalizeVariantQuantities(params: {
   itemsSummary: string;
 } {
   const maxCap = Math.max(1, params.maxTotalQty || CHATBOT_BUILD_CONFIG.MAX_QTY_PER_ORDER);
-  let q250 = Math.max(0, Math.round(Number(params.qty250g || 0)));
   let q500 = Math.max(0, Math.round(Number(params.qty500g || 0)));
   let q1k = Math.max(0, Math.round(Number(params.qty1kg || 0)));
 
-  if (q250 + q500 + q1k === 0) {
-    const w: WeightKey = params.weight === '250g' || params.weight === '1kg' ? params.weight : '500g';
+  if (q500 + q1k === 0) {
+    const w: WeightKey = params.weight === '1kg' ? '1kg' : '500g';
     const q = Math.max(1, Math.min(maxCap, Math.round(Number(params.qty || 1))));
-    if (w === '250g') q250 = q;
-    else if (w === '1kg') q1k = q;
+    if (w === '1kg') q1k = q;
     else q500 = q;
   }
 
   // Enforce cap while preserving proportions
-  let totalQty = q250 + q500 + q1k;
+  let totalQty = q500 + q1k;
   if (totalQty > maxCap) {
     let remaining = maxCap;
     const take1k = Math.min(q1k, remaining);
     remaining -= take1k;
     const take500 = Math.min(q500, remaining);
-    remaining -= take500;
-    const take250 = Math.min(q250, remaining);
     q1k = take1k;
     q500 = take500;
-    q250 = take250;
-    totalQty = q250 + q500 + q1k;
+    totalQty = q500 + q1k;
   }
 
   const parts: string[] = [];
-  if (q250 > 0) parts.push(`${q250}x 250g`);
   if (q500 > 0) parts.push(`${q500}x 500g`);
   if (q1k > 0) parts.push(`${q1k}x 1kg`);
 
-  const primaryWeight: WeightKey = q500 > 0 ? '500g' : q1k > 0 ? '1kg' : '250g';
+  const primaryWeight: WeightKey = q500 > 0 ? '500g' : '1kg';
   return {
-    qty250g: q250,
     qty500g: q500,
     qty1kg: q1k,
     totalQty: Math.max(1, totalQty),
@@ -587,7 +580,7 @@ export function evaluateCouponEligibility(
   coupon: CouponRecord | null,
   subtotalBdt: number,
   paymentMethod: PaymentMethod,
-  todayIso = new Date().toISOString().slice(0, 10)
+  todayIso = getTodayBstDateKey()
 ): {
   valid: boolean;
   reason: CouponEligibilityReason;
@@ -731,7 +724,6 @@ export function computeOrderPricingInPoisha(params: {
   settings: StoreSettingsDoc;
   weight?: WeightKey;
   qty?: number;
-  qty250g?: number;
   qty500g?: number;
   qty1kg?: number;
   deliveryZone: DeliveryZone;
@@ -742,7 +734,6 @@ export function computeOrderPricingInPoisha(params: {
 }): {
   primaryWeight: WeightKey;
   totalQty: number;
-  qty250g: number;
   qty500g: number;
   qty1kg: number;
   itemsSummary: string;
@@ -767,25 +758,15 @@ export function computeOrderPricingInPoisha(params: {
   const norm = normalizeVariantQuantities({
     weight: params.weight,
     qty: params.qty,
-    qty250g: params.qty250g,
     qty500g: params.qty500g,
     qty1kg: params.qty1kg,
     maxTotalQty: params.maxTotalQty,
   });
 
-  const p250 = Math.round(settings.price250g);
   const p500 = Math.round(settings.price500g);
   const p1k = Math.round(settings.price1kg);
 
   const variantBreakdown: VariantLineItem[] = [];
-  if (norm.qty250g > 0) {
-    variantBreakdown.push({
-      weight: '250g',
-      qty: norm.qty250g,
-      unitPriceBdt: p250,
-      lineSubtotalBdt: norm.qty250g * p250,
-    });
-  }
   if (norm.qty500g > 0) {
     variantBreakdown.push({
       weight: '500g',
@@ -804,11 +785,9 @@ export function computeOrderPricingInPoisha(params: {
   }
 
   // Primary unit price must match primaryWeight so Firestore canonical price checks match cleanly
-  const unitPriceBdt =
-    norm.primaryWeight === '250g' ? p250 : norm.primaryWeight === '1kg' ? p1k : p500;
+  const unitPriceBdt = norm.primaryWeight === '1kg' ? p1k : p500;
 
-  const subtotalPoisha =
-    (norm.qty250g * p250 + norm.qty500g * p500 + norm.qty1kg * p1k) * 100;
+  const subtotalPoisha = (norm.qty500g * p500 + norm.qty1kg * p1k) * 100;
   const subtotalBdt = Math.round(subtotalPoisha / 100);
 
   const unpricedWeights = variantBreakdown
@@ -816,16 +795,13 @@ export function computeOrderPricingInPoisha(params: {
     .filter((weight) => getConfirmedPriceForWeight(settings, weight) === null);
 
   const insufficientWeights: WeightKey[] = [];
-  if (norm.qty250g > Math.round(settings.stock250g)) insufficientWeights.push('250g');
   if (norm.qty500g > Math.round(settings.stock500g)) insufficientWeights.push('500g');
   if (norm.qty1kg > Math.round(settings.stock1kg)) insufficientWeights.push('1kg');
 
   const availableStock =
-    norm.primaryWeight === '250g'
-      ? Math.round(settings.stock250g)
-      : norm.primaryWeight === '1kg'
-        ? Math.round(settings.stock1kg)
-        : Math.round(settings.stock500g);
+    norm.primaryWeight === '1kg'
+      ? Math.round(settings.stock1kg)
+      : Math.round(settings.stock500g);
 
   const zoneInfo = resolveZoneDeliveryFeeAndEta(settings, deliveryZone);
   const couponEval = coupon
@@ -843,7 +819,6 @@ export function computeOrderPricingInPoisha(params: {
   return {
     primaryWeight: norm.primaryWeight,
     totalQty: norm.totalQty,
-    qty250g: norm.qty250g,
     qty500g: norm.qty500g,
     qty1kg: norm.qty1kg,
     itemsSummary: norm.itemsSummary,
@@ -872,7 +847,6 @@ export function computeOrderPricingInPoisha(params: {
 export function buildOrderPreviewHash(
   sessionId: string,
   draft: OrderDraftInput & {
-    qty250g?: number;
     qty500g?: number;
     qty1kg?: number;
     unitPriceBdt: number;
@@ -885,13 +859,11 @@ export function buildOrderPreviewHash(
   const norm = normalizeVariantQuantities({
     weight: draft.weight,
     qty: draft.qty,
-    qty250g: draft.qty250g,
     qty500g: draft.qty500g,
     qty1kg: draft.qty1kg,
   });
   const canonical = JSON.stringify({
     sessionId,
-    qty250g: norm.qty250g,
     qty500g: norm.qty500g,
     qty1kg: norm.qty1kg,
     subtotalBdt: draft.subtotalBdt,
@@ -913,7 +885,6 @@ export function buildOrderIdempotencyKey(params: {
   phone: string;
   weight: WeightKey;
   qty: number;
-  qty250g?: number;
   qty500g?: number;
   qty1kg?: number;
   totalBdt: number;
@@ -922,11 +893,10 @@ export function buildOrderIdempotencyKey(params: {
   const norm = normalizeVariantQuantities({
     weight: params.weight,
     qty: params.qty,
-    qty250g: params.qty250g,
     qty500g: params.qty500g,
     qty1kg: params.qty1kg,
   });
-  const canonical = `${params.sessionId}|${params.phone}|250:${norm.qty250g},500:${norm.qty500g},1k:${norm.qty1kg}|${params.totalBdt}|${params.deliveryArea.toLowerCase()}`;
+  const canonical = `${params.sessionId}|${params.phone}|500:${norm.qty500g},1k:${norm.qty1kg}|${params.totalBdt}|${params.deliveryArea.toLowerCase()}`;
   return createHash('sha256').update(canonical).digest('hex').slice(0, 40);
 }
 
@@ -934,7 +904,6 @@ export function buildDuplicateFingerprintHash(params: {
   phone: string;
   district: string;
   address: string;
-  qty250g: number;
   qty500g: number;
   qty1kg: number;
 }): string {
@@ -946,7 +915,7 @@ export function buildDuplicateFingerprintHash(params: {
   const cleanDist = (params.district || '').toLowerCase().trim();
   return computeKeyedHmacDigest(
     'order_dup_fp_v2',
-    [cleanPhone, cleanDist, cleanAddress, `${params.qty250g},${params.qty500g},${params.qty1kg}`],
+    [cleanPhone, cleanDist, cleanAddress, `${params.qty500g},${params.qty1kg}`],
     'ORDER_TOKEN_SECRET'
   ).slice(0, 32);
 }
@@ -1126,7 +1095,6 @@ export function tryCreateSignedOrderToken(params: {
   sessionId: string;
   draft: OrderDraftInput;
   pricing: {
-    qty250g?: number;
     qty500g?: number;
     qty1kg?: number;
     itemsSummary?: string;
@@ -1151,7 +1119,6 @@ export function tryCreateSignedOrderToken(params: {
   const norm = normalizeVariantQuantities({
     weight: params.draft.weight,
     qty: params.draft.qty,
-    qty250g: params.pricing.qty250g ?? params.draft.qty250g,
     qty500g: params.pricing.qty500g ?? params.draft.qty500g,
     qty1kg: params.pricing.qty1kg ?? params.draft.qty1kg,
   });
@@ -1159,7 +1126,6 @@ export function tryCreateSignedOrderToken(params: {
   const now = Date.now();
   const previewHash = buildOrderPreviewHash(params.sessionId, {
     ...params.draft,
-    qty250g: norm.qty250g,
     qty500g: norm.qty500g,
     qty1kg: norm.qty1kg,
     unitPriceBdt: params.pricing.unitPriceBdt,
@@ -1174,7 +1140,6 @@ export function tryCreateSignedOrderToken(params: {
     phone: params.draft.phone,
     weight: norm.primaryWeight,
     qty: norm.totalQty,
-    qty250g: norm.qty250g,
     qty500g: norm.qty500g,
     qty1kg: norm.qty1kg,
     totalBdt: params.pricing.totalBdt,
@@ -1187,7 +1152,6 @@ export function tryCreateSignedOrderToken(params: {
     ...params.draft,
     weight: norm.primaryWeight,
     qty: norm.totalQty,
-    qty250g: norm.qty250g,
     qty500g: norm.qty500g,
     qty1kg: norm.qty1kg,
     itemsSummary: params.pricing.itemsSummary || norm.itemsSummary,
@@ -1211,7 +1175,6 @@ export function createSignedOrderToken(params: {
   sessionId: string;
   draft: OrderDraftInput;
   pricing: {
-    qty250g?: number;
     qty500g?: number;
     qty1kg?: number;
     itemsSummary?: string;

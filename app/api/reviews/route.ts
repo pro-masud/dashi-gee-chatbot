@@ -3,9 +3,15 @@ import { AdminSdkUnavailableError } from '../../../src/lib/firebaseAdmin';
 import { checkAndIncrementFirestoreRateLimit } from '../../../src/lib/chatbot/firestoreRest';
 import { extractClientIp, hashIdentifier } from '../../../src/lib/chatbot/rateLimit';
 import { adminCreatePendingReview } from '../../../src/lib/server/adminRepository';
-import { enforcePublicMutationGuards } from '../../../src/lib/server/requestSecurity';
+import {
+  enforcePublicMutationGuards,
+  readJsonObjectBody,
+  validateRasterImageDataUrl,
+} from '../../../src/lib/server/requestSecurity';
 
 export const dynamic = 'force-dynamic';
+
+const NO_STORE = { 'Cache-Control': 'no-store' } as const;
 
 /**
  * Stage 2.3: Server-side pending review submission via Firebase Admin SDK.
@@ -16,7 +22,7 @@ export async function POST(request: Request) {
   if (!guard.ok) {
     return NextResponse.json(
       { ok: false, code: guard.code, error: guard.error },
-      { status: guard.status }
+      { status: guard.status, headers: NO_STORE }
     );
   }
 
@@ -29,29 +35,36 @@ export async function POST(request: Request) {
   if (!rl.allowed) {
     return NextResponse.json(
       { ok: false, code: 'rate_limited', error: 'Too many review submissions. Please wait a while.' },
-      { status: 429, headers: { 'Retry-After': String(rl.retryAfterSec) } }
+      { status: 429, headers: { ...NO_STORE, 'Retry-After': String(rl.retryAfterSec) } }
     );
   }
 
-  const body = await request.json().catch(() => ({}));
+  const parsedBody = await readJsonObjectBody(request, { maxBytes: 256 * 1024 });
+  if (!parsedBody.ok) {
+    return NextResponse.json(
+      { ok: false, code: parsedBody.code, error: parsedBody.error },
+      { status: parsedBody.status, headers: NO_STORE }
+    );
+  }
+  const body = parsedBody.body;
   const customerName = String(body.customerName || '').trim();
   const district = String(body.district || '').trim();
   const comment = String(body.comment || '').trim();
   const orderNumber = String(body.orderNumber || '').trim().toUpperCase();
   const rating = Number(body.rating || 0);
-  const photoData = typeof body.photoData === 'string' ? body.photoData.slice(0, 180000) : '';
+  const photoCheck = validateRasterImageDataUrl(body.photoData, 180_000);
+  if (!photoCheck.ok) {
+    return NextResponse.json(
+      { ok: false, code: 'invalid_photo', error: photoCheck.error },
+      { status: 400, headers: NO_STORE }
+    );
+  }
+  const photoData = photoCheck.dataUrl;
 
   if (customerName.length < 2 || comment.length < 4 || !Number.isFinite(rating) || rating < 1 || rating > 5) {
     return NextResponse.json(
       { ok: false, code: 'invalid_input', error: 'Please provide your name, a 1-5 rating, and review text.' },
-      { status: 400 }
-    );
-  }
-
-  if (photoData && !/^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i.test(photoData)) {
-    return NextResponse.json(
-      { ok: false, code: 'invalid_photo', error: 'Unsupported photo format. Use JPEG, PNG, or WebP.' },
-      { status: 400 }
+      { status: 400, headers: NO_STORE }
     );
   }
 

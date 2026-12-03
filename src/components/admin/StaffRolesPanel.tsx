@@ -76,6 +76,8 @@ export function StaffRolesPanel({ getIdToken }: { getIdToken: () => Promise<stri
       setEmail('');
       setMsg('Staff member added.');
       await load();
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : 'Could not add staff member.');
     } finally {
       setSaving(false);
     }
@@ -83,13 +85,17 @@ export function StaffRolesPanel({ getIdToken }: { getIdToken: () => Promise<stri
 
   const patch = async (uid: string, body: { role?: Role; active?: boolean }) => {
     setMsg('');
-    const res = await authedFetch('/api/admin/staff', { method: 'PATCH', body: JSON.stringify({ uid, ...body }) });
-    const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
-    if (!res.ok || !data.ok) {
-      setMsg(data.error || 'Could not update.');
-      return;
+    try {
+      const res = await authedFetch('/api/admin/staff', { method: 'PATCH', body: JSON.stringify({ uid, ...body }) });
+      const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+      if (!res.ok || !data.ok) {
+        setMsg(data.error || 'Could not update.');
+        return;
+      }
+      await load();
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : 'Could not update staff member.');
     }
-    await load();
   };
 
   return (

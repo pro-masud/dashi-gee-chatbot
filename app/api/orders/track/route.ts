@@ -9,6 +9,7 @@ import { normalizeBangladeshPhone } from '../../../../src/lib/chatbot/orderToken
 import { extractClientIp, hashIdentifier } from '../../../../src/lib/chatbot/rateLimit';
 import {
   enforcePublicMutationGuards,
+  readJsonObjectBody,
 } from '../../../../src/lib/server/requestSecurity';
 import { sanitizePublicTrackingRecord } from '../../../../src/lib/server/adminRepository';
 
@@ -52,7 +53,14 @@ export async function POST(request: Request) {
     );
   }
 
-  const body = await request.json().catch(() => ({}));
+  const parsedBody = await readJsonObjectBody(request);
+  if (!parsedBody.ok) {
+    return NextResponse.json(
+      { ok: false, code: parsedBody.code, error: parsedBody.error },
+      { status: parsedBody.status, headers: { 'Cache-Control': 'no-store' } }
+    );
+  }
+  const body = parsedBody.body;
   const uiLang = body.uiLang === 'bn' ? 'bn' : 'en';
   const trackingToken = String(body.trackingToken || '').trim();
   const orderNumber = String(body.orderNumber || '').trim().toUpperCase();

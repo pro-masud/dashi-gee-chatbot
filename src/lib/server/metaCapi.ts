@@ -9,14 +9,14 @@ import {
 } from '../marketing/marketing';
 import { extractClientIp } from '../chatbot/rateLimit';
 import {
-  hasSentEvent,
   readCapiTokenServerOnly,
   readTrackingState,
+  tryClaimCapiEvent,
   writeEventLog,
 } from './marketingRepository';
 import {
+  ensureAdminSdkAdcReady,
   isAdminSdkCredentialOrIamError,
-  isAdminSdkKnownUnavailable,
   markAdminSdkAvailability,
   withAdminSdkTimeout,
 } from '../firebaseAdmin';
@@ -128,8 +128,7 @@ export async function reportOrderEvent(
   request: Request | null,
   fetchImpl: typeof fetch = fetch
 ): Promise<void> {
-  if (isTestProcessRuntime()) return;
-  if (isAdminSdkKnownUnavailable()) return;
+  if (isTestProcessRuntime() || !(await ensureAdminSdkAdcReady())) return;
   try {
     const state = await withAdminSdkTimeout(readTrackingState(), 1200);
     if (!state.settings.capiEnabled || !state.settings.pixelId) return;
@@ -137,7 +136,8 @@ export async function reportOrderEvent(
     if (!token) return;
 
     const eventId = eventIdFor(name, order.orderNumber);
-    if (await hasSentEvent(eventId)) return; // prevents repeated Purchase for one order
+    const claimed = await tryClaimCapiEvent(eventId, name, order.orderNumber);
+    if (!claimed) return; // Atomic claim prevents concurrent duplicate Purchase events
 
     const cookies = request?.headers.get('cookie') || '';
     const event: CapiEventInput = {

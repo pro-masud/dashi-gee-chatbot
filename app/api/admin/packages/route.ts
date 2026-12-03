@@ -6,6 +6,7 @@ import {
 } from '../../../../src/lib/packages/packages';
 import { handleAdminError, jsonError, jsonOk, requireAdmin } from '../../../../src/lib/server/adminApi';
 import { StockConflictError, readPackages, savePackages } from '../../../../src/lib/server/packagesRepository';
+import { readJsonObjectBody } from '../../../../src/lib/server/requestSecurity';
 
 export const dynamic = 'force-dynamic';
 
@@ -38,7 +39,9 @@ export async function PUT(request: Request) {
   const auth = await requireAdmin(request, { mutation: true, permission: 'catalog.manage' });
   if ('response' in auth) return auth.response;
 
-  const body = await request.json().catch(() => null);
+  const parsedBody = await readJsonObjectBody(request);
+  if (!parsedBody.ok) return jsonError(parsedBody.error, parsedBody.status, parsedBody.code);
+  const body = parsedBody.body;
   const parsed = validatePackagesInput(body);
   if (!parsed.ok) return jsonError(parsed.error, 400);
   const openedStock = parseOpenedStock(body);

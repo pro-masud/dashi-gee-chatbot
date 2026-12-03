@@ -176,7 +176,7 @@ export function OverviewAnalytics({
         return;
       }
       const t = data.report.totals;
-      setFinance({ adSpend: t.adSpend, netProfit: t.netProfit, estimate: t.ordersMissingCogs > 0 || (data.settings?.cogs250g ?? 0) + (data.settings?.cogs500g ?? 0) + (data.settings?.cogs1kg ?? 0) <= 0 });
+      setFinance({ adSpend: t.adSpend, netProfit: t.netProfit, estimate: t.ordersMissingCogs > 0 || (data.settings?.cogs500g ?? 0) + (data.settings?.cogs1kg ?? 0) <= 0 });
     } catch {
       setFinanceError('Profit data unavailable.');
     }

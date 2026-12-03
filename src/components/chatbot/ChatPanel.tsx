@@ -260,11 +260,15 @@ export function ChatPanel({
   };
 
   useEffect(() => {
+    let hadLocalMessages = false;
     try {
-      const saved = sessionStorage.getItem(MESSAGES_STORAGE_KEY);
+      const saved =
+        localStorage.getItem(MESSAGES_STORAGE_KEY) ||
+        sessionStorage.getItem(MESSAGES_STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved) as ChatMessageItem[];
         if (Array.isArray(parsed) && parsed.length > 0) {
+          hadLocalMessages = true;
           setMessages(
             parsed.map((item) => {
               const { isStreaming: _omit, ...rest } = item;
@@ -319,8 +323,20 @@ export function ChatPanel({
             agentReplies?: ChatAgentReplyItem[];
           } | null;
           orderDraft?: OrderDraftDoc | null;
+          memory?: {
+            recentHistory?: Array<{ role: 'user' | 'assistant'; text: string; atIso?: string }>;
+          } | null;
         } | null;
         if (cancelled || !data) return;
+        if (!hadLocalMessages && data.memory?.recentHistory && data.memory.recentHistory.length > 0) {
+          const restored: ChatMessageItem[] = data.memory.recentHistory.map((turn, idx) => ({
+            id: `mem_${idx}_${Date.now()}`,
+            role: turn.role,
+            text: turn.text,
+            timestamp: createTimeLabel(),
+          }));
+          setMessages((prev) => (prev.length === 0 ? restored : prev));
+        }
         applySessionSnapshot(data);
         if (
           data.orderDraft &&
@@ -425,14 +441,16 @@ export function ChatPanel({
     if (messages.length === 0) return;
     try {
       const persistable = messages
-        .slice(-24)
+        .slice(-48)
         .filter((m) => !(m.isStreaming && !m.text))
         .map((m) => {
           const { isStreaming: _omit, ...rest } = m;
           return rest;
         });
       if (persistable.length > 0) {
-        sessionStorage.setItem(MESSAGES_STORAGE_KEY, JSON.stringify(persistable));
+        const serialized = JSON.stringify(persistable);
+        localStorage.setItem(MESSAGES_STORAGE_KEY, serialized);
+        sessionStorage.setItem(MESSAGES_STORAGE_KEY, serialized);
       }
     } catch {
       // ignore
@@ -1444,6 +1462,7 @@ export function ChatPanel({
           const data = (await bootRes.json()) as { sessionId?: string };
           if (data.sessionId) {
             setSessionId(data.sessionId);
+            localStorage.removeItem(MESSAGES_STORAGE_KEY);
             sessionStorage.setItem(SESSION_STORAGE_KEY, data.sessionId);
             sessionStorage.removeItem(MESSAGES_STORAGE_KEY);
             return;
@@ -1453,6 +1472,7 @@ export function ChatPanel({
         // fallback below
       }
       try {
+        localStorage.removeItem(MESSAGES_STORAGE_KEY);
         sessionStorage.removeItem(MESSAGES_STORAGE_KEY);
       } catch {
         // ignore
@@ -1556,7 +1576,6 @@ export function ChatPanel({
             <span>
               {bn ? 'সংরক্ষিত অর্ডার খসড়া পাওয়া গেছে: ' : 'Active order draft restored: '}
               {[
-                resumedDraft.qty250g ? `250g×${resumedDraft.qty250g}` : '',
                 resumedDraft.qty500g ? `500g×${resumedDraft.qty500g}` : '',
                 resumedDraft.qty1kg ? `1kg×${resumedDraft.qty1kg}` : '',
               ]

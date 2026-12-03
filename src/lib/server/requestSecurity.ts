@@ -3,6 +3,17 @@ import { getAdminApp } from '../firebaseAdmin';
 import { isTestProcessRuntime } from './runtimeGuards';
 
 const DEV_EPHEMERAL_SECRET = crypto.randomBytes(32).toString('hex');
+const INTERNAL_MANUAL_ORDER_TOKEN = crypto.randomBytes(24).toString('hex');
+
+export function getInternalManualOrderToken(): string {
+  return INTERNAL_MANUAL_ORDER_TOKEN;
+}
+
+export function isValidInternalManualOrderToken(request: Request): boolean {
+  const token = String(request.headers.get('x-internal-manual-order-token') || '').trim();
+  if (!token) return false;
+  return timingSafeSecretHashEqual(token, INTERNAL_MANUAL_ORDER_TOKEN);
+}
 
 export function getServerHmacSecret(envVarName: 'ORDER_TOKEN_SECRET' | 'CHANNEL_SESSION_SECRET' | 'TRACKING_TOKEN_SECRET'): string {
   const explicit = String(process.env[envVarName] || '').trim();
@@ -63,37 +74,58 @@ export interface OriginCsrfResult {
 }
 
 /**
- * Stage 2.6: Verifies X-Requested-With CSRF header and enforces same-origin when Origin/Referer is supplied.
+ * Verifies same-origin when Origin/Referer is supplied, without requiring X-Requested-With.
+ * Useful for Bearer-authenticated admin mutation routes whose UI clients do not send custom CSRF headers.
  */
-export function verifySameOriginAndCsrf(request: Request): OriginCsrfResult {
-  if (request.headers.get('x-requested-with') !== 'DeshiGeeStorefront') {
-    return { ok: false, reason: 'missing_csrf_header' };
-  }
-
+export function verifySameOriginIfPresent(request: Request): OriginCsrfResult {
   const origin = request.headers.get('origin');
   const referer = request.headers.get('referer');
   if (!origin && !referer) {
-    // Non-browser fetch clients (including server/unit tests) with explicit CSRF header pass.
     return { ok: true };
   }
 
   const reqUrl = new URL(request.url);
-  const allowedHosts = new Set<string>([
-    reqUrl.host.toLowerCase(),
-    'localhost:3000',
-    '127.0.0.1:3000',
-    'localhost',
-  ]);
-  const forwardedHost = request.headers.get('x-forwarded-host');
-  if (forwardedHost) {
-    allowedHosts.add(forwardedHost.split(',')[0].trim().toLowerCase());
+  const isProd = process.env.NODE_ENV === 'production';
+  const runtimePort = String(process.env.PORT || '').trim();
+  const allowedHosts = new Set<string>([reqUrl.host.toLowerCase()]);
+
+  if (!isProd) {
+    allowedHosts.add('localhost:3000');
+    allowedHosts.add('127.0.0.1:3000');
+    allowedHosts.add('localhost:3001');
+    allowedHosts.add('127.0.0.1:3001');
+    allowedHosts.add('localhost');
+    if (runtimePort) {
+      allowedHosts.add(`localhost:${runtimePort}`);
+      allowedHosts.add(`127.0.0.1:${runtimePort}`);
+    }
+    if (process.env.TRUST_FORWARDED_HOST === '1') {
+      const forwardedHost = request.headers.get('x-forwarded-host');
+      if (forwardedHost) {
+        allowedHosts.add(forwardedHost.split(',')[0].trim().toLowerCase());
+      }
+    }
   }
+
   const siteUrl = String(process.env.NEXT_PUBLIC_SITE_URL || '').trim();
   if (siteUrl) {
     try {
       allowedHosts.add(new URL(siteUrl).host.toLowerCase());
     } catch {
       // ignore invalid site URL
+    }
+  }
+
+  const extraOrigins = String(process.env.ALLOWED_ORIGINS || '').trim();
+  if (extraOrigins) {
+    for (const rawOrigin of extraOrigins.split(',')) {
+      const candidate = rawOrigin.trim();
+      if (!candidate) continue;
+      try {
+        allowedHosts.add(new URL(candidate).host.toLowerCase());
+      } catch {
+        allowedHosts.add(candidate.toLowerCase());
+      }
     }
   }
 
@@ -112,6 +144,86 @@ export function verifySameOriginAndCsrf(request: Request): OriginCsrfResult {
   }
 
   return { ok: true };
+}
+
+/**
+ * Stage 2.6: Verifies X-Requested-With CSRF header and enforces same-origin when Origin/Referer is supplied.
+ */
+export function verifySameOriginAndCsrf(request: Request): OriginCsrfResult {
+  if (request.headers.get('x-requested-with') !== 'DeshiGeeStorefront') {
+    return { ok: false, reason: 'missing_csrf_header' };
+  }
+
+  return verifySameOriginIfPresent(request);
+}
+
+export function timingSafeSecretHashEqual(provided: string, expected: string): boolean {
+  const a = String(provided || '');
+  const b = String(expected || '');
+  if (!a || !b) return false;
+  const ha = crypto.createHash('sha256').update(a).digest();
+  const hb = crypto.createHash('sha256').update(b).digest();
+  return crypto.timingSafeEqual(ha, hb);
+}
+
+export async function readJsonObjectBody(
+  request: Request,
+  options?: { maxBytes?: number; allowEmpty?: boolean }
+): Promise<
+  | { ok: true; body: Record<string, unknown> }
+  | { ok: false; status: number; code: string; error: string }
+> {
+  const maxBytes = options?.maxBytes ?? 64 * 1024;
+  const declaredLen = Number(request.headers.get('content-length') || '');
+  if (Number.isFinite(declaredLen) && declaredLen > maxBytes) {
+    return {
+      ok: false,
+      status: 413,
+      code: 'payload_too_large',
+      error: `Request body exceeds ${maxBytes} bytes.`,
+    };
+  }
+
+  let raw = '';
+  try {
+    raw = await request.text();
+  } catch {
+    return { ok: false, status: 400, code: 'invalid_json', error: 'Unable to read request body.' };
+  }
+
+  if (Buffer.byteLength(raw, 'utf8') > maxBytes) {
+    return {
+      ok: false,
+      status: 413,
+      code: 'payload_too_large',
+      error: `Request body exceeds ${maxBytes} bytes.`,
+    };
+  }
+
+  if (!raw.trim()) {
+    if (options?.allowEmpty) {
+      return { ok: true, body: {} };
+    }
+    return { ok: false, status: 400, code: 'invalid_json', error: 'Malformed JSON body.' };
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return { ok: false, status: 400, code: 'invalid_json', error: 'Malformed JSON body.' };
+  }
+
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return {
+      ok: false,
+      status: 400,
+      code: 'invalid_json',
+      error: 'Request body must be a JSON object.',
+    };
+  }
+
+  return { ok: true, body: parsed as Record<string, unknown> };
 }
 
 export interface AppCheckVerifyResult {
@@ -197,4 +309,61 @@ export function isSafeCourierTrackingUrl(rawUrl: string | undefined | null): boo
   } catch {
     return false;
   }
+}
+
+/**
+ * Validates raster base64 data URLs (PNG/JPEG/WebP only) using magic bytes so
+ * executable SVG (`data:image/svg+xml`) and arbitrary corrupted strings are rejected.
+ */
+export function validateRasterImageDataUrl(
+  raw: unknown,
+  maxChars = 180_000
+): { ok: true; dataUrl: string } | { ok: false; error: string } {
+  if (raw === undefined || raw === null || raw === '') {
+    return { ok: true, dataUrl: '' };
+  }
+  if (typeof raw !== 'string') {
+    return { ok: false, error: 'Image must be a base64 data URL string.' };
+  }
+  const clean = raw.trim();
+  if (!clean) return { ok: true, dataUrl: '' };
+  if (clean.length > maxChars) {
+    return { ok: false, error: `Image exceeds maximum length (${maxChars} characters).` };
+  }
+  const match = clean.match(/^data:image\/(jpeg|jpg|png|webp);base64,([A-Za-z0-9+/=]+)$/i);
+  if (!match) {
+    return { ok: false, error: 'Only PNG, JPEG, or WebP base64 images are allowed.' };
+  }
+  const subtype = match[1].toLowerCase();
+  const b64 = match[2];
+  let head: Buffer;
+  try {
+    head = Buffer.from(b64.slice(0, 32), 'base64');
+  } catch {
+    return { ok: false, error: 'Invalid base64 image encoding.' };
+  }
+  if (subtype === 'png') {
+    if (
+      head.length < 8 ||
+      head[0] !== 0x89 ||
+      head[1] !== 0x50 ||
+      head[2] !== 0x4e ||
+      head[3] !== 0x47
+    ) {
+      return { ok: false, error: 'Image bytes do not match PNG header.' };
+    }
+  } else if (subtype === 'jpeg' || subtype === 'jpg') {
+    if (head.length < 3 || head[0] !== 0xff || head[1] !== 0xd8 || head[2] !== 0xff) {
+      return { ok: false, error: 'Image bytes do not match JPEG header.' };
+    }
+  } else if (subtype === 'webp') {
+    if (
+      head.length < 12 ||
+      head.subarray(0, 4).toString('ascii') !== 'RIFF' ||
+      head.subarray(8, 12).toString('ascii') !== 'WEBP'
+    ) {
+      return { ok: false, error: 'Image bytes do not match WebP header.' };
+    }
+  }
+  return { ok: true, dataUrl: clean };
 }

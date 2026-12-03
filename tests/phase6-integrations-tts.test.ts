@@ -511,7 +511,6 @@ describe('Phase 6 — Gemini TTS, Payment Gateways (SSLCommerz/bKash), Live Cour
       deliveryZone: 'dhaka',
       weight: '500g',
       qty: 1,
-      qty250g: 0,
       qty500g: 1,
       qty1kg: 0,
       itemsSummary: '500g × 1',
@@ -600,7 +599,7 @@ describe('Phase 6 — Gemini TTS, Payment Gateways (SSLCommerz/bKash), Live Cour
         body: JSON.stringify({ orderNumber: 'DG-60002', partner: 'steadfast' }),
       })
     );
-    assert.equal(unauthBook.status, 403);
+    assert.equal(unauthBook.status, 401);
   });
 
   it('Direct BulkSMSBD/Twilio SMS & Resend Email gateways deliver notifications cleanly and status API never leaks secrets', async () => {

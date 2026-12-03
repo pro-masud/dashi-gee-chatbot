@@ -1,5 +1,6 @@
 import { isRole, validateStaffInput, ASSIGNABLE_ROLES } from '../../../../src/lib/auth/permissions';
 import { handleAdminError, jsonError, jsonOk, requireAdmin } from '../../../../src/lib/server/adminApi';
+import { readJsonObjectBody } from '../../../../src/lib/server/requestSecurity';
 import { addStaff, listStaff, updateStaff } from '../../../../src/lib/server/staffRepository';
 
 export const dynamic = 'force-dynamic';
@@ -20,7 +21,9 @@ export async function POST(request: Request) {
   const auth = await requireAdmin(request, { mutation: true, permission: 'staff.manage' });
   if ('response' in auth) return auth.response;
 
-  const parsed = validateStaffInput(await request.json().catch(() => null));
+  const parsedBody = await readJsonObjectBody(request);
+  if (!parsedBody.ok) return jsonError(parsedBody.error, parsedBody.status, parsedBody.code);
+  const parsed = validateStaffInput(parsedBody.body);
   if (!parsed.ok) return jsonError(parsed.error, 400);
 
   try {
@@ -37,7 +40,9 @@ export async function PATCH(request: Request) {
   const auth = await requireAdmin(request, { mutation: true, permission: 'staff.manage' });
   if ('response' in auth) return auth.response;
 
-  const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+  const parsedBody = await readJsonObjectBody(request);
+  if (!parsedBody.ok) return jsonError(parsedBody.error, parsedBody.status, parsedBody.code);
+  const body = parsedBody.body;
   const uid = String(body?.uid || '').trim();
   if (!/^[A-Za-z0-9_-]{6,128}$/.test(uid)) return jsonError('Invalid staff id.', 400);
 

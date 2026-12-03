@@ -1,9 +1,7 @@
 import {
-  AdminSdkUnavailableError,
   BOOTSTRAPPED_ADMIN_EMAIL,
   getAdminAuth,
-  getAdminDb,
-  isAdminSdkCredentialOrIamError,
+  runAdminDbTask,
 } from '../firebaseAdmin';
 import type { Role } from '../auth/permissions';
 
@@ -29,16 +27,13 @@ export interface ActivityLogRow {
 
 type Actor = { email: string; uid: string };
 
-function wrap<T>(fn: () => Promise<T>): Promise<T> {
-  return fn().catch((err) => {
-    if (isAdminSdkCredentialOrIamError(err)) throw new AdminSdkUnavailableError();
-    throw err;
-  });
+function wrap<T>(fn: (db: FirebaseFirestore.Firestore) => Promise<T>): Promise<T> {
+  return runAdminDbTask(fn);
 }
 
 export async function listStaff(): Promise<StaffRecord[]> {
-  return wrap(async () => {
-    const snap = await getAdminDb().collection('staff').limit(200).get();
+  return wrap(async (db) => {
+    const snap = await db.collection('staff').limit(200).get();
     return snap.docs
       .map((d) => ({ uid: d.id, ...(d.data() as Omit<StaffRecord, 'uid'>) }))
       .sort((a, b) => a.email.localeCompare(b.email));
@@ -57,7 +52,7 @@ export async function addStaff(
   input: { email: string; role: Role },
   actor: Actor
 ): Promise<AddStaffResult> {
-  return wrap(async () => {
+  return wrap(async (db) => {
     if (input.email === BOOTSTRAPPED_ADMIN_EMAIL) {
       return { ok: false, status: 409, error: 'This email belongs to the store owner.' } as const;
     }
@@ -78,36 +73,36 @@ export async function addStaff(
       return { ok: false, status: 409, error: 'That account’s email is not verified.' } as const;
     }
 
-    const db = getAdminDb();
-    const legacy = await db.collection('admins').doc(user.uid).get();
-    if (legacy.exists) {
-      return { ok: false, status: 409, error: 'This person is already a full admin.' } as const;
-    }
-
-    const nowIso = new Date().toISOString();
-    const staff: StaffRecord = {
-      uid: user.uid,
-      email: input.email,
-      role: input.role,
-      active: true,
-      createdByEmail: actor.email,
-      createdAtIso: nowIso,
-      updatedAtIso: nowIso,
-    };
+    const legacyRef = db.collection('admins').doc(user.uid);
     const ref = db.collection('staff').doc(user.uid);
-    await db.runTransaction(async (tx) => {
+    const nowIso = new Date().toISOString();
+    return db.runTransaction(async (tx) => {
+      const [legacy, existingSnap] = await Promise.all([tx.get(legacyRef), tx.get(ref)]);
+      if (legacy.exists) {
+        return { ok: false, status: 409, error: 'This person is already a full admin.' } as const;
+      }
+      const prev = existingSnap.exists ? (existingSnap.data() as Omit<StaffRecord, 'uid'>) : null;
+      const staff: StaffRecord = {
+        uid: user.uid,
+        email: input.email,
+        role: input.role,
+        active: true,
+        createdByEmail: prev?.createdByEmail || actor.email,
+        createdAtIso: prev?.createdAtIso || nowIso,
+        updatedAtIso: nowIso,
+      };
       tx.set(ref, staff);
       tx.set(db.collection('activity_logs').doc(), {
-        action: 'staff.add',
+        action: prev ? 'staff.update' : 'staff.add',
         resource: `staff/${user.uid}`,
         actorEmail: actor.email,
         actorUid: actor.uid,
-        before: null,
+        before: prev ? { role: prev.role, active: prev.active } : null,
         after: { email: staff.email, role: staff.role },
         atIso: nowIso,
       });
+      return { ok: true, staff } as const;
     });
-    return { ok: true, staff } as const;
   });
 }
 
@@ -116,8 +111,7 @@ export async function updateStaff(
   patch: { role?: Role; active?: boolean },
   actor: Actor
 ): Promise<{ ok: true; staff: StaffRecord } | { ok: false; status: 404; error: string }> {
-  return wrap(async () => {
-    const db = getAdminDb();
+  return wrap(async (db) => {
     const ref = db.collection('staff').doc(uid);
     return db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
@@ -146,8 +140,8 @@ export async function updateStaff(
 }
 
 export async function listActivity(limit = 200): Promise<ActivityLogRow[]> {
-  return wrap(async () => {
-    const snap = await getAdminDb()
+  return wrap(async (db) => {
+    const snap = await db
       .collection('activity_logs')
       .orderBy('atIso', 'desc')
       .limit(Math.min(Math.max(limit, 1), 500))

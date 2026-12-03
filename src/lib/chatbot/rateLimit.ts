@@ -15,6 +15,11 @@ function getDeviceCookieSecret(): string {
     (process.env.ORDER_TOKEN_SECRET || '').trim() ||
     (process.env.RATE_LIMIT_SALT || '').trim();
   if (fromEnv.length >= 16) return fromEnv;
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error(
+      '[SECURITY_FATAL] Missing ORDER_TOKEN_SECRET / RATE_LIMIT_SALT (>= 16 chars) in production.'
+    );
+  }
   if (!globalCookieSecretHolder.__deshiGeeDeviceCookieSecret) {
     globalCookieSecretHolder.__deshiGeeDeviceCookieSecret = randomBytes(32).toString('hex');
   }

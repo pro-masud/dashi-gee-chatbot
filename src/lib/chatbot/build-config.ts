@@ -1,15 +1,15 @@
 export const CHATBOT_BUILD_CONFIG = {
   // Message & Payload Guards
   MAX_MESSAGE_CHARS: 800,
-  MAX_BODY_BYTES: 16 * 1024, // 16 KB
-  MAX_CONTEXT_MESSAGES: 10,
+  MAX_BODY_BYTES: 48 * 1024, // 48 KB (holds 24 UTF-8 Bangla/EN context messages safely)
+  MAX_CONTEXT_MESSAGES: 24,
   MAX_CLIENT_MESSAGES_WINDOW: 120,
   MAX_TOOL_CALLS_PER_TURN: 4,
 
   // RAG Chunking & Thresholds (Phase 1 T1.1)
   RAG_CHUNK_TARGET_CHARS: 1500, // ~400–800 tokens depending on Bangla/EN mix
   RAG_CHUNK_OVERLAP_CHARS: 200, // ~13% overlap
-  RAG_MIN_HYBRID_SCORE: 0.22,
+  RAG_MIN_HYBRID_SCORE: 0.28,
   RAG_MAX_RESULTS: 5,
 
   // Chat Rate Limiting (Persistent Firestore-backed, CGNAT-aware)
@@ -17,8 +17,8 @@ export const CHATBOT_BUILD_CONFIG = {
   DEVICE_PER_DAY: 120,
   CGNAT_IP_PER_MIN: 120,
   CGNAT_IP_PER_DAY: 1500,
-  SESSION_ROLLOVER_THRESHOLD: 40,
-  SESSION_MAX_MESSAGES: 40,
+  SESSION_ROLLOVER_THRESHOLD: 100,
+  SESSION_MAX_MESSAGES: 100,
   DAILY_MESSAGE_CAP: 2000,
 
   // Order Endpoint & Per-Phone Protections

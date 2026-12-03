@@ -533,7 +533,6 @@ describe('Phase 5 — Omnichannel Webhooks, Consent Retention, SEO, Dictation, A
       draft: {
         weight: '500g',
         qty: 1,
-        qty250g: 0,
         qty500g: 1,
         qty1kg: 0,
         customerName: 'Salma Begum',
@@ -548,7 +547,6 @@ describe('Phase 5 — Omnichannel Webhooks, Consent Retention, SEO, Dictation, A
         deliveryZone: 'dhaka',
       },
       pricing: {
-        qty250g: 0,
         qty500g: 1,
         qty1kg: 0,
         unitPriceBdt: DEFAULT_STORE_SETTINGS.price500g,

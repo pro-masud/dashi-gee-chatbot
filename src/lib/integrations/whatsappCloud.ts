@@ -116,6 +116,7 @@ export async function sendWhatsAppTextMessage(params: {
       `https://graph.facebook.com/${GRAPH_API_VERSION}/${encodeURIComponent(phoneNumberId)}/messages`,
       {
         method: 'POST',
+        signal: AbortSignal.timeout(10_000),
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
@@ -207,6 +208,7 @@ export async function sendWhatsAppTemplateMessage(params: {
       `https://graph.facebook.com/${GRAPH_API_VERSION}/${encodeURIComponent(phoneNumberId)}/messages`,
       {
         method: 'POST',
+        signal: AbortSignal.timeout(10_000),
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
@@ -457,6 +459,7 @@ export async function testWhatsAppCloudConnection(options?: {
       `https://graph.facebook.com/${GRAPH_API_VERSION}/${encodeURIComponent(phoneNumberId)}?fields=verified_name,display_phone_number`,
       {
         method: 'GET',
+        signal: AbortSignal.timeout(10_000),
         headers: { Authorization: `Bearer ${token}` },
         cache: 'no-store',
       }

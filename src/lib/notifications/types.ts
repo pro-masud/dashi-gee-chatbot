@@ -694,22 +694,43 @@ export function mergeNotificationRules(
     }
   }
 
+  const rawMaxRetries = Number(src.maxRetries);
   const maxRetries = Math.min(
     8,
-    Math.max(1, Math.round(Number(src.maxRetries || DEFAULT_NOTIFICATION_RULES.maxRetries)))
+    Math.max(
+      1,
+      Math.round(
+        Number.isFinite(rawMaxRetries) && rawMaxRetries > 0
+          ? rawMaxRetries
+          : DEFAULT_NOTIFICATION_RULES.maxRetries
+      )
+    )
   );
+  const rawBaseBackoff = Number(src.baseBackoffSeconds);
   const baseBackoffSeconds = Math.min(
     600,
     Math.max(
       5,
-      Math.round(Number(src.baseBackoffSeconds || DEFAULT_NOTIFICATION_RULES.baseBackoffSeconds))
+      Math.round(
+        Number.isFinite(rawBaseBackoff) && rawBaseBackoff > 0
+          ? rawBaseBackoff
+          : DEFAULT_NOTIFICATION_RULES.baseBackoffSeconds
+      )
     )
   );
+  const rawLowStock =
+    src.lowStockThreshold === undefined || src.lowStockThreshold === null || src.lowStockThreshold === ('' as unknown)
+      ? DEFAULT_NOTIFICATION_RULES.lowStockThreshold
+      : Number(src.lowStockThreshold);
   const lowStockThreshold = Math.min(
     100,
     Math.max(
       0,
-      Math.round(Number(src.lowStockThreshold ?? DEFAULT_NOTIFICATION_RULES.lowStockThreshold))
+      Math.round(
+        Number.isFinite(rawLowStock)
+          ? rawLowStock
+          : DEFAULT_NOTIFICATION_RULES.lowStockThreshold
+      )
     )
   );
 

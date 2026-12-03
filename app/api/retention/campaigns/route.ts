@@ -3,7 +3,6 @@ import {
   checkAndIncrementFirestoreRateLimit,
   dispatchConsentRetentionCampaign,
   fetchAdminMarketingConsents,
-  fetchServerChatbotConfig,
   fetchServerOrderTracking,
   upsertMarketingConsent,
   verifyServerAdminToken,
@@ -12,14 +11,25 @@ import { isValidBangladeshPhone, normalizeBangladeshPhone } from '../../../../sr
 import { extractClientIp, hashIdentifier } from '../../../../src/lib/chatbot/rateLimit';
 import { sanitizeChannelSource } from '../../../../src/lib/chatbot/schema';
 import { verifySignedUnsubscribeToken } from '../../../../src/lib/chatbot/sessionAuth';
+import { isAdminAuthUnavailableReason } from '../../../../src/lib/server/adminApi';
+import {
+  readJsonObjectBody,
+  timingSafeSecretHashEqual,
+  verifySameOriginAndCsrf,
+  verifySameOriginIfPresent,
+} from '../../../../src/lib/server/requestSecurity';
 import type { MarketingConsentDoc } from '../../../../src/lib/chatbot/types';
+
+export const dynamic = 'force-dynamic';
+
+const NO_STORE = { 'Cache-Control': 'no-store' } as const;
 
 function isAuthorizedCronOrAdmin(authHeader: string | null): boolean {
   const cronSecret = String(process.env.CRON_SECRET || '').trim();
-  if (cronSecret && authHeader === `Bearer ${cronSecret}`) {
-    return true;
-  }
-  return false;
+  if (cronSecret.length < 16 || !authHeader) return false;
+  const trimmed = authHeader.trim();
+  if (!trimmed.startsWith('Bearer ')) return false;
+  return timingSafeSecretHashEqual(trimmed.slice(7).trim(), cronSecret);
 }
 
 export async function GET(request: Request) {
@@ -30,44 +40,56 @@ export async function GET(request: Request) {
     : await verifyServerAdminToken(authHeader);
 
   if (!adminCheck.ok) {
+    if (isAdminAuthUnavailableReason(adminCheck.reason)) {
+      return Response.json(
+        { ok: false, code: 'admin_sdk_unavailable', error: 'Server database access is unavailable.' },
+        { status: 503, headers: NO_STORE }
+      );
+    }
     return Response.json(
       { ok: false, error: 'Admin authentication or CRON_SECRET required.' },
-      { status: 401 }
+      { status: 401, headers: NO_STORE }
     );
   }
 
   const adminToken = !isCron && authHeader ? authHeader.slice(7).trim() : undefined;
   const [consents, previewSummary] = await Promise.all([
-    fetchAdminMarketingConsents(adminToken),
+    fetchAdminMarketingConsents(adminToken, { allowServerAdminSdk: isCron }),
     dispatchConsentRetentionCampaign({
       segment: 'abandoned_drafts',
       channel: 'whatsapp',
       dryRun: true,
       adminIdToken: adminToken,
+      allowServerAdminSdk: isCron,
     }),
   ]);
 
   const suppressedCount = consents.filter((c) => c.unsubscribed || !c.optIn).length;
   const optedInCount = consents.filter((c) => !c.unsubscribed && c.optIn).length;
 
-  return Response.json({
-    ok: true,
-    withinDhakaQuietHours: isWithinDhakaQuietHours(),
-    optedInCount,
-    suppressedCount,
-    consents,
-    abandonedCandidates: previewSummary.abandonedCandidates,
-    previewSummary,
-  });
+  return Response.json(
+    {
+      ok: true,
+      withinDhakaQuietHours: isWithinDhakaQuietHours(),
+      optedInCount,
+      suppressedCount,
+      consents,
+      abandonedCandidates: previewSummary.abandonedCandidates,
+      previewSummary,
+    },
+    { headers: NO_STORE }
+  );
 }
 
 export async function POST(request: Request) {
-  let body: Record<string, unknown> = {};
-  try {
-    body = (await request.json()) as Record<string, unknown>;
-  } catch {
-    return Response.json({ ok: false, error: 'Malformed JSON payload.' }, { status: 400 });
+  const parsedBody = await readJsonObjectBody(request, { allowEmpty: true });
+  if (!parsedBody.ok) {
+    return Response.json(
+      { ok: false, code: parsedBody.code, error: parsedBody.error },
+      { status: parsedBody.status, headers: NO_STORE }
+    );
   }
+  const body = parsedBody.body;
 
   const action = String(body.action || 'dispatch').trim();
 
@@ -79,7 +101,7 @@ export async function POST(request: Request) {
         { ok: false, error: 'Too many requests. Please try again later.' },
         {
           status: 429,
-          headers: { 'Retry-After': String(Math.max(15, rl.retryAfterSec)) },
+          headers: { ...NO_STORE, 'Retry-After': String(Math.max(15, rl.retryAfterSec)) },
         }
       );
     }
@@ -87,18 +109,21 @@ export async function POST(request: Request) {
     const authHeader = request.headers.get('authorization');
     const adminCheck = authHeader ? await verifyServerAdminToken(authHeader) : { ok: false };
 
-    if (!adminCheck.ok && request.headers.get('x-requested-with') !== 'DeshiGeeStorefront') {
-      return Response.json(
-        { ok: false, error: 'Invalid storefront origin header.' },
-        { status: 403 }
-      );
+    if (!adminCheck.ok) {
+      const csrf = verifySameOriginAndCsrf(request);
+      if (!csrf.ok) {
+        return Response.json(
+          { ok: false, code: csrf.reason, error: 'Invalid storefront origin header.' },
+          { status: 403, headers: NO_STORE }
+        );
+      }
     }
 
     const phone = normalizeBangladeshPhone(String(body.phone || ''));
     if (!isValidBangladeshPhone(phone)) {
       return Response.json(
         { ok: false, error: 'Valid 11-digit Bangladesh mobile number (01XXXXXXXXX) is required.' },
-        { status: 400 }
+        { status: 400, headers: NO_STORE }
       );
     }
 
@@ -162,14 +187,28 @@ export async function POST(request: Request) {
     });
 
     if (!result.ok) {
-      return Response.json({ ok: false, error: result.error || 'Could not update consent.' }, { status: 400 });
+      return Response.json(
+        { ok: false, error: result.error || 'Could not update consent.' },
+        { status: 400, headers: NO_STORE }
+      );
     }
 
-    return Response.json({
-      ok: true,
-      unsubscribed,
-      record: result.record,
-    });
+    return Response.json(
+      {
+        ok: true,
+        unsubscribed,
+        record: result.record,
+      },
+      { headers: NO_STORE }
+    );
+  }
+
+  const originCheck = verifySameOriginIfPresent(request);
+  if (!originCheck.ok) {
+    return Response.json(
+      { ok: false, code: originCheck.reason, error: 'Invalid request origin header.' },
+      { status: 403, headers: NO_STORE }
+    );
   }
 
   // Admin or Cron campaign dispatch / dry-run preview
@@ -180,9 +219,15 @@ export async function POST(request: Request) {
     : await verifyServerAdminToken(authHeader);
 
   if (!adminCheck.ok) {
+    if (isAdminAuthUnavailableReason(adminCheck.reason)) {
+      return Response.json(
+        { ok: false, code: 'admin_sdk_unavailable', error: 'Server database access is unavailable.' },
+        { status: 503, headers: NO_STORE }
+      );
+    }
     return Response.json(
       { ok: false, error: 'Admin authentication or CRON_SECRET required.' },
-      { status: 401 }
+      { status: 401, headers: NO_STORE }
     );
   }
 
@@ -197,15 +242,14 @@ export async function POST(request: Request) {
       ? new Date(body.nowIso)
       : new Date();
 
-  await fetchServerChatbotConfig('published');
-
   const summary = await dispatchConsentRetentionCampaign({
     segment,
     channel,
     dryRun,
     now,
     adminIdToken: adminToken,
+    allowServerAdminSdk: isCron,
   });
 
-  return Response.json(summary);
+  return Response.json(summary, { headers: NO_STORE });
 }

@@ -1,9 +1,6 @@
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
-import {
-  AdminSdkUnavailableError,
-  getAdminDb,
-  isAdminSdkCredentialOrIamError,
-} from '../firebaseAdmin';
+import { clearServerStoreSettingsCache } from '../chatbot/firestoreRest';
+import { runAdminDbTask } from '../firebaseAdmin';
 import {
   COLLECTION_LABELS,
   ORDER_STATUS_LABELS,
@@ -51,11 +48,10 @@ export async function updateOrderPipeline(
   input: PipelineUpdateInput & { note?: string },
   actor: { email: string; uid: string }
 ): Promise<PipelineUpdateResult> {
-  try {
-    const db = getAdminDb();
+  return runAdminDbTask(async (db) => {
     const orderRef = db.collection('orders').doc(orderNumber);
 
-    return await db.runTransaction(async (tx): Promise<PipelineUpdateResult> => {
+    return db.runTransaction(async (tx): Promise<PipelineUpdateResult> => {
       const snap = await tx.get(orderRef);
       if (!snap.exists) return { ok: false, status: 404, error: 'Order not found.' };
       const order = snap.data() as Record<string, unknown>;
@@ -94,7 +90,10 @@ export async function updateOrderPipeline(
       const trackingRef = db.collection('order_tracking').doc(`${orderNumber}_${phone}`);
       const restoreStock = statusChanged && nextStatus === 'cancelled' && cancellationRestoresStock(currentStatus);
       const storeRef = db.collection('store_settings').doc('main');
-      const trackingSnap = await tx.get(trackingRef);
+      const [trackingSnap, storeSnap] = await Promise.all([
+        tx.get(trackingRef),
+        restoreStock ? tx.get(storeRef) : Promise.resolve(null),
+      ]);
 
       // Verifying a payment alone moves nothing in fulfilment, so it keeps the status timestamp.
       const paymentOnly = Boolean(
@@ -121,15 +120,21 @@ export async function updateOrderPipeline(
         });
       }
 
-      if (restoreStock) {
-        const q250 = Number(order.qty250g) || 0;
-        const q500 = Number(order.qty500g) || 0;
-        const q1k = Number(order.qty1kg) || 0;
-        tx.update(storeRef, {
-          ...(q250 ? { stock250g: FieldValue.increment(q250) } : {}),
-          ...(q500 ? { stock500g: FieldValue.increment(q500) } : {}),
-          ...(q1k ? { stock1kg: FieldValue.increment(q1k) } : {}),
-        });
+      if (restoreStock && storeSnap?.exists) {
+        let q500 = Number(order.qty500g) || 0;
+        let q1k = Number(order.qty1kg) || 0;
+        if (q500 === 0 && q1k === 0) {
+          const legacyQty = Math.max(0, Number(order.qty) || 0);
+          if (order.weight === '500g') q500 = legacyQty;
+          else if (order.weight === '1kg') q1k = legacyQty;
+        }
+        const stockPatch: Record<string, unknown> = {
+          ...(q500 > 0 ? { stock500g: FieldValue.increment(q500) } : {}),
+          ...(q1k > 0 ? { stock1kg: FieldValue.increment(q1k) } : {}),
+        };
+        if (Object.keys(stockPatch).length > 0) {
+          tx.update(storeRef, stockPatch);
+        }
       }
 
       const parts: string[] = [];
@@ -201,8 +206,10 @@ export async function updateOrderPipeline(
         },
       };
     });
-  } catch (err) {
-    if (isAdminSdkCredentialOrIamError(err)) throw new AdminSdkUnavailableError();
-    throw err;
-  }
+  }).then((res) => {
+    if (res.ok && res.stockRestored) {
+      clearServerStoreSettingsCache();
+    }
+    return res;
+  });
 }

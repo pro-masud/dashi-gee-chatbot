@@ -9,6 +9,11 @@ import {
 } from '../../../../src/lib/chatbot/firestoreRest';
 import { buildRuntimeHealthReport } from '../../../../src/lib/chatbot/runtimeHealth';
 import { getTodayBstDateKey } from '../../../../src/lib/chatbot/security';
+import {
+  readJsonObjectBody,
+  verifySameOriginIfPresent,
+} from '../../../../src/lib/server/requestSecurity';
+import { isAdminAuthUnavailableReason } from '../../../../src/lib/server/adminApi';
 import type { SupportPriority, SupportTicketStatus } from '../../../../src/lib/chatbot/types';
 
 export const dynamic = 'force-dynamic';
@@ -16,7 +21,11 @@ export const dynamic = 'force-dynamic';
 export async function GET(request: Request) {
   const adminCheck = await verifyServerAdminToken(request.headers.get('authorization'));
   if (!adminCheck.ok) {
-    return Response.json({ error: 'Unauthorized admin request.' }, { status: 401 });
+    const status = isAdminAuthUnavailableReason(adminCheck.reason) ? 503 : 401;
+    return Response.json(
+      { error: status === 503 ? 'Admin verification service temporarily unavailable.' : 'Unauthorized admin request.' },
+      { status, headers: { 'Cache-Control': 'no-store' } }
+    );
   }
 
   const url = new URL(request.url);
@@ -39,13 +48,31 @@ export async function GET(request: Request) {
 }
 
 async function handleInboxAction(request: Request) {
+  const originCheck = verifySameOriginIfPresent(request);
+  if (!originCheck.ok) {
+    return NextResponse.json(
+      { ok: false, code: originCheck.reason || 'cross_origin_rejected', error: 'Invalid request origin header.' },
+      { status: 403, headers: { 'Cache-Control': 'no-store' } }
+    );
+  }
   const authHeader = request.headers.get('authorization');
   const adminCheck = await verifyServerAdminToken(authHeader);
   if (!adminCheck.ok) {
-    return NextResponse.json({ ok: false, error: 'Unauthorized admin request.' }, { status: 401 });
+    const status = isAdminAuthUnavailableReason(adminCheck.reason) ? 503 : 401;
+    return NextResponse.json(
+      { ok: false, error: status === 503 ? 'Admin verification service temporarily unavailable.' : 'Unauthorized admin request.' },
+      { status, headers: { 'Cache-Control': 'no-store' } }
+    );
   }
   const idToken = authHeader ? authHeader.slice(7).trim() : '';
-  const body = await request.json().catch(() => ({}));
+  const parsedBody = await readJsonObjectBody(request, { allowEmpty: true });
+  if (!parsedBody.ok) {
+    return NextResponse.json(
+      { ok: false, code: parsedBody.code, error: parsedBody.error },
+      { status: parsedBody.status, headers: { 'Cache-Control': 'no-store' } }
+    );
+  }
+  const body = parsedBody.body;
   const action = String(body.action || '').trim();
 
   if (action === 'list_tickets') {

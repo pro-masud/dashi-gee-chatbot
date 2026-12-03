@@ -14,14 +14,22 @@ import {
   initiateSslCommerzPayment,
   type OnlinePaymentGateway,
 } from '../../../../src/lib/integrations/paymentGateway';
+import { AdminSdkUnavailableError } from '../../../../src/lib/firebaseAdmin';
+import {
+  readJsonObjectBody,
+  verifySameOriginAndCsrf,
+} from '../../../../src/lib/server/requestSecurity';
 
 export const dynamic = 'force-dynamic';
 
+const NO_STORE = { 'Cache-Control': 'no-store' } as const;
+
 export async function POST(request: Request) {
-  if (request.headers.get('x-requested-with') !== 'DeshiGeeStorefront') {
+  const csrf = verifySameOriginAndCsrf(request);
+  if (!csrf.ok) {
     return NextResponse.json(
-      { ok: false, error: 'Invalid request origin header.' },
-      { status: 403 }
+      { ok: false, code: csrf.reason, error: 'Invalid request origin header.' },
+      { status: 403, headers: NO_STORE }
     );
   }
 
@@ -40,18 +48,20 @@ export async function POST(request: Request) {
     );
   }
 
-  let body: {
+  const parsedBody = await readJsonObjectBody(request);
+  if (!parsedBody.ok) {
+    return NextResponse.json(
+      { ok: false, code: parsedBody.code, error: parsedBody.error },
+      { status: parsedBody.status, headers: NO_STORE }
+    );
+  }
+  const body = parsedBody.body as {
     gateway?: string;
     orderNumber?: string;
     phone?: string;
     customerName?: string;
     address?: string;
-  } = {};
-  try {
-    body = (await request.json()) as typeof body;
-  } catch {
-    return NextResponse.json({ ok: false, error: 'Malformed JSON body.' }, { status: 400 });
-  }
+  };
 
   const gatewayRaw = String(body.gateway || '').trim().toLowerCase();
   if (gatewayRaw !== 'sslcommerz' && gatewayRaw !== 'bkash') {
@@ -103,17 +113,42 @@ export async function POST(request: Request) {
     );
   }
 
-  const tracking = await fetchServerOrderTracking(orderNumber, phone);
+  let tracking: Awaited<ReturnType<typeof fetchServerOrderTracking>>;
+  try {
+    tracking = await fetchServerOrderTracking(orderNumber, phone);
+  } catch (err) {
+    if (err instanceof AdminSdkUnavailableError) {
+      return NextResponse.json(
+        { ok: false, code: 'admin_sdk_unavailable', error: 'Order lookup service is temporarily unavailable.' },
+        { status: 503, headers: NO_STORE }
+      );
+    }
+    return NextResponse.json(
+      { ok: false, error: 'Could not look up order.' },
+      { status: 500, headers: NO_STORE }
+    );
+  }
   if (!tracking) {
     return NextResponse.json(
       { ok: false, code: 'order_not_found', error: 'Order not found for that phone number.' },
-      { status: 404 }
+      { status: 404, headers: NO_STORE }
     );
   }
 
-  if (tracking.status === 'cancelled') {
+  if (
+    tracking.status === 'cancelled' ||
+    tracking.status === 'delivered' ||
+    tracking.status === 'returned'
+  ) {
     return NextResponse.json(
-      { ok: false, code: 'order_cancelled', error: 'Cancelled orders cannot be paid.' },
+      { ok: false, code: 'order_cancelled', error: `Orders with status "${tracking.status}" cannot be paid online.` },
+      { status: 409 }
+    );
+  }
+
+  if (tracking.paymentMethod === 'cod') {
+    return NextResponse.json(
+      { ok: false, code: 'cod_order_cannot_pay_online', error: 'Cash on Delivery orders cannot be settled via online gateway initiation.' },
       { status: 409 }
     );
   }

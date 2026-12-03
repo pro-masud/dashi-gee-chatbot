@@ -33,6 +33,7 @@ import {
   isAwaitingShipment,
 } from '../orders/pipeline';
 import { DELIVERY_FEE_MISSING, resolveDeliveryFee } from '../orders/money';
+import { scheduleAfterResponse } from '../server/afterResponse';
 import { maskSensitivePii } from './domain-guard';
 import {
   computePhase5AttributionAnalytics,
@@ -84,6 +85,7 @@ import {
   adminListCollection,
   adminRunStructuredQuery,
   executeAdminFirestoreCommit,
+  executeDirectAdminOrderTransaction,
   sanitizePublicTrackingRecord,
   type FsWriteOp,
 } from '../server/adminRepository';
@@ -91,6 +93,7 @@ import {
   generateTrackingTokenPair,
   hashTrackingToken,
   timingSafeHexEqual,
+  validateRasterImageDataUrl,
 } from '../server/requestSecurity';
 
 export {
@@ -381,6 +384,28 @@ export function clearServerStoreSettingsCache(): void {
   cachedServerStoreSettings = null;
 }
 
+export function updateCachedServerStoreSettingsStock(
+  nextStock?: { stock500g: number; stock1kg: number }
+): void {
+  if (!nextStock) {
+    cachedServerStoreSettings = null;
+    return;
+  }
+  if (cachedServerStoreSettings && cachedServerStoreSettings.expiresAt > Date.now()) {
+    cachedServerStoreSettings = {
+      expiresAt: cachedServerStoreSettings.expiresAt,
+      value: {
+        ...cachedServerStoreSettings.value,
+        settings: {
+          ...cachedServerStoreSettings.value.settings,
+          stock500g: Math.max(0, nextStock.stock500g),
+          stock1kg: Math.max(0, nextStock.stock1kg),
+        },
+      },
+    };
+  }
+}
+
 export async function fetchServerStoreSettingsWithMeta(): Promise<{
   settings: StoreSettingsDoc;
   confirmedFromDb: boolean;
@@ -414,10 +439,9 @@ export async function fetchServerStoreSettingsWithMeta(): Promise<{
       delete (loaded as Record<string, unknown>).updatedAt;
       if (
         !loaded.ownerConfirmedFields &&
-        (loaded.price250g > 0 || loaded.price500g > 0 || loaded.price1kg > 0)
+        (loaded.price500g > 0 || loaded.price1kg > 0)
       ) {
         loaded.ownerConfirmedFields = {
-          price250g: loaded.price250g > 0,
           price500g: loaded.price500g > 0,
           price1kg: loaded.price1kg > 0,
           insideDhakaFee: loaded.insideDhakaFee > 0,
@@ -500,8 +524,20 @@ export async function fetchServerBatchRecord(batchCode: string): Promise<BatchRe
       ? { ...DEFAULT_ACTIVE_BATCH, ...(data as Partial<BatchRecord>) }
       : DEFAULT_ACTIVE_BATCH;
     if (!isTestMode) {
+      if (cachedBatchRecords.has(clean)) cachedBatchRecords.delete(clean);
+      const now = Date.now();
+      if (cachedBatchRecords.size >= 200) {
+        for (const [k, v] of cachedBatchRecords.entries()) {
+          if (v.expiresAt <= now) cachedBatchRecords.delete(k);
+        }
+        while (cachedBatchRecords.size >= 200) {
+          const oldest = cachedBatchRecords.keys().next().value;
+          if (!oldest) break;
+          cachedBatchRecords.delete(oldest);
+        }
+      }
       cachedBatchRecords.set(clean, {
-        expiresAt: Date.now() + CHATBOT_READ_CACHE_TTL_MS,
+        expiresAt: now + CHATBOT_READ_CACHE_TTL_MS,
         value: resolved,
       });
     }
@@ -756,9 +792,13 @@ function syncRateBucketToFirestoreBackground(
       }
     });
   rateBucketWriteQueues.set(bucketId, nextTask);
-  void nextTask.finally(() => {
-    if (rateBucketWriteQueues.get(bucketId) === nextTask) {
-      rateBucketWriteQueues.delete(bucketId);
+  void scheduleAfterResponse(async () => {
+    try {
+      await nextTask;
+    } finally {
+      if (rateBucketWriteQueues.get(bucketId) === nextTask) {
+        rateBucketWriteQueues.delete(bucketId);
+      }
     }
   });
 }
@@ -794,11 +834,16 @@ export async function checkAndIncrementFirestoreRateLimit(
 
   // Fast non-blocking live path: check/increment in-memory immediately (0ms) and write-behind to Firestore
   if (!isTestMode) {
-    if (liveRateLimitBuckets.size > 4000) {
+    if (liveRateLimitBuckets.size >= 4000) {
       for (const [k, v] of liveRateLimitBuckets.entries()) {
         if (now - v.windowStartMs >= 24 * 60 * 60 * 1000) {
           liveRateLimitBuckets.delete(k);
         }
+      }
+      while (liveRateLimitBuckets.size >= 4000) {
+        const oldest = liveRateLimitBuckets.keys().next().value;
+        if (!oldest) break;
+        liveRateLimitBuckets.delete(oldest);
       }
     }
     const prev = liveRateLimitBuckets.get(bucketId);
@@ -871,6 +916,39 @@ export async function checkAndIncrementFirestoreRateLimit(
   }
 }
 
+const LIVE_IDEMPOTENCY_CACHE_TTL_MS = 15 * 60_000;
+const liveIdempotencyHitCache = new Map<string, { orderNumber: string; expiresAt: number }>();
+const liveRecentFingerprintHitCache = new Map<string, { orderNumber: string; createdAtMs: number }>();
+
+function recordLiveOrderCaches(
+  orderNumber: string,
+  idemKey?: string,
+  fingerprintHash?: string
+): void {
+  if (isTestProcessRuntime()) return;
+  const now = Date.now();
+  if (idemKey) {
+    if (liveIdempotencyHitCache.size >= 1000) {
+      const oldest = liveIdempotencyHitCache.keys().next().value;
+      if (oldest) liveIdempotencyHitCache.delete(oldest);
+    }
+    liveIdempotencyHitCache.set(idemKey, {
+      orderNumber,
+      expiresAt: now + LIVE_IDEMPOTENCY_CACHE_TTL_MS,
+    });
+  }
+  if (fingerprintHash) {
+    if (liveRecentFingerprintHitCache.size >= 2000) {
+      const oldest = liveRecentFingerprintHitCache.keys().next().value;
+      if (oldest) liveRecentFingerprintHitCache.delete(oldest);
+    }
+    liveRecentFingerprintHitCache.set(fingerprintHash, {
+      orderNumber,
+      createdAtMs: now,
+    });
+  }
+}
+
 export async function checkOrderIdempotency(
   idemKey: string
 ): Promise<{ found: boolean; orderNumber?: string }> {
@@ -884,9 +962,19 @@ export async function checkOrderIdempotency(
     const num = globalFirestoreTestHooks.__deshiGeeOrderMemoryState.idempotency.get(idemKey);
     return num ? { found: true, orderNumber: num } : { found: false };
   }
+  if (!isTestProcessRuntime()) {
+    const hit = liveIdempotencyHitCache.get(idemKey);
+    if (hit) {
+      if (hit.expiresAt > Date.now()) {
+        return { found: true, orderNumber: hit.orderNumber };
+      }
+      liveIdempotencyHitCache.delete(idemKey);
+    }
+  }
   try {
     const data = await fetchFsGet(`chatbot_order_idempotency/${idemKey}`);
     if (data && typeof data.orderNumber === 'string') {
+      recordLiveOrderCaches(data.orderNumber, idemKey);
       return { found: true, orderNumber: data.orderNumber };
     }
     return { found: false };
@@ -914,6 +1002,15 @@ export async function checkRecentOrderFingerprint(
     }
     return { duplicateFound: false };
   }
+  if (!isTestProcessRuntime()) {
+    const hit = liveRecentFingerprintHitCache.get(fingerprintHash);
+    if (hit) {
+      if (now - hit.createdAtMs <= windowMs) {
+        return { duplicateFound: true, recentOrderNumber: hit.orderNumber };
+      }
+      liveRecentFingerprintHitCache.delete(fingerprintHash);
+    }
+  }
   try {
     const doc = await fetchFsGet(`order_fingerprints/${fingerprintHash}`);
     if (
@@ -922,6 +1019,9 @@ export async function checkRecentOrderFingerprint(
       Number(doc.createdAtMs || 0) > 0 &&
       now - Number(doc.createdAtMs) <= windowMs
     ) {
+      if (!isTestProcessRuntime()) {
+        recordLiveOrderCaches(doc.orderNumber, undefined, fingerprintHash);
+      }
       return { duplicateFound: true, recentOrderNumber: doc.orderNumber };
     }
     return { duplicateFound: false };
@@ -959,14 +1059,20 @@ export async function fetchServerOrderTrackingByToken(
 export async function createServerOrderAtomically(
   order: Omit<OrderRecord, 'createdAt' | 'updatedAt'>,
   tokenMeta?: { tokenId: string; sessionId: string; idemKey: string },
-  options?: { fingerprintHash?: string }
+  options?: {
+    fingerprintHash?: string;
+    prefetchedSettings?: StoreSettingsDoc;
+    prefetchedCoupon?: CouponRecord | null;
+  }
 ): Promise<{
   ok: boolean;
   error?: string;
   conflict?: boolean;
+  orderNumberCollision?: boolean;
   outOfStock?: boolean;
   couponExhausted?: boolean;
   serviceUnavailable?: boolean;
+  existingOrderNumber?: string;
   trackingToken?: string;
 }> {
   const { trackingToken, trackingTokenHash } = generateTrackingTokenPair();
@@ -978,7 +1084,6 @@ export async function createServerOrderAtomically(
     orderNumber: order.orderNumber,
     weight: order.weight,
     qty: order.qty,
-    qty250g: order.qty250g,
     qty500g: order.qty500g,
     qty1kg: order.qty1kg,
     itemsSummary: order.itemsSummary,
@@ -1012,7 +1117,7 @@ export async function createServerOrderAtomically(
       }
     }
     if (mem.orders.has(order.orderNumber)) {
-      return { ok: false, conflict: true, error: 'ALREADY_EXISTS' };
+      return { ok: false, conflict: true, orderNumberCollision: true, error: 'ORDER_NUMBER_COLLISION' };
     }
 
     // Atomic coupon cap validation + increment in memory store
@@ -1037,7 +1142,6 @@ export async function createServerOrderAtomically(
 
     const inv = globalFirestoreTestHooks.__deshiGeeTestStoreSettings || { ...DEFAULT_STORE_SETTINGS };
     if (
-      inv.stock250g < order.qty250g ||
       inv.stock500g < order.qty500g ||
       inv.stock1kg < order.qty1kg
     ) {
@@ -1049,7 +1153,6 @@ export async function createServerOrderAtomically(
       };
     }
 
-    inv.stock250g -= order.qty250g;
     inv.stock500g -= order.qty500g;
     inv.stock1kg -= order.qty1kg;
     inv.lastOrderNumber = order.orderNumber;
@@ -1096,18 +1199,45 @@ export async function createServerOrderAtomically(
   const auditId = `audit_${order.orderNumber}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
   const cleanCoupon = String(order.couponCode || '').trim().toUpperCase();
 
-  // Optimistic retry loop (up to 2 attempts) for store_settings / coupon contention inside Admin SDK transaction
-  for (let attempt = 0; attempt < 2; attempt++) {
-    let storeMeta: { data: Record<string, unknown>; updateTime?: string } | null = null;
-    let couponMeta: { data: Record<string, unknown>; updateTime?: string } | null = null;
+  let clientFallbackOnly = false;
+  if (!shouldUseMockOrEmulatorFetchTransport()) {
     try {
-      [storeMeta, couponMeta] = await Promise.all([
-        fetchFsGetWithMeta('store_settings/main'),
-        cleanCoupon
-          ? fetchFsGetWithMeta(`coupons/${encodeURIComponent(cleanCoupon)}`)
-          : Promise.resolve(null),
-      ]);
+      const directRes = await executeDirectAdminOrderTransaction({
+        order: orderWithToken,
+        trackingPayload,
+        auditId,
+        tokenMeta,
+        fingerprintHash: options?.fingerprintHash,
+      });
+      if (directRes.ok) {
+        updateCachedServerStoreSettingsStock(directRes.nextStock);
+        recordLiveOrderCaches(order.orderNumber, tokenMeta?.idemKey, options?.fingerprintHash);
+        return { ok: true, trackingToken };
+      }
+      if (directRes.serviceUnavailable) {
+        return {
+          ok: false,
+          serviceUnavailable: true,
+          error: directRes.error,
+        };
+      }
+      if (!directRes.fallbackClientRequired) {
+        if (directRes.existingOrderNumber && tokenMeta?.idemKey) {
+          recordLiveOrderCaches(directRes.existingOrderNumber, tokenMeta.idemKey);
+        }
+        return {
+          ok: false,
+          conflict: directRes.conflict,
+          orderNumberCollision: directRes.orderNumberCollision,
+          outOfStock: directRes.outOfStock,
+          couponExhausted: directRes.couponExhausted,
+          existingOrderNumber: directRes.existingOrderNumber,
+          error: directRes.error,
+        };
+      }
+      clientFallbackOnly = true;
     } catch (err) {
+      if (err instanceof LiveFirestoreWriteBlockedInTestError) throw err;
       if (err instanceof AdminSdkUnavailableError) {
         return {
           ok: false,
@@ -1116,6 +1246,49 @@ export async function createServerOrderAtomically(
         };
       }
       throw err;
+    }
+  }
+
+  // Optimistic retry loop (up to 2 attempts) for mock/emulator REST commits and NO_ADC client batch fallback.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    let storeMeta: { data: Record<string, unknown>; updateTime?: string } | null = null;
+    let couponMeta: { data: Record<string, unknown>; updateTime?: string } | null = null;
+    if (clientFallbackOnly && options?.prefetchedSettings) {
+      storeMeta = {
+        data: options.prefetchedSettings as unknown as Record<string, unknown>,
+        updateTime: new Date().toISOString(),
+      };
+      if (cleanCoupon && options.prefetchedCoupon) {
+        couponMeta = {
+          data: options.prefetchedCoupon as unknown as Record<string, unknown>,
+          updateTime: new Date().toISOString(),
+        };
+      } else if (cleanCoupon) {
+        couponMeta = await fetchFsGetWithMeta(`coupons/${encodeURIComponent(cleanCoupon)}`).catch(() => null);
+      }
+    } else {
+      try {
+        [storeMeta, couponMeta] = await Promise.all([
+          fetchFsGetWithMeta('store_settings/main'),
+          cleanCoupon
+            ? options?.prefetchedCoupon
+              ? Promise.resolve({
+                  data: options.prefetchedCoupon as unknown as Record<string, unknown>,
+                  updateTime: new Date().toISOString(),
+                })
+              : fetchFsGetWithMeta(`coupons/${encodeURIComponent(cleanCoupon)}`)
+            : Promise.resolve(null),
+        ]);
+      } catch (err) {
+        if (err instanceof AdminSdkUnavailableError) {
+          return {
+            ok: false,
+            serviceUnavailable: true,
+            error: err.customerMessageEn,
+          };
+        }
+        throw err;
+      }
     }
 
     const writes: Record<string, unknown>[] = [
@@ -1158,10 +1331,9 @@ export async function createServerOrderAtomically(
     ];
 
     if (storeMeta?.updateTime) {
-      const s250 = Number(storeMeta.data.stock250g ?? DEFAULT_STORE_SETTINGS.stock250g);
       const s500 = Number(storeMeta.data.stock500g ?? DEFAULT_STORE_SETTINGS.stock500g);
       const s1k = Number(storeMeta.data.stock1kg ?? DEFAULT_STORE_SETTINGS.stock1kg);
-      if (s250 < order.qty250g || s500 < order.qty500g || s1k < order.qty1kg) {
+      if (s500 < order.qty500g || s1k < order.qty1kg) {
         return { ok: false, conflict: true, outOfStock: true, error: 'INSUFFICIENT_STOCK' };
       }
       writes.push({
@@ -1169,14 +1341,13 @@ export async function createServerOrderAtomically(
         update: {
           name: docName('store_settings', 'main'),
           fields: encodeFsFields({
-            stock250g: s250 - order.qty250g,
             stock500g: s500 - order.qty500g,
             stock1kg: s1k - order.qty1kg,
             lastOrderNumber: order.orderNumber,
           }),
         },
         updateMask: {
-          fieldPaths: ['stock250g', 'stock500g', 'stock1kg', 'lastOrderNumber'],
+          fieldPaths: ['stock500g', 'stock1kg', 'lastOrderNumber'],
         },
         updateTransforms: [{ fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }],
       });
@@ -1256,7 +1427,17 @@ export async function createServerOrderAtomically(
         cache: 'no-store',
       });
       if (res.ok) {
-        clearServerStoreSettingsCache();
+        if (storeMeta?.updateTime) {
+          const s500 = Number(storeMeta.data.stock500g ?? DEFAULT_STORE_SETTINGS.stock500g);
+          const s1k = Number(storeMeta.data.stock1kg ?? DEFAULT_STORE_SETTINGS.stock1kg);
+          updateCachedServerStoreSettingsStock({
+            stock500g: s500 - order.qty500g,
+            stock1kg: s1k - order.qty1kg,
+          });
+        } else {
+          clearServerStoreSettingsCache();
+        }
+        recordLiveOrderCaches(order.orderNumber, tokenMeta?.idemKey, options?.fingerprintHash);
         return { ok: true, trackingToken };
       }
       const errText = await res.text().catch(() => '');
@@ -1552,6 +1733,7 @@ export async function manageServerOrder(params: ManageOrderParams): Promise<Mana
   // Locate tracking/order record
   let tracking: TrackingRecord | null = null;
   let adminOrderDoc: OrderRecord | null = null;
+  let orderDocUpdateTime: string | undefined;
 
   if (memEnabled) {
     const mem = globalFirestoreTestHooks.__deshiGeeOrderMemoryState!;
@@ -1562,13 +1744,21 @@ export async function manageServerOrder(params: ManageOrderParams): Promise<Mana
       tracking = mem.tracking.get(`${cleanOrder}_${cleanPhone}`) || null;
     }
   } else if (isAdminOp && params.adminIdToken) {
-    const rawOrder = await fetchFsGet(`orders/${encodeURIComponent(cleanOrder)}`, params.adminIdToken);
-    if (rawOrder) {
-      adminOrderDoc = rawOrder as unknown as OrderRecord;
+    const orderMeta = await fetchFsGetWithMeta(
+      `orders/${encodeURIComponent(cleanOrder)}`,
+      params.adminIdToken
+    );
+    if (orderMeta?.data) {
+      adminOrderDoc = orderMeta.data as unknown as OrderRecord;
+      orderDocUpdateTime = orderMeta.updateTime;
       tracking = await fetchServerOrderTracking(cleanOrder, adminOrderDoc.phone);
     }
   } else {
     tracking = await fetchServerOrderTracking(cleanOrder, cleanPhone);
+    if (tracking) {
+      const orderMeta = await fetchFsGetWithMeta(`orders/${encodeURIComponent(cleanOrder)}`);
+      orderDocUpdateTime = orderMeta?.updateTime;
+    }
   }
 
   if (!tracking) {
@@ -1712,6 +1902,7 @@ export async function manageServerOrder(params: ManageOrderParams): Promise<Mana
         ord.totalBdt = nextTotalBdt;
         ord.estimatedDelivery = quote.etaText;
       }
+      const previousTotalBdt = Number(tracking.totalBdt || 0);
       tracking.district = resolved.canonicalDistrict;
       tracking.deliveryZone = resolved.deliveryZone;
       tracking.deliveryFeeBdt = nextDeliveryFee;
@@ -1723,7 +1914,7 @@ export async function manageServerOrder(params: ManageOrderParams): Promise<Mana
         action: 'address_updated',
         actorType: 'customer',
         summary: `Delivery address updated to ${areaClean}, ${resolved.canonicalDistrict} (zone ${resolved.deliveryZone}).`,
-        previousTotalBdt: Number(tracking.totalBdt),
+        previousTotalBdt,
         nextTotalBdt,
         createdAt: new Date().toISOString(),
       });
@@ -1881,7 +2072,6 @@ export async function manageServerOrder(params: ManageOrderParams): Promise<Mana
       });
     }
 
-    const q250 = Number(tracking.qty250g ?? (tracking.weight === '250g' ? tracking.qty : 0));
     const q500 = Number(tracking.qty500g ?? (tracking.weight === '500g' ? tracking.qty : 0));
     const q1k = Number(tracking.qty1kg ?? (tracking.weight === '1kg' ? tracking.qty : 0));
     const isAdvancePaid = tracking.paymentMethod !== 'cod';
@@ -1903,7 +2093,6 @@ export async function manageServerOrder(params: ManageOrderParams): Promise<Mana
       if (params.action === 'admin_review_reject') tracking.reviewStatus = 'rejected';
 
       const inv = globalFirestoreTestHooks.__deshiGeeTestStoreSettings || { ...DEFAULT_STORE_SETTINGS };
-      inv.stock250g += q250;
       inv.stock500g += q500;
       inv.stock1kg += q1k;
       inv.lastOrderNumber = cleanOrder;
@@ -1926,7 +2115,9 @@ export async function manageServerOrder(params: ManageOrderParams): Promise<Mana
       const storeMeta = await fetchFsGetWithMeta('store_settings/main');
       const writes: Record<string, unknown>[] = [
         {
-          currentDocument: { exists: true },
+          currentDocument: orderDocUpdateTime
+            ? { updateTime: orderDocUpdateTime }
+            : { exists: true },
           update: {
             name: docName('orders', cleanOrder),
             fields: encodeFsFields({
@@ -1984,14 +2175,13 @@ export async function manageServerOrder(params: ManageOrderParams): Promise<Mana
           update: {
             name: docName('store_settings', 'main'),
             fields: encodeFsFields({
-              stock250g: Number(storeMeta.data.stock250g ?? DEFAULT_STORE_SETTINGS.stock250g) + q250,
               stock500g: Number(storeMeta.data.stock500g ?? DEFAULT_STORE_SETTINGS.stock500g) + q500,
               stock1kg: Number(storeMeta.data.stock1kg ?? DEFAULT_STORE_SETTINGS.stock1kg) + q1k,
               lastOrderNumber: cleanOrder,
             }),
           },
           updateMask: {
-            fieldPaths: ['stock250g', 'stock500g', 'stock1kg', 'lastOrderNumber'],
+            fieldPaths: ['stock500g', 'stock1kg', 'lastOrderNumber'],
           },
           updateTransforms: [{ fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }],
         });
@@ -2025,7 +2215,7 @@ export async function manageServerOrder(params: ManageOrderParams): Promise<Mana
       orderNumber: cleanOrder,
       currentStatus,
       nextStatus: 'cancelled',
-      stockRestored: q250 + q500 + q1k > 0,
+      stockRestored: q500 + q1k > 0,
       refundNoticeEn,
       refundNoticeBn,
       messageEn: `Order ${cleanOrder} has been cancelled and jar inventory restored.${refundNoticeEn ? ` ${refundNoticeEn}` : ''}`,
@@ -3299,11 +3489,10 @@ export async function fetchServerOrderDraft(draftId: string): Promise<OrderDraft
       draftId: cleanId,
       sessionId: String(doc.sessionId || ''),
       weight:
-        doc.weight === '250g' || doc.weight === '500g' || doc.weight === '1kg'
+        doc.weight === '500g' || doc.weight === '1kg'
           ? doc.weight
           : undefined,
       qty: typeof doc.qty === 'number' ? doc.qty : undefined,
-      qty250g: typeof doc.qty250g === 'number' ? doc.qty250g : undefined,
       qty500g: typeof doc.qty500g === 'number' ? doc.qty500g : undefined,
       qty1kg: typeof doc.qty1kg === 'number' ? doc.qty1kg : undefined,
       customerName: typeof doc.customerName === 'string' && doc.customerName ? doc.customerName : undefined,
@@ -3354,7 +3543,6 @@ export async function upsertServerOrderDraft(draft: OrderDraftDoc): Promise<void
       sessionId: rawDraftSessionId.length >= 4 ? rawDraftSessionId : 'anon_session',
       weight: draft.weight || '',
       qty: typeof draft.qty === 'number' ? draft.qty : 0,
-      qty250g: typeof draft.qty250g === 'number' ? draft.qty250g : 0,
       qty500g: typeof draft.qty500g === 'number' ? draft.qty500g : 0,
       qty1kg: typeof draft.qty1kg === 'number' ? draft.qty1kg : 0,
       customerName: (draft.customerName || '').slice(0, 100),
@@ -4078,10 +4266,16 @@ export async function createVerifiedDeliveryReview(input: {
 
   const reviewId = `rev_${cleanOrder}`;
   const cleanDistrict = String(input.district || tracking.district || 'Dhaka').trim().slice(0, 80) || 'Dhaka';
-  const cleanPhoto =
-    typeof input.photoData === 'string' && input.photoData.startsWith('data:image/')
-      ? input.photoData.slice(0, 180000)
-      : '';
+  const photoCheck = validateRasterImageDataUrl(input.photoData, 180_000);
+  if (!photoCheck.ok) {
+    return {
+      ok: false,
+      code: 'invalid_photo',
+      messageEn: photoCheck.error,
+      messageBn: 'কেবল PNG, JPEG বা WebP ছবি (সর্বোচ্চ ১৮০ কেবি) আপলোড করা যাবে।',
+    };
+  }
+  const cleanPhoto = photoCheck.dataUrl;
 
   if (
     (process.env.NODE_ENV === 'test' || process.env.DESHI_GEE_TEST_MODE === '1') &&
@@ -4257,15 +4451,6 @@ export async function upsertRefillReminder(input: {
   const key = `${cleanOrder}_${cleanPhone}`;
   const existing = await fetchRefillReminder(cleanOrder, cleanPhone);
 
-  if (!existing && input.consentGranted !== true) {
-    return {
-      ok: false,
-      code: 'consent_required',
-      messageEn: 'Explicit opt-in consent is required to enable refill reminders.',
-      messageBn: 'রিফিল রিমাইন্ডার চালু করতে আপনার স্পষ্ট সম্মতি প্রয়োজন।',
-    };
-  }
-
   const validIntervals = [30, 45, 60, 90] as const;
   const intervalDays: 30 | 45 | 60 | 90 =
     input.intervalDays && (validIntervals as readonly number[]).includes(input.intervalDays)
@@ -4276,6 +4461,19 @@ export async function upsertRefillReminder(input: {
       ? input.status
       : existing?.status || 'active';
 
+  if (
+    ((!existing || existing.status === 'opted_out' || existing.consentGranted !== true) &&
+      nextStatus === 'active' &&
+      input.consentGranted !== true)
+  ) {
+    return {
+      ok: false,
+      code: 'consent_required',
+      messageEn: 'Explicit opt-in consent is required to enable refill reminders.',
+      messageBn: 'রিফিল রিমাইন্ডার চালু করতে আপনার স্পষ্ট সম্মতি প্রয়োজন।',
+    };
+  }
+
   const nextReminderAtIso = new Date(Date.now() + intervalDays * 86_400_000).toISOString();
   const payload: Omit<RefillReminderDoc, 'id' | 'createdAt' | 'updatedAt'> = {
     orderNumber: cleanOrder,
@@ -4284,7 +4482,12 @@ export async function upsertRefillReminder(input: {
     weight: tracking.weight,
     intervalDays,
     status: nextStatus,
-    consentGranted: existing ? existing.consentGranted : true,
+    consentGranted:
+      nextStatus === 'opted_out'
+        ? false
+        : input.consentGranted === true
+          ? true
+          : Boolean(existing?.consentGranted),
     nextReminderAtIso,
   };
 
@@ -4391,7 +4594,6 @@ export async function buildVerifiedReorderPayload(
   ok: boolean;
   code?: string;
   orderNumber?: string;
-  qty250g?: number;
   qty500g?: number;
   qty1kg?: number;
   subtotalBdt?: number;
@@ -4427,34 +4629,27 @@ export async function buildVerifiedReorderPayload(
     };
   }
 
-  const req250 = Number(tracking.qty250g ?? (tracking.weight === '250g' ? tracking.qty : 0));
   const req500 = Number(tracking.qty500g ?? (tracking.weight === '500g' ? tracking.qty : 0));
   const req1k = Number(tracking.qty1kg ?? (tracking.weight === '1kg' ? tracking.qty : 0));
 
-  const qty250g = Math.max(0, Math.min(req250, settings.stock250g));
   const qty500g = Math.max(0, Math.min(req500, settings.stock500g));
   const qty1kg = Math.max(0, Math.min(req1k, settings.stock1kg));
 
-  if (qty250g + qty500g + qty1kg === 0) {
+  if (qty500g + qty1kg === 0) {
     return {
       ok: false,
       code: 'out_of_stock',
       orderNumber: cleanOrder,
-      messageEn: 'Sorry, all jar sizes from that previous order are currently out of stock.',
-      messageBn: 'দুঃখিত, আগের অর্ডারের জার সাইজগুলো বর্তমানে স্টকে নেই।',
+      messageEn: 'Sorry, the jar sizes from that previous order are currently unavailable or out of stock.',
+      messageBn: 'দুঃখিত, আগের অর্ডারের জার সাইজগুলো বর্তমানে পাওয়া যাচ্ছে না বা স্টকে নেই।',
     };
   }
 
-  const adjustedForStock = qty250g !== req250 || qty500g !== req500 || qty1kg !== req1k;
-  const subtotalBdt =
-    qty250g * settings.price250g + qty500g * settings.price500g + qty1kg * settings.price1kg;
+  const adjustedForStock = qty500g !== req500 || qty1kg !== req1k;
+  const subtotalBdt = qty500g * settings.price500g + qty1kg * settings.price1kg;
 
   const parts: string[] = [];
   const summaryParts: string[] = [];
-  if (qty250g > 0) {
-    parts.push(`250g:${qty250g}`);
-    summaryParts.push(`${qty250g}x 250g`);
-  }
   if (qty500g > 0) {
     parts.push(`500g:${qty500g}`);
     summaryParts.push(`${qty500g}x 500g`);
@@ -4471,7 +4666,6 @@ export async function buildVerifiedReorderPayload(
   return {
     ok: true,
     orderNumber: cleanOrder,
-    qty250g,
     qty500g,
     qty1kg,
     subtotalBdt,
@@ -4673,13 +4867,14 @@ export async function dispatchDueRefillReminders(options?: {
         existing.nextReminderAtIso = nextReminderAtIso;
         existing.updatedAt = nowIso;
       }
-    } else if (options?.adminIdToken) {
+    } else {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (options?.adminIdToken) {
+        headers.Authorization = `Bearer ${options.adminIdToken}`;
+      }
       const res = await firestoreCommitFetch({
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${options.adminIdToken}`,
-        },
+        headers,
         body: JSON.stringify({
           writes: [
             {
@@ -5079,7 +5274,8 @@ export async function upsertMarketingConsent(input: {
 }
 
 export async function fetchAdminMarketingConsents(
-  adminIdToken?: string
+  adminIdToken?: string,
+  options?: { allowServerAdminSdk?: boolean }
 ): Promise<MarketingConsentDoc[]> {
   if (
     (process.env.NODE_ENV === 'test' || process.env.DESHI_GEE_TEST_MODE === '1') &&
@@ -5089,7 +5285,7 @@ export async function fetchAdminMarketingConsents(
       globalFirestoreTestHooks.__deshiGeeChannelMemoryState.marketingConsents.values()
     ).sort((a, b) => b.consentTimestampIso.localeCompare(a.consentTimestampIso));
   }
-  if (!adminIdToken) return [];
+  if (!adminIdToken && !options?.allowServerAdminSdk) return [];
   try {
     const rows = await fetchFsCollectionList('marketing_consents', 200, adminIdToken);
     return (rows as unknown as MarketingConsentDoc[]).sort((a, b) =>
@@ -5114,21 +5310,21 @@ export async function fetchPhase5AttributionAnalyticsSnapshot(
   if (isTestMem && globalFirestoreTestHooks.__deshiGeeChannelMemoryState?.enabled) {
     logs = globalFirestoreTestHooks.__deshiGeeChannelMemoryState.chatLogs;
   } else if (adminIdToken) {
-    const rows = await fetchFsCollectionList('chatbot_logs', 200, adminIdToken).catch(() => []);
+    const rows = await fetchFsCollectionList('chatbot_logs', 1000, adminIdToken).catch(() => []);
     logs = rows as unknown as ChatbotLogRecord[];
   }
 
   if (isTestMem && globalFirestoreTestHooks.__deshiGeeDraftMemoryMap) {
     drafts = Array.from(globalFirestoreTestHooks.__deshiGeeDraftMemoryMap.values());
   } else if (adminIdToken) {
-    const rows = await fetchFsCollectionList('order_drafts', 200, adminIdToken).catch(() => []);
+    const rows = await fetchFsCollectionList('order_drafts', 1000, adminIdToken).catch(() => []);
     drafts = rows as unknown as OrderDraftDoc[];
   }
 
   if (isTestMem && globalFirestoreTestHooks.__deshiGeeOrderMemoryState?.enabled) {
     orders = Array.from(globalFirestoreTestHooks.__deshiGeeOrderMemoryState.orders.values());
   } else if (adminIdToken) {
-    const rows = await fetchFsCollectionList('orders', 200, adminIdToken).catch(() => []);
+    const rows = await fetchFsCollectionList('orders', 1000, adminIdToken).catch(() => []);
     orders = rows as unknown as OrderRecord[];
   }
 
@@ -5184,6 +5380,7 @@ export async function dispatchConsentRetentionCampaign(options: {
   dryRun?: boolean;
   now?: Date;
   adminIdToken?: string;
+  allowServerAdminSdk?: boolean;
 }): Promise<RetentionCampaignSummary> {
   const now = options.now ?? new Date();
   const nowIso = now.toISOString();
@@ -5191,21 +5388,24 @@ export async function dispatchConsentRetentionCampaign(options: {
   const channel = options.channel || 'whatsapp';
   const quietNow = isWithinDhakaQuietHours(now);
   const isTestMem = process.env.NODE_ENV === 'test' || process.env.DESHI_GEE_TEST_MODE === '1';
+  const canReadServerCollections = Boolean(options.adminIdToken || options.allowServerAdminSdk);
 
   const [consents, orders, drafts] = await Promise.all([
-    fetchAdminMarketingConsents(options.adminIdToken),
+    fetchAdminMarketingConsents(options.adminIdToken, {
+      allowServerAdminSdk: options.allowServerAdminSdk,
+    }),
     isTestMem && globalFirestoreTestHooks.__deshiGeeOrderMemoryState?.enabled
       ? Promise.resolve(
           Array.from(globalFirestoreTestHooks.__deshiGeeOrderMemoryState.orders.values())
         )
-      : options.adminIdToken
+      : canReadServerCollections
         ? (fetchFsCollectionList('orders', 200, options.adminIdToken).catch(
             () => []
           ) as Promise<unknown> as Promise<OrderRecord[]>)
         : Promise.resolve([] as OrderRecord[]),
     isTestMem && globalFirestoreTestHooks.__deshiGeeDraftMemoryMap
       ? Promise.resolve(Array.from(globalFirestoreTestHooks.__deshiGeeDraftMemoryMap.values()))
-      : options.adminIdToken
+      : canReadServerCollections
         ? (fetchFsCollectionList('order_drafts', 200, options.adminIdToken).catch(
             () => []
           ) as Promise<unknown> as Promise<OrderDraftDoc[]>)
@@ -5396,24 +5596,28 @@ export async function dispatchConsentRetentionCampaign(options: {
         status = 'failed';
         detail = smsRes.detail;
       }
-    } else if (
-      channel === 'email' &&
-      directMessaging.anyDirectEmail &&
-      process.env.OWNER_NOTIFICATION_EMAIL
-    ) {
-      const emailRes = await sendDirectEmail({
-        toEmail: process.env.OWNER_NOTIFICATION_EMAIL,
-        subject: `Deshi Gee Retention (${options.segment}) — ${target.customerName}`,
-        text: `${target.messageBn}\n\n${target.messageEn}\nPhone: ${target.phone}`,
-      });
-      notificationLogs.unshift(emailRes);
-      if (notificationLogs.length > 50) notificationLogs.pop();
-      if (emailRes.status === 'sent') {
-        status = 'dispatched';
-        detail = emailRes.detail;
+    } else if (channel === 'email' && directMessaging.anyDirectEmail) {
+      const customerEmail = String(
+        (target.subscriber as { email?: string } | undefined)?.email || ''
+      ).trim();
+      if (customerEmail && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(customerEmail)) {
+        const emailRes = await sendDirectEmail({
+          toEmail: customerEmail,
+          subject: `Deshi Gee — ${options.segment === 'abandoned_drafts' ? 'Complete Your Order' : 'Fresh Batch Update'}`,
+          text: `${target.messageBn}\n\n${target.messageEn}`,
+          orderNumber: target.draftId,
+        });
+        notificationLogs.unshift(emailRes);
+        if (notificationLogs.length > 50) notificationLogs.pop();
+        if (emailRes.status === 'sent') {
+          status = 'dispatched';
+          detail = emailRes.detail;
+        } else {
+          status = 'failed';
+          detail = emailRes.detail;
+        }
       } else {
-        status = 'failed';
-        detail = emailRes.detail;
+        detail = 'Customer email address unavailable on consent record; skipped sending email.';
       }
     }
 
@@ -5451,13 +5655,16 @@ export async function dispatchConsentRetentionCampaign(options: {
           updatedAt: nowIso,
         });
       }
-    } else if (options.adminIdToken && target.subscriber) {
+    } else if ((options.adminIdToken || options.allowServerAdminSdk) && target.subscriber) {
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+      };
+      if (options.adminIdToken) {
+        headers.Authorization = `Bearer ${options.adminIdToken}`;
+      }
       await firestoreCommitFetch({
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${options.adminIdToken}`,
-        },
+        headers,
         body: JSON.stringify({
           writes: [
             {
@@ -5661,6 +5868,7 @@ export async function fetchServerOrderForPaymentValidation(
   totalBdt: number;
   phone?: string;
   status: string;
+  paymentMethod?: string;
   paymentStatus: string;
   consignmentId?: string;
   courierPartner?: string;
@@ -5682,6 +5890,7 @@ export async function fetchServerOrderForPaymentValidation(
         totalBdt: order.totalBdt,
         phone: order.phone,
         status: order.status,
+        paymentMethod: order.paymentMethod,
         paymentStatus: order.paymentStatus,
         consignmentId: order.consignmentId,
         courierPartner: order.courierPartner,
@@ -5695,6 +5904,7 @@ export async function fetchServerOrderForPaymentValidation(
           totalBdt: tr.totalBdt,
           phone: cleanPhone,
           status: tr.status,
+          paymentMethod: tr.paymentMethod,
           paymentStatus: tr.paymentStatus,
           consignmentId: tr.consignmentId,
           courierPartner: tr.courierPartner,
@@ -5709,6 +5919,7 @@ export async function fetchServerOrderForPaymentValidation(
           totalBdt: tr.totalBdt,
           phone: suffixPhone,
           status: tr.status,
+          paymentMethod: tr.paymentMethod,
           paymentStatus: tr.paymentStatus,
           consignmentId: tr.consignmentId,
           courierPartner: tr.courierPartner,
@@ -5726,6 +5937,7 @@ export async function fetchServerOrderForPaymentValidation(
         totalBdt: tr.totalBdt,
         phone: cleanPhone,
         status: tr.status,
+        paymentMethod: tr.paymentMethod,
         paymentStatus: tr.paymentStatus,
         consignmentId: tr.consignmentId,
         courierPartner: tr.courierPartner,
@@ -5741,6 +5953,7 @@ export async function fetchServerOrderForPaymentValidation(
       totalBdt: orderData.totalBdt,
       phone: typeof orderData.phone === 'string' ? orderData.phone : undefined,
       status: String(orderData.status || 'pending'),
+      paymentMethod: typeof orderData.paymentMethod === 'string' ? orderData.paymentMethod : undefined,
       paymentStatus: String(orderData.paymentStatus || 'pending'),
       consignmentId: typeof orderData.consignmentId === 'string' ? orderData.consignmentId : undefined,
       courierPartner: typeof orderData.courierPartner === 'string' ? orderData.courierPartner : undefined,
@@ -5868,6 +6081,16 @@ export async function applyValidatedCourierStatusToOrder(input: {
     if (order.status === 'delivered' && input.nextStatus !== 'delivered') {
       return { ok: false, detail: 'terminal_delivered_locked' };
     }
+    if (order.status === 'cancelled' && input.nextStatus !== 'cancelled') {
+      return { ok: false, detail: 'terminal_cancelled_locked' };
+    }
+    const shouldRestoreStock =
+      input.nextStatus === 'cancelled' && cancellationRestoresStock(order.status as OrderStatus);
+    if (shouldRestoreStock && globalFirestoreTestHooks.__deshiGeeTestStoreSettings) {
+      const inv = globalFirestoreTestHooks.__deshiGeeTestStoreSettings;
+      inv.stock500g = Math.max(0, Number(inv.stock500g || 0) + Number(order.qty500g || 0));
+      inv.stock1kg = Math.max(0, Number(inv.stock1kg || 0) + Number(order.qty1kg || 0));
+    }
     order.status = input.nextStatus;
     order.courierPartner = input.courierPartner;
     if (input.consignmentId) {
@@ -5876,9 +6099,10 @@ export async function applyValidatedCourierStatusToOrder(input: {
     order.updatedAt = Date.now();
     mem.orders.set(cleanOrder, order);
 
+    const trackingStatus = customerFacingStatus(input.nextStatus);
     for (const [key, tr] of mem.tracking.entries()) {
       if (tr.orderNumber === cleanOrder) {
-        tr.status = input.nextStatus;
+        tr.status = trackingStatus;
         tr.courierPartner = input.courierPartner;
         if (input.consignmentId) {
           tr.consignmentId = input.consignmentId;
@@ -5891,6 +6115,24 @@ export async function applyValidatedCourierStatusToOrder(input: {
   }
 
   try {
+    const orderMeta = await fetchFsGetWithMeta(`orders/${encodeURIComponent(cleanOrder)}`);
+    if (!orderMeta?.data) {
+      return { ok: false, detail: 'order_not_found' };
+    }
+    const currentOrderStatus = String(orderMeta.data.status || '').trim().toLowerCase();
+    if (currentOrderStatus === 'delivered' && input.nextStatus !== 'delivered') {
+      return { ok: false, detail: 'terminal_delivered_locked' };
+    }
+    if (currentOrderStatus === 'cancelled' && input.nextStatus !== 'cancelled') {
+      return { ok: false, detail: 'terminal_cancelled_locked' };
+    }
+
+    const shouldRestoreStock =
+      input.nextStatus === 'cancelled' && cancellationRestoresStock(currentOrderStatus as OrderStatus);
+    const storeMeta = shouldRestoreStock
+      ? await fetchFsGetWithMeta('store_settings/main').catch(() => null)
+      : null;
+
     const updateFields: Record<string, unknown> = {
       status: input.nextStatus,
       courierPartner: input.courierPartner,
@@ -5901,6 +6143,11 @@ export async function applyValidatedCourierStatusToOrder(input: {
       fieldPaths.push('consignmentId');
     }
 
+    const trackingFields: Record<string, unknown> = {
+      ...updateFields,
+      status: customerFacingStatus(input.nextStatus),
+    };
+
     const writes: unknown[] = [
       {
         update: {
@@ -5909,7 +6156,9 @@ export async function applyValidatedCourierStatusToOrder(input: {
         },
         updateMask: { fieldPaths },
         updateTransforms: [{ fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }],
-        currentDocument: { exists: true },
+        currentDocument: orderMeta.updateTime
+          ? { updateTime: orderMeta.updateTime }
+          : { exists: true },
       },
     ];
 
@@ -5917,12 +6166,42 @@ export async function applyValidatedCourierStatusToOrder(input: {
       writes.push({
         update: {
           name: docName('order_tracking', `${cleanOrder}_${cleanPhone}`),
-          fields: encodeFsFields(updateFields),
+          fields: encodeFsFields(trackingFields),
         },
         updateMask: { fieldPaths },
         updateTransforms: [{ fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }],
         currentDocument: { exists: true },
       });
+    }
+
+    let stockRestored = false;
+    if (shouldRestoreStock && storeMeta?.data) {
+      let q500 = Number(orderMeta.data.qty500g) || 0;
+      let q1k = Number(orderMeta.data.qty1kg) || 0;
+      if (q500 === 0 && q1k === 0) {
+        const legacyQty = Math.max(0, Number(orderMeta.data.qty) || 0);
+        if (orderMeta.data.weight === '500g') q500 = legacyQty;
+        else if (orderMeta.data.weight === '1kg') q1k = legacyQty;
+      }
+      if (q500 > 0 || q1k > 0) {
+        const cur500 = Number(storeMeta.data.stock500g ?? DEFAULT_STORE_SETTINGS.stock500g);
+        const cur1k = Number(storeMeta.data.stock1kg ?? DEFAULT_STORE_SETTINGS.stock1kg);
+        writes.push({
+          update: {
+            name: docName('store_settings', 'main'),
+            fields: encodeFsFields({
+              stock500g: cur500 + q500,
+              stock1kg: cur1k + q1k,
+            }),
+          },
+          updateMask: { fieldPaths: ['stock500g', 'stock1kg'] },
+          updateTransforms: [{ fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }],
+          currentDocument: storeMeta.updateTime
+            ? { updateTime: storeMeta.updateTime }
+            : { exists: true },
+        });
+        stockRestored = true;
+      }
     }
 
     const res = await firestoreCommitFetch(
@@ -5934,6 +6213,9 @@ export async function applyValidatedCourierStatusToOrder(input: {
       },
       'apply_validated_courier_status'
     );
+    if (res.ok && stockRestored) {
+      clearServerStoreSettingsCache();
+    }
     if (!res.ok) {
       return { ok: false, detail: `firestore_commit_failed_${res.status}` };
     }

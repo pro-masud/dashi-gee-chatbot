@@ -11,8 +11,12 @@ import {
   verifyCourierWebhookAuth,
 } from '../../../../src/lib/integrations/courierApi';
 import { dispatchWebhookWithRetry, notificationLogs } from '../../../../src/lib/serverState';
+import { scheduleAfterResponse } from '../../../../src/lib/server/afterResponse';
 
 export const dynamic = 'force-dynamic';
+
+const MAX_COURIER_WEBHOOK_BYTES = 128 * 1024;
+const NO_STORE = { 'Cache-Control': 'no-store' } as const;
 
 export async function POST(request: Request) {
   const ipHash = hashIdentifier(`courier_wh_ip:${extractClientIp(request)}`);
@@ -20,11 +24,25 @@ export async function POST(request: Request) {
   if (!ipLimit.allowed) {
     return NextResponse.json(
       { ok: false, code: 'rate_limited', error: 'Too many courier webhook requests.' },
-      { status: 429, headers: { 'Retry-After': String(Math.max(15, ipLimit.retryAfterSec)) } }
+      { status: 429, headers: { ...NO_STORE, 'Retry-After': String(Math.max(15, ipLimit.retryAfterSec)) } }
+    );
+  }
+
+  const contentLen = Number(request.headers.get('content-length') || 0);
+  if (Number.isFinite(contentLen) && contentLen > MAX_COURIER_WEBHOOK_BYTES) {
+    return NextResponse.json(
+      { ok: false, error: 'Webhook payload exceeds size limit.' },
+      { status: 413, headers: NO_STORE }
     );
   }
 
   const rawBody = await request.text().catch(() => '');
+  if (Buffer.byteLength(rawBody, 'utf8') > MAX_COURIER_WEBHOOK_BYTES) {
+    return NextResponse.json(
+      { ok: false, error: 'Webhook payload exceeds size limit.' },
+      { status: 413, headers: NO_STORE }
+    );
+  }
   const authCheck = verifyCourierWebhookAuth({
     rawBody,
     signatureHeader:
@@ -37,15 +55,19 @@ export async function POST(request: Request) {
   if (!authCheck.ok) {
     return NextResponse.json(
       { ok: false, error: authCheck.reason || 'Unauthorized courier webhook.' },
-      { status: authCheck.reason === 'courier_webhook_secret_unconfigured' ? 503 : 401 }
+      { status: authCheck.reason === 'courier_webhook_secret_unconfigured' ? 503 : 401, headers: NO_STORE }
     );
   }
 
   let payload: Record<string, unknown> = {};
   try {
-    payload = JSON.parse(rawBody || '{}') as Record<string, unknown>;
+    const parsed = JSON.parse(rawBody || '{}');
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return NextResponse.json({ ok: false, error: 'Invalid JSON object body.' }, { status: 400, headers: NO_STORE });
+    }
+    payload = parsed as Record<string, unknown>;
   } catch {
-    return NextResponse.json({ ok: false, error: 'Malformed JSON body.' }, { status: 400 });
+    return NextResponse.json({ ok: false, error: 'Malformed JSON body.' }, { status: 400, headers: NO_STORE });
   }
 
   const url = new URL(request.url);
@@ -54,17 +76,32 @@ export async function POST(request: Request) {
   if (!event || !/^DG-\d{4,8}$/.test(event.orderNumber)) {
     return NextResponse.json(
       { ok: false, error: 'Valid Deshi Gee invoice/orderNumber and status are required.' },
-      { status: 400 }
+      { status: 400, headers: NO_STORE }
     );
   }
 
   const provider =
     event.partner === 'pathao' || event.partner === 'redx' ? event.partner : 'steadfast';
 
-  // S0-07: Validate server-side order & consignment match BEFORE applying any status transition.
+  // S0-07: Validate server-side order & consignment match BEFORE recording or applying any status transition.
   const serverOrder = await fetchServerOrderForPaymentValidation(event.orderNumber);
+  if (!serverOrder) {
+    return NextResponse.json(
+      {
+        ok: true,
+        duplicate: false,
+        partner: provider,
+        orderNumber: event.orderNumber,
+        consignmentId: event.consignmentId,
+        rawStatus: event.rawStatus,
+        mappedOrderStatus: event.mappedOrderStatus,
+        orderStatusUpdated: false,
+        statusUpdateDetail: 'order_lookup_requires_admin_sdk_or_missing',
+      },
+      { status: 200, headers: NO_STORE }
+    );
+  }
   if (
-    serverOrder &&
     serverOrder.consignmentId &&
     event.consignmentId &&
     String(serverOrder.consignmentId).trim() !== String(event.consignmentId).trim()
@@ -75,7 +112,7 @@ export async function POST(request: Request) {
         code: 'consignment_mismatch',
         error: 'Webhook consignment ID does not match the booked consignment for this order.',
       },
-      { status: 409 }
+      { status: 409, headers: NO_STORE }
     );
   }
 
@@ -93,7 +130,7 @@ export async function POST(request: Request) {
 
   let orderStatusUpdated = false;
   let statusUpdateDetail = 'no_status_transition_mapped';
-  if (!recorded.duplicate && event.mappedOrderStatus && serverOrder) {
+  if (!recorded.duplicate && event.mappedOrderStatus) {
     const applied = await applyValidatedCourierStatusToOrder({
       orderNumber: event.orderNumber,
       phone: serverOrder.phone,
@@ -104,28 +141,29 @@ export async function POST(request: Request) {
     });
     orderStatusUpdated = applied.ok;
     statusUpdateDetail = applied.detail;
-  } else if (!serverOrder) {
-    statusUpdateDetail = 'order_lookup_requires_admin_sdk_or_missing';
   }
 
   if (!recorded.duplicate && process.env.OWNER_WEBHOOK_URL) {
-    const alert = await dispatchWebhookWithRetry(
-      process.env.OWNER_WEBHOOK_URL,
-      `courier_webhook_${provider}`,
-      {
-        event: 'courier_status_update',
-        partner: provider,
-        orderNumber: event.orderNumber,
-        consignmentId: event.consignmentId,
-        rawStatus: event.rawStatus,
-        mappedOrderStatus: event.mappedOrderStatus,
-        orderStatusUpdated,
-        trackingMessage: event.trackingMessage,
-      },
-      1
-    );
-    notificationLogs.unshift(alert);
-    if (notificationLogs.length > 50) notificationLogs.pop();
+    const ownerWebhookUrl = process.env.OWNER_WEBHOOK_URL;
+    await scheduleAfterResponse(async () => {
+      const alert = await dispatchWebhookWithRetry(
+        ownerWebhookUrl,
+        `courier_webhook_${provider}`,
+        {
+          event: 'courier_status_update',
+          partner: provider,
+          orderNumber: event.orderNumber,
+          consignmentId: event.consignmentId,
+          rawStatus: event.rawStatus,
+          mappedOrderStatus: event.mappedOrderStatus,
+          orderStatusUpdated,
+          trackingMessage: event.trackingMessage,
+        },
+        1
+      );
+      notificationLogs.unshift(alert);
+      if (notificationLogs.length > 50) notificationLogs.pop();
+    });
   }
 
   return NextResponse.json(
@@ -140,6 +178,6 @@ export async function POST(request: Request) {
       orderStatusUpdated,
       statusUpdateDetail,
     },
-    { status: 200 }
+    { status: 200, headers: NO_STORE }
   );
 }

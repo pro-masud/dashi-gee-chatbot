@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from 'crypto';
+import { createHash, createHmac, timingSafeEqual } from 'crypto';
 import type { CourierPartner, OrderStatus } from '../storeTypes';
 import { normalizeBangladeshPhone } from '../chatbot/orderToken';
 import { isSafeCourierTrackingUrl } from '../server/requestSecurity';
@@ -134,12 +134,12 @@ export function verifyCourierWebhookAuth(params: {
     return { ok: false, reason: 'courier_webhook_secret_unconfigured' };
   }
 
-  // Support either HMAC-SHA256 signature header (sha256=<hex> or <hex>) OR direct shared secret header
+  // Support either HMAC-SHA256 signature header (sha256=<hex> or <hex>, case-insensitive) OR direct shared secret header
   const sigRaw = String(params.signatureHeader || '').trim();
   if (sigRaw) {
-    const providedHex = sigRaw.startsWith('sha256=') ? sigRaw.slice(7).trim() : sigRaw;
+    const providedHex = (/^sha256=/i.test(sigRaw) ? sigRaw.slice(7).trim() : sigRaw).toLowerCase();
     const expectedHex = createHmac('sha256', secret).update(params.rawBody).digest('hex');
-    if (providedHex.length === expectedHex.length) {
+    if (/^[a-f0-9]{64}$/.test(providedHex)) {
       try {
         if (timingSafeEqual(Buffer.from(providedHex, 'utf8'), Buffer.from(expectedHex, 'utf8'))) {
           return { ok: true };
@@ -258,10 +258,16 @@ export function normalizeCourierWebhookPayload(
     .trim()
     .slice(0, 220);
 
+  const deterministicDigest = createHash('sha256')
+    .update(
+      `${partner}|${orderNumber}|${consignmentId}|${rawStatus}|${String(payload.updated_at || '')}|${trackingMessage}`
+    )
+    .digest('hex')
+    .slice(0, 16);
   const eventIdSource = String(
     payload.event_id ||
       payload.notification_id ||
-      `${partner}_${orderNumber || consignmentId}_${rawStatus}_${payload.updated_at || Date.now()}`
+      `${partner}_${orderNumber || consignmentId}_${rawStatus}_${payload.updated_at || deterministicDigest}`
   );
   const eventId = eventIdSource.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 110);
 
@@ -350,6 +356,7 @@ export async function bookCourierParcel(
     try {
       const res = await fetch('https://portal.packzy.com/api/v1/create_order', {
         method: 'POST',
+        signal: AbortSignal.timeout(12_000),
         headers: {
           'Content-Type': 'application/json',
           'Api-Key': (process.env.STEADFAST_API_KEY || '').trim(),
@@ -433,6 +440,7 @@ export async function bookCourierParcel(
     try {
       const tokenRes = await fetch(`${baseUrl}/aladdin/api/v1/issue-token`, {
         method: 'POST',
+        signal: AbortSignal.timeout(12_000),
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({
           client_id: (process.env.PATHAO_CLIENT_ID || '').trim(),
@@ -458,6 +466,7 @@ export async function bookCourierParcel(
       const weightKg = Math.max(0.5, Number((req.weightGrams / 1000).toFixed(2)));
       const orderRes = await fetch(`${baseUrl}/aladdin/api/v1/orders`, {
         method: 'POST',
+        signal: AbortSignal.timeout(12_000),
         headers: {
           'Content-Type': 'application/json',
           Accept: 'application/json',
@@ -549,6 +558,7 @@ export async function bookCourierParcel(
   try {
     const res = await fetch(`${redxBase}/v1.0.0-beta/parcel`, {
       method: 'POST',
+      signal: AbortSignal.timeout(12_000),
       headers: {
         'Content-Type': 'application/json',
         'API-ACCESS-TOKEN': `Bearer ${(process.env.REDX_API_TOKEN || '').trim()}`,

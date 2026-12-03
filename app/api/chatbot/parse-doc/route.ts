@@ -4,6 +4,10 @@ import { extractText } from 'unpdf';
 import { verifyServerAdminToken } from '../../../../src/lib/chatbot/firestoreRest';
 import { buildOverlappingChunks } from '../../../../src/lib/chatbot/hybridRag';
 import { sanitizeUserText } from '../../../../src/lib/chatbot/security';
+import { isAdminAuthUnavailableReason } from '../../../../src/lib/server/adminApi';
+import { verifySameOriginAndCsrf } from '../../../../src/lib/server/requestSecurity';
+
+const NO_STORE = { 'Cache-Control': 'no-store' } as const;
 
 const MAX_FILE_BYTES = 4 * 1024 * 1024; // 4 MB
 
@@ -60,7 +64,12 @@ function normalizeCsvToStructuredRows(csvRaw: string): string {
     for (let i = 0; i < line.length; i++) {
       const ch = line[i];
       if (ch === '"') {
-        inQuotes = !inQuotes;
+        if (inQuotes && line[i + 1] === '"') {
+          cur += '"';
+          i += 1;
+        } else {
+          inQuotes = !inQuotes;
+        }
       } else if (ch === ',' && !inQuotes) {
         cells.push(cur.trim());
         cur = '';
@@ -78,8 +87,11 @@ function normalizeCsvToStructuredRows(csvRaw: string): string {
   for (let r = 1; r < lines.length; r++) {
     const vals = parseCsvRow(lines[r]);
     const pairs = headers
-      .map((h, idx) => `${h}: ${vals[idx] ?? ''}`)
-      .filter((p) => !p.endsWith(': '));
+      .map((h, idx) => {
+        const cleanVal = String(vals[idx] ?? '').trim();
+        return cleanVal ? `${h}: ${cleanVal}` : '';
+      })
+      .filter(Boolean);
     if (pairs.length > 0) {
       rows.push(`Entry ${r}: ${pairs.join(' | ')}`);
     }
@@ -87,14 +99,39 @@ function normalizeCsvToStructuredRows(csvRaw: string): string {
   return rows.join('\n\n') || csvRaw;
 }
 
+function hasDocxPackageStructure(buf: Uint8Array): boolean {
+  if (!hasZipMagicBytes(buf)) return false;
+  // Uncompressed ZIP central directory / local file headers store ASCII entry names
+  const ascii = new TextDecoder('latin1').decode(buf);
+  return ascii.includes('word/document.xml') || ascii.includes('[Content_Types].xml');
+}
+
 export async function POST(request: Request) {
-  if (request.headers.get('x-requested-with') !== 'DeshiGeeStorefront') {
-    return Response.json({ error: 'Invalid request origin header.' }, { status: 403 });
+  const csrf = verifySameOriginAndCsrf(request);
+  if (!csrf.ok) {
+    return Response.json(
+      { error: 'Invalid request origin header.', code: csrf.reason },
+      { status: 403, headers: NO_STORE }
+    );
   }
 
   const adminCheck = await verifyServerAdminToken(request.headers.get('authorization'));
   if (!adminCheck.ok) {
-    return Response.json({ error: 'Admin authentication required.' }, { status: 401 });
+    if (isAdminAuthUnavailableReason(adminCheck.reason)) {
+      return Response.json(
+        { ok: false, code: 'admin_sdk_unavailable', error: 'Server database access is unavailable.' },
+        { status: 503, headers: NO_STORE }
+      );
+    }
+    return Response.json({ error: 'Admin authentication required.' }, { status: 401, headers: NO_STORE });
+  }
+
+  const contentLen = Number(request.headers.get('content-length') || 0);
+  if (Number.isFinite(contentLen) && contentLen > MAX_FILE_BYTES + 128 * 1024) {
+    return Response.json(
+      { error: 'Uploaded file exceeds maximum allowed 4 MB limit.' },
+      { status: 413, headers: NO_STORE }
+    );
   }
 
   try {
@@ -141,7 +178,12 @@ export async function POST(request: Request) {
       const parsed = await extractText(uint8, { mergePages: true });
       rawText = String(parsed.text || '');
     } else if (ext === 'docx') {
-      if (!hasZipMagicBytes(uint8)) {
+      const validDocxMime =
+        !declaredMime ||
+        declaredMime.includes('wordprocessingml') ||
+        declaredMime.includes('zip') ||
+        declaredMime === 'application/octet-stream';
+      if (!validDocxMime || !hasDocxPackageStructure(uint8)) {
         return Response.json(
           { error: 'File signature does not match a valid DOCX document.' },
           { status: 400 }
@@ -182,16 +224,19 @@ export async function POST(request: Request) {
     const contentHash = createHash('sha256').update(cleanContent).digest('hex').slice(0, 24);
     const chunks = buildOverlappingChunks(cleanContent);
 
-    return Response.json({
-      ok: true,
-      fileName: safeFileName,
-      sourceType,
-      content: cleanContent,
-      contentHash,
-      chunkCount: Math.max(1, chunks.length),
-      chunks,
-      charCount: cleanContent.length,
-    });
+    return Response.json(
+      {
+        ok: true,
+        fileName: safeFileName,
+        sourceType,
+        content: cleanContent,
+        contentHash,
+        chunkCount: Math.max(1, chunks.length),
+        chunks,
+        charCount: cleanContent.length,
+      },
+      { headers: NO_STORE }
+    );
   } catch (err) {
     return Response.json(
       {
@@ -200,7 +245,7 @@ export async function POST(request: Request) {
             ? `Failed to extract text: ${err.message.slice(0, 120)}`
             : 'Failed to parse uploaded document.',
       },
-      { status: 500 }
+      { status: 500, headers: NO_STORE }
     );
   }
 }

@@ -1,4 +1,4 @@
-export type WeightKey = '250g' | '500g' | '1kg';
+export type WeightKey = '500g' | '1kg';
 
 export type DeliveryZone = 'dhaka' | 'suburban' | 'nationwide' | 'remote';
 
@@ -43,10 +43,8 @@ export interface StoreSettingsDoc {
   taglineEn: string;
   taglineBn: string;
   originLocation: string;
-  price250g: number;
   price500g: number;
   price1kg: number;
-  stock250g: number;
   stock500g: number;
   stock1kg: number;
   insideDhakaFee: number;
@@ -91,10 +89,8 @@ export const DEFAULT_STORE_SETTINGS: StoreSettingsDoc = {
   taglineEn: 'Pure Pabna cow ghee, wooden-churned to golden danadar.',
   taglineBn: 'পাবনার চারণভূমির দুধে কাঠের বিলোনার সোনালী দানাদার ঘি।',
   originLocation: 'Pabna, Bangladesh',
-  price250g: 0,
   price500g: 0,
   price1kg: 0,
-  stock250g: 0,
   stock500g: 0,
   stock1kg: 0,
   insideDhakaFee: 0,
@@ -198,8 +194,7 @@ export function getConfirmedPriceForWeight(
   weight: WeightKey
 ): number | null {
   if (!settings) return null;
-  const field: keyof StoreSettingsDoc =
-    weight === '250g' ? 'price250g' : weight === '500g' ? 'price500g' : 'price1kg';
+  const field: keyof StoreSettingsDoc = weight === '500g' ? 'price500g' : 'price1kg';
   if (!isStoreFieldConfirmed(settings, field)) return null;
   const price = Number(settings[field] || 0);
   return Number.isFinite(price) && price > 0 ? Math.round(price) : null;
@@ -236,7 +231,6 @@ export function getConfirmedDeliveryFeeForZone(
 export function isStorefrontOrderingReady(settings: StoreSettingsDoc | null | undefined): boolean {
   if (!settings) return false;
   const hasAnyPrice =
-    getConfirmedPriceForWeight(settings, '250g') !== null ||
     getConfirmedPriceForWeight(settings, '500g') !== null ||
     getConfirmedPriceForWeight(settings, '1kg') !== null;
   const hasBaseFee =
@@ -264,7 +258,6 @@ export interface OrderRecord {
   deliveryZone: DeliveryZone;
   weight: WeightKey;
   qty: number;
-  qty250g: number;
   qty500g: number;
   qty1kg: number;
   itemsSummary: string;
@@ -326,7 +319,6 @@ export interface TrackingRecord {
   orderNumber: string;
   weight: WeightKey;
   qty: number;
-  qty250g?: number;
   qty500g?: number;
   qty1kg?: number;
   itemsSummary: string;

@@ -1,6 +1,11 @@
 import { NextResponse } from 'next/server';
 import { verifyServerAdminToken } from '../../../../src/lib/chatbot/firestoreRest';
 import { AdminSdkUnavailableError } from '../../../../src/lib/firebaseAdmin';
+import { isAdminAuthUnavailableReason } from '../../../../src/lib/server/adminApi';
+import {
+  readJsonObjectBody,
+  verifySameOriginIfPresent,
+} from '../../../../src/lib/server/requestSecurity';
 import {
   isGeminiApiKeyConfigured,
   isOrderTokenSecretConfigured,
@@ -80,7 +85,7 @@ function getFullIntegrationReadiness(chatIdsOverride?: string) {
       redxLiveMode: String(process.env.REDX_IS_LIVE || '').toLowerCase() === 'true',
       hasPathaoLocationMap: String(process.env.PATHAO_CITY_ZONE_MAP_JSON || '').trim().length > 2,
       hasRedxAreaMap: String(process.env.REDX_AREA_ID_MAP_JSON || '').trim().length > 2,
-      webhookPath: '/api/couriers/webhook',
+      webhookPath: '/api/courier/webhook',
     },
     messaging: {
       ...getMessagingGatewayReadiness(),
@@ -115,6 +120,15 @@ async function authorizeAdmin(request: Request) {
   }
   const admin = await verifyServerAdminToken(authHeader);
   if (!admin.ok) {
+    if (isAdminAuthUnavailableReason(admin.reason)) {
+      return {
+        ok: false as const,
+        response: NextResponse.json(
+          { ok: false, code: 'admin_sdk_unavailable', error: 'Server database access is unavailable.' },
+          { status: 503, headers: { 'Cache-Control': 'no-store' } }
+        ),
+      };
+    }
     return {
       ok: false as const,
       response: NextResponse.json(
@@ -167,20 +181,27 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const auth = await authorizeAdmin(request);
-  if (!auth.ok) return auth.response;
-
-  let body: Record<string, unknown>;
-  try {
-    body = (await request.json()) as Record<string, unknown>;
-  } catch {
+  const originCheck = verifySameOriginIfPresent(request);
+  if (!originCheck.ok) {
     return NextResponse.json(
-      { ok: false, code: 'invalid_json', error: 'Malformed JSON body.' },
-      { status: 400, headers: { 'Cache-Control': 'no-store' } }
+      { ok: false, code: originCheck.reason || 'cross_origin_rejected', error: 'Invalid request origin header.' },
+      { status: 403, headers: { 'Cache-Control': 'no-store' } }
     );
   }
 
-  if (!body || typeof body !== 'object' || (!body.settings && !body.rules)) {
+  const auth = await authorizeAdmin(request);
+  if (!auth.ok) return auth.response;
+
+  const parsedBody = await readJsonObjectBody(request);
+  if (!parsedBody.ok) {
+    return NextResponse.json(
+      { ok: false, code: parsedBody.code, error: parsedBody.error },
+      { status: parsedBody.status, headers: { 'Cache-Control': 'no-store' } }
+    );
+  }
+  const body = parsedBody.body;
+
+  if (!body.settings && !body.rules) {
     return NextResponse.json(
       {
         ok: false,
@@ -205,9 +226,9 @@ export async function POST(request: Request) {
       );
     }
     const rawSettings = body.settings as Record<string, unknown>;
-    settingsPatch = {};
+    const partialSettings: Record<string, unknown> = {};
 
-    if (rawSettings.telegram && typeof rawSettings.telegram === 'object') {
+    if (rawSettings.telegram && typeof rawSettings.telegram === 'object' && !Array.isArray(rawSettings.telegram)) {
       const tg = rawSettings.telegram as Record<string, unknown>;
       const chatIdsOverride =
         typeof tg.chatIdsOverride === 'string'
@@ -230,22 +251,19 @@ export async function POST(request: Request) {
           { status: 400, headers: { 'Cache-Control': 'no-store' } }
         );
       }
-      settingsPatch.telegram = {
-        ...DEFAULT_INTEGRATION_SETTINGS.telegram,
+      partialSettings.telegram = {
         ...(typeof tg.enabled === 'boolean' ? { enabled: tg.enabled } : {}),
         ...(chatIdsOverride !== undefined ? { chatIdsOverride } : {}),
       };
     }
 
-    if (rawSettings.discord && typeof rawSettings.discord === 'object') {
+    if (rawSettings.discord && typeof rawSettings.discord === 'object' && !Array.isArray(rawSettings.discord)) {
       const dc = rawSettings.discord as Record<string, unknown>;
       const rawCh =
-        dc.enabledChannels && typeof dc.enabledChannels === 'object'
+        dc.enabledChannels && typeof dc.enabledChannels === 'object' && !Array.isArray(dc.enabledChannels)
           ? (dc.enabledChannels as Record<string, unknown>)
           : undefined;
-      const enabledChannels: Record<DiscordChannelKey, boolean> = {
-        ...DEFAULT_INTEGRATION_SETTINGS.discord.enabledChannels,
-      };
+      const enabledChannels: Partial<Record<DiscordChannelKey, boolean>> = {};
       if (rawCh) {
         for (const k of DISCORD_CHANNEL_KEYS) {
           if (typeof rawCh[k] === 'boolean') {
@@ -253,17 +271,15 @@ export async function POST(request: Request) {
           }
         }
       }
-      settingsPatch.discord = {
-        ...DEFAULT_INTEGRATION_SETTINGS.discord,
+      partialSettings.discord = {
         ...(typeof dc.enabled === 'boolean' ? { enabled: dc.enabled } : {}),
-        ...(rawCh ? { enabledChannels } : {}),
+        ...(rawCh && Object.keys(enabledChannels).length > 0 ? { enabledChannels } : {}),
       };
     }
 
-    if (rawSettings.whatsapp && typeof rawSettings.whatsapp === 'object') {
+    if (rawSettings.whatsapp && typeof rawSettings.whatsapp === 'object' && !Array.isArray(rawSettings.whatsapp)) {
       const wa = rawSettings.whatsapp as Record<string, unknown>;
-      settingsPatch.whatsapp = {
-        ...DEFAULT_INTEGRATION_SETTINGS.whatsapp,
+      partialSettings.whatsapp = {
         ...(typeof wa.enabled === 'boolean' ? { enabled: wa.enabled } : {}),
         ...(typeof wa.sendOrderConfirmations === 'boolean'
           ? { sendOrderConfirmations: wa.sendOrderConfirmations }
@@ -301,13 +317,13 @@ export async function POST(request: Request) {
       };
     }
 
-    if (rawSettings.aiSupport && typeof rawSettings.aiSupport === 'object') {
+    if (rawSettings.aiSupport && typeof rawSettings.aiSupport === 'object' && !Array.isArray(rawSettings.aiSupport)) {
       const ai = rawSettings.aiSupport as Record<string, unknown>;
-      settingsPatch.aiSupport = {
-        ...DEFAULT_INTEGRATION_SETTINGS.aiSupport,
+      partialSettings.aiSupport = {
         ...(typeof ai.enabled === 'boolean' ? { enabled: ai.enabled } : {}),
       };
     }
+    settingsPatch = partialSettings as Partial<IntegrationSettingsDoc>;
   }
 
   let rulesPatch: Partial<NotificationRulesDoc> | undefined;
@@ -320,21 +336,24 @@ export async function POST(request: Request) {
     }
     const rawRules = body.rules as Record<string, unknown>;
     rulesPatch = {};
-    if (rawRules.events && typeof rawRules.events === 'object') {
+    if (rawRules.events && typeof rawRules.events === 'object' && !Array.isArray(rawRules.events)) {
       const evInput = rawRules.events as Record<string, unknown>;
-      const evOut = { ...DEFAULT_NOTIFICATION_RULES.events };
+      const evOut: Partial<NotificationRulesDoc['events']> = {};
       for (const evt of BUSINESS_EVENT_TYPES) {
-        if (evInput[evt] && typeof evInput[evt] === 'object') {
+        if (evInput[evt] && typeof evInput[evt] === 'object' && !Array.isArray(evInput[evt])) {
           const r = evInput[evt] as Record<string, unknown>;
+          const base = DEFAULT_NOTIFICATION_RULES.events[evt];
           evOut[evt] = {
-            enabled: typeof r.enabled === 'boolean' ? r.enabled : evOut[evt].enabled,
-            telegram: typeof r.telegram === 'boolean' ? r.telegram : evOut[evt].telegram,
-            discord: typeof r.discord === 'boolean' ? r.discord : evOut[evt].discord,
-            whatsapp: typeof r.whatsapp === 'boolean' ? r.whatsapp : evOut[evt].whatsapp,
+            enabled: typeof r.enabled === 'boolean' ? r.enabled : base.enabled,
+            telegram: typeof r.telegram === 'boolean' ? r.telegram : base.telegram,
+            discord: typeof r.discord === 'boolean' ? r.discord : base.discord,
+            whatsapp: typeof r.whatsapp === 'boolean' ? r.whatsapp : base.whatsapp,
           };
         }
       }
-      rulesPatch.events = evOut;
+      if (Object.keys(evOut).length > 0) {
+        rulesPatch.events = evOut as NotificationRulesDoc['events'];
+      }
     }
 
     if (rawRules.templates !== undefined) {
@@ -403,13 +422,34 @@ export async function POST(request: Request) {
     }
 
     if (rawRules.maxRetries !== undefined) {
-      rulesPatch.maxRetries = Number(rawRules.maxRetries);
+      const val = Number(rawRules.maxRetries);
+      if (!Number.isFinite(val)) {
+        return NextResponse.json(
+          { ok: false, code: 'invalid_rules', error: 'maxRetries must be a valid number.' },
+          { status: 400, headers: { 'Cache-Control': 'no-store' } }
+        );
+      }
+      rulesPatch.maxRetries = val;
     }
     if (rawRules.baseBackoffSeconds !== undefined) {
-      rulesPatch.baseBackoffSeconds = Number(rawRules.baseBackoffSeconds);
+      const val = Number(rawRules.baseBackoffSeconds);
+      if (!Number.isFinite(val)) {
+        return NextResponse.json(
+          { ok: false, code: 'invalid_rules', error: 'baseBackoffSeconds must be a valid number.' },
+          { status: 400, headers: { 'Cache-Control': 'no-store' } }
+        );
+      }
+      rulesPatch.baseBackoffSeconds = val;
     }
     if (rawRules.lowStockThreshold !== undefined) {
-      rulesPatch.lowStockThreshold = Number(rawRules.lowStockThreshold);
+      const val = Number(rawRules.lowStockThreshold);
+      if (!Number.isFinite(val)) {
+        return NextResponse.json(
+          { ok: false, code: 'invalid_rules', error: 'lowStockThreshold must be a valid number.' },
+          { status: 400, headers: { 'Cache-Control': 'no-store' } }
+        );
+      }
+      rulesPatch.lowStockThreshold = val;
     }
   }
 

@@ -181,6 +181,7 @@ export async function sendTelegramEventNotification(
     try {
       const res = await doFetch(`https://api.telegram.org/bot${token}/sendMessage`, {
         method: 'POST',
+        signal: AbortSignal.timeout(10_000),
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           chat_id: chatId,
@@ -254,6 +255,7 @@ export async function testTelegramConnection(options?: {
   try {
     const meRes = await doFetch(`https://api.telegram.org/bot${token}/getMe`, {
       method: 'GET',
+      signal: AbortSignal.timeout(10_000),
       cache: 'no-store',
     });
     const meJson = (await meRes.json().catch(() => ({}))) as {

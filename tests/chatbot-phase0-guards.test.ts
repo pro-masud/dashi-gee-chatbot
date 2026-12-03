@@ -183,7 +183,7 @@ describe('Phase 0 Runtime, Security, Cost & Quality Guards (T0.2-T0.14)', () => 
     const blockedSign = tryCreateSignedOrderToken({
       sessionId: 'sess_t02_prod',
       draft: {
-        weight: '250g',
+        weight: '500g',
         qty: 1,
         customerName: 'Karim',
         phone: '01811223344',
@@ -309,7 +309,7 @@ describe('Phase 0 Runtime, Security, Cost & Quality Guards (T0.2-T0.14)', () => 
             };
           }
           return {
-            text: 'Our 250g Deshi Gee jar is ৳680.',
+            text: 'Our 500g Deshi Gee jar is ৳1290.',
             candidates: [{ finishReason: 'STOP' }],
             usageMetadata: { promptTokenCount: 120, candidatesTokenCount: 20 },
             functionCalls: [],
@@ -323,7 +323,7 @@ describe('Phase 0 Runtime, Security, Cost & Quality Guards (T0.2-T0.14)', () => 
         mode: 'published',
         uiLang: 'en',
         sessionId: 'sess_max_tokens_recover',
-        messages: [{ role: 'user', text: 'What is 250g price?' }],
+        messages: [{ role: 'user', text: 'What is 500g price?' }],
       })
     );
     const parsedRecover = await parseNdjsonResponse(resRecover);
@@ -332,7 +332,7 @@ describe('Phase 0 Runtime, Security, Cost & Quality Guards (T0.2-T0.14)', () => 
       CHATBOT_BUILD_CONFIG.GEMINI_RETRY_MAX_OUTPUT_TOKENS,
     ]);
     assert.equal(parsedRecover.meta?.isError, false);
-    assert.ok(parsedRecover.text.includes('680'));
+    assert.ok(parsedRecover.text.includes('1290'));
 
     // Case 2: Persistent empty reply returns honest retry/support message (not "don't have verified information")
     const logs: Record<string, unknown>[] = [];
@@ -426,9 +426,9 @@ describe('Phase 0 Runtime, Security, Cost & Quality Guards (T0.2-T0.14)', () => 
     });
     const seeded = Array.from(getSeededVerifiedMonetaryAmounts(facts));
 
-    // Seeded Bangla digit price ৳৬৮০ and default Dhaka fee ৳৮০ pass without extra tool calls
+    // Seeded Bangla digit price ৳১২৯০ and default Dhaka fee ৳৮০ pass without extra tool calls
     const seededBnPass = validateChatbotResponse({
-      replyText: 'আমাদের ২৫০ গ্রাম জারের দাম ৳৬৮০ এবং ঢাকায় ডেলিভারি চার্জ ৮০ টাকা।',
+      replyText: 'আমাদের ৫০০ গ্রাম জারের দাম ৳১২৯০ এবং ঢাকায় ডেলিভারি চার্জ ৮০ টাকা।',
       replyLang: 'bn',
       settings: DEFAULT_STORE_SETTINGS,
       config: DEFAULT_CHATBOT_CONFIG,

@@ -1,18 +1,25 @@
 import { NextResponse } from 'next/server';
+import { AdminSdkUnavailableError } from '../../../../src/lib/firebaseAdmin';
 import {
   checkAndIncrementFirestoreRateLimit,
   createVerifiedDeliveryReview,
 } from '../../../../src/lib/chatbot/firestoreRest';
 import { normalizeBangladeshPhone } from '../../../../src/lib/chatbot/orderToken';
 import { extractClientIp, hashIdentifier } from '../../../../src/lib/chatbot/rateLimit';
+import {
+  readJsonObjectBody,
+  verifySameOriginAndCsrf,
+} from '../../../../src/lib/server/requestSecurity';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {
-  if (request.headers.get('x-requested-with') !== 'DeshiGeeStorefront') {
+  const csrf = verifySameOriginAndCsrf(request);
+  if (!csrf.ok) {
     return NextResponse.json(
       {
         ok: false,
+        code: csrf.reason,
         error: 'Invalid request origin header.',
         messageEn: 'Invalid request origin header.',
         messageBn: 'অবৈধ রিকোয়েস্ট হেডার।',
@@ -21,7 +28,20 @@ export async function POST(request: Request) {
     );
   }
 
-  const body = await request.json().catch(() => ({}));
+  const parsedBody = await readJsonObjectBody(request, { maxBytes: 256 * 1024 });
+  if (!parsedBody.ok) {
+    return NextResponse.json(
+      {
+        ok: false,
+        code: parsedBody.code,
+        error: parsedBody.error,
+        messageEn: parsedBody.error,
+        messageBn: 'অবৈধ JSON অনুরোধ।',
+      },
+      { status: parsedBody.status, headers: { 'Cache-Control': 'no-store' } }
+    );
+  }
+  const body = parsedBody.body;
   const uiLang = body.uiLang === 'bn' ? 'bn' : 'en';
 
   const ipHash = hashIdentifier(`ord_review_ip:${extractClientIp(request)}`);
@@ -37,19 +57,34 @@ export async function POST(request: Request) {
         messageEn,
         messageBn,
       },
-      { status: 429, headers: { 'Cache-Control': 'no-store' } }
+      { status: 429, headers: { 'Retry-After': String(Math.max(15, rl.retryAfterSec)), 'Cache-Control': 'no-store' } }
     );
   }
 
-  const res = await createVerifiedDeliveryReview({
-    orderNumber: String(body.orderNumber || ''),
-    phone: normalizeBangladeshPhone(String(body.phone || '')),
-    customerName: String(body.customerName || ''),
-    district: typeof body.district === 'string' ? body.district : undefined,
-    rating: Number(body.rating),
-    comment: String(body.comment || ''),
-    photoData: typeof body.photoData === 'string' ? body.photoData : undefined,
-  });
+  let res: Awaited<ReturnType<typeof createVerifiedDeliveryReview>>;
+  try {
+    res = await createVerifiedDeliveryReview({
+      orderNumber: String(body.orderNumber || ''),
+      phone: normalizeBangladeshPhone(String(body.phone || '')),
+      customerName: String(body.customerName || ''),
+      district: typeof body.district === 'string' ? body.district : undefined,
+      rating: Number(body.rating),
+      comment: String(body.comment || ''),
+      photoData: typeof body.photoData === 'string' ? body.photoData : undefined,
+    });
+  } catch (err) {
+    if (err instanceof AdminSdkUnavailableError) {
+      return NextResponse.json(
+        {
+          ok: false,
+          code: err.code,
+          error: uiLang === 'bn' ? err.customerMessageBn : err.customerMessageEn,
+        },
+        { status: 503, headers: { 'Cache-Control': 'no-store' } }
+      );
+    }
+    throw err;
+  }
 
   const statusCode = res.ok
     ? 200

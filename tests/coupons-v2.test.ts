@@ -7,10 +7,8 @@ import { DEFAULT_STORE_SETTINGS, type CouponRecord, type StoreSettingsDoc } from
 
 const settings: StoreSettingsDoc = {
   ...DEFAULT_STORE_SETTINGS,
-  price250g: 350,
   price500g: 650,
   price1kg: 1200,
-  stock250g: 50,
   stock500g: 50,
   stock1kg: 50,
   insideDhakaFee: 80,

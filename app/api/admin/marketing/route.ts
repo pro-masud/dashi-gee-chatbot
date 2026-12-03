@@ -1,6 +1,7 @@
 import { validateTrackingSettings } from '../../../../src/lib/marketing/marketing';
 import { handleAdminError, jsonError, jsonOk, requireAdmin } from '../../../../src/lib/server/adminApi';
 import { listEventLogs, readTrackingState, saveTrackingState } from '../../../../src/lib/server/marketingRepository';
+import { readJsonObjectBody } from '../../../../src/lib/server/requestSecurity';
 import { SecretsKeyMissingError } from '../../../../src/lib/server/secrets';
 
 export const dynamic = 'force-dynamic';
@@ -25,11 +26,13 @@ export async function PUT(request: Request) {
   const auth = await requireAdmin(request, { mutation: true, permission: 'marketing.manage' });
   if ('response' in auth) return auth.response;
 
-  const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
-  const parsed = validateTrackingSettings(body?.settings);
+  const parsedBody = await readJsonObjectBody(request);
+  if (!parsedBody.ok) return jsonError(parsedBody.error, parsedBody.status, parsedBody.code);
+  const body = parsedBody.body;
+  const parsed = validateTrackingSettings(body.settings);
   if (!parsed.ok) return jsonError(parsed.error, 400);
 
-  const token = typeof body?.token === 'string' ? body.token.trim() : '';
+  const token = typeof body.token === 'string' ? body.token.trim() : '';
   if (token && (token.length < 20 || token.length > 600 || /\s/.test(token))) {
     return jsonError('That does not look like a valid access token.', 400);
   }

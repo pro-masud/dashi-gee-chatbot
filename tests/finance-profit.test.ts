@@ -104,10 +104,10 @@ describe('Finance — daily profit & expenses', () => {
 
   it('computeOrderCogs multiplies per-jar cost and stays undefined when no cost configured', () => {
     assert.equal(
-      computeOrderCogs({ qty250g: 1, qty500g: 2, qty1kg: 1 }, { cogs250g: 200, cogs500g: 400, cogs1kg: 800 }),
-      200 + 800 + 800
+      computeOrderCogs({ qty500g: 2, qty1kg: 1 }, { cogs500g: 400, cogs1kg: 800 }),
+      800 + 800
     );
-    assert.equal(computeOrderCogs({ qty250g: 1, qty500g: 0, qty1kg: 0 }, { cogs250g: 0, cogs500g: 0, cogs1kg: 0 }), undefined);
+    assert.equal(computeOrderCogs({ qty500g: 0, qty1kg: 0 }, { cogs500g: 0, cogs1kg: 0 }), undefined);
   });
 
   it('expense and settings validation reject bad input', () => {
@@ -116,8 +116,8 @@ describe('Finance — daily profit & expenses', () => {
     assert.equal(validateExpenseInput({ date: '2026-11-20', type: 'crypto', amountBdt: 10 }).ok, false);
     assert.equal(validateExpenseInput({ date: '2026-11-20', type: 'other', amountBdt: -5 }).ok, false);
     assert.equal(validateExpenseInput({ date: '2026-11-20', type: 'other', amountBdt: 0 }).ok, false);
-    assert.equal(validateFinanceSettings({ cogs250g: 100, cogs500g: 200, cogs1kg: 400 }).ok, true);
-    assert.equal(validateFinanceSettings({ cogs250g: -1 }).ok, false);
+    assert.equal(validateFinanceSettings({ cogs500g: 200, cogs1kg: 400 }).ok, true);
+    assert.equal(validateFinanceSettings({ cogs500g: -1 }).ok, false);
   });
 
   it('admin finance APIs reject unauthenticated callers', async () => {

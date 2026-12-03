@@ -10,6 +10,7 @@ import { handleAdminError, jsonError, jsonOk, requireAdmin } from '../../../../.
 import { reportOrderEvent } from '../../../../../src/lib/server/metaCapi';
 import { scheduleAfterResponse } from '../../../../../src/lib/server/afterResponse';
 import { updateOrderPipeline } from '../../../../../src/lib/server/orderPipelineRepository';
+import { readJsonObjectBody } from '../../../../../src/lib/server/requestSecurity';
 import type {
   CollectionStatus,
   OrderStatus,
@@ -28,8 +29,9 @@ export async function POST(request: Request) {
   const auth = await requireAdmin(request, { mutation: true, permission: 'orders.update' });
   if ('response' in auth) return auth.response;
 
-  const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
-  if (!body || typeof body !== 'object') return jsonError('Invalid request body.', 400);
+  const parsedBody = await readJsonObjectBody(request);
+  if (!parsedBody.ok) return jsonError(parsedBody.error, parsedBody.status, parsedBody.code);
+  const body = parsedBody.body;
 
   const orderNumber = String(body.orderNumber || '').trim().toUpperCase();
   if (!/^DG-[0-9]{4,8}$/.test(orderNumber)) return jsonError('Invalid order number.', 400);

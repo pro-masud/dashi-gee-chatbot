@@ -29,7 +29,15 @@ import {
 import { generateLiveFallbackReply } from '../../../src/lib/chatbot/liveFallbackEngine';
 import { tryCreateSignedTtsToken } from '../../../src/lib/chatbot/orderToken';
 import { checkCompositeChatRateLimit } from '../../../src/lib/chatbot/rateLimit';
-import { buildSessionSetCookieHeader } from '../../../src/lib/chatbot/sessionAuth';
+import {
+  buildSessionSetCookieHeader,
+  extractVerifiedSessionIdFromRequest,
+  generateSecureSessionId,
+  isHighEntropySessionId,
+} from '../../../src/lib/chatbot/sessionAuth';
+import { scheduleAfterResponse } from '../../../src/lib/server/afterResponse';
+import { isAdminAuthUnavailableReason } from '../../../src/lib/server/adminApi';
+import { verifySameOriginAndCsrf } from '../../../src/lib/server/requestSecurity';
 import { buildStructuredChatTurnContract } from '../../../src/lib/chatbot/responseContract';
 import { validateChatbotResponse } from '../../../src/lib/chatbot/responseValidator';
 import { validateChatRequestPayload } from '../../../src/lib/chatbot/schema';
@@ -79,6 +87,17 @@ import {
   validateGeminiModelCapability,
 } from '../../../src/lib/gemini/client';
 import { buildSystemPrompt } from '../../../src/lib/gemini/system-instructions';
+import {
+  buildMemoryBrainPromptContext,
+  rewriteQueryWithBrainContext,
+  shouldCaptureForLearningBrain,
+} from '../../../src/lib/chatbot/brain';
+import {
+  captureQuestionForLearningBrain,
+  getApprovedBrainFaqsFromMemory,
+  getSessionBrainMemory,
+  recordConversationTurnInBrain,
+} from '../../../src/lib/server/chatbotBrainRepository';
 import {
   CHATBOT_FUNCTION_DECLARATIONS,
   type ToolRuntimeContext,
@@ -291,8 +310,12 @@ export async function POST(request: Request) {
   const startedAt = Date.now();
   const requestDeadlineAt = startedAt + CHATBOT_BUILD_CONFIG.REQUEST_DEADLINE_MS;
 
-  if (request.headers.get('x-requested-with') !== 'DeshiGeeStorefront') {
-    return Response.json({ error: 'Invalid request origin header.' }, { status: 403 });
+  const csrf = verifySameOriginAndCsrf(request);
+  if (!csrf.ok) {
+    return Response.json(
+      { error: 'Invalid request origin header.' },
+      { status: 403, headers: { 'Cache-Control': 'no-store' } }
+    );
   }
 
   // 1. Enforce max body size (16 KB)
@@ -325,8 +348,36 @@ export async function POST(request: Request) {
   const mode = reqData.mode;
   const uiLang = reqData.uiLang;
   const channel = reqData.channel;
-  const sessionId =
-    stripUnsafeHtml(reqData.sessionId || 'sess_anon', 64) || 'sess_anon';
+  const verifiedCookieSession = extractVerifiedSessionIdFromRequest(request);
+  const requestedSessionId = stripUnsafeHtml(reqData.sessionId || '', 64);
+
+  if (
+    verifiedCookieSession &&
+    requestedSessionId &&
+    requestedSessionId !== verifiedCookieSession
+  ) {
+    return Response.json(
+      { error: 'Session ownership mismatch. Please refresh your chat session.' },
+      { status: 403 }
+    );
+  }
+  if (!verifiedCookieSession && isHighEntropySessionId(requestedSessionId)) {
+    return Response.json(
+      { error: 'Missing session ownership cookie for existing session.' },
+      { status: 403 }
+    );
+  }
+
+  let sessionId = verifiedCookieSession || requestedSessionId;
+  if (!sessionId || sessionId === 'sess_anon') {
+    sessionId = generateSecureSessionId();
+  } else if (
+    !verifiedCookieSession &&
+    process.env.NODE_ENV === 'production'
+  ) {
+    // In production, never trust an unverified caller-supplied sessionId without a cookie.
+    sessionId = generateSecureSessionId();
+  }
   const sessionCookieHeader = buildSessionSetCookieHeader(sessionId);
 
   if (reqData.messages.length > CHATBOT_BUILD_CONFIG.MAX_CLIENT_MESSAGES_WINDOW) {
@@ -366,13 +417,19 @@ export async function POST(request: Request) {
   // Verify admin authorization if requesting Draft Playground mode
   const authHeader = request.headers.get('authorization');
   let adminToken = '';
-  let isTestPlayground = reqData.isTestPlayground;
+  let isTestPlayground = false;
   if (mode === 'draft') {
     const adminCheck = await verifyServerAdminToken(authHeader);
     if (!adminCheck.ok) {
+      const status = isAdminAuthUnavailableReason(adminCheck.reason) ? 503 : 401;
       return Response.json(
-        { error: 'Admin authentication required for Draft Playground.' },
-        { status: 401 }
+        {
+          error:
+            status === 503
+              ? 'Admin verification service temporarily unavailable.'
+              : 'Admin authentication required for Draft Playground.',
+        },
+        { status, headers: { 'Cache-Control': 'no-store' } }
       );
     }
     adminToken = (authHeader || '').slice(7).trim();
@@ -384,11 +441,12 @@ export async function POST(request: Request) {
   const isTestMode =
     process.env.NODE_ENV === 'test' || process.env.DESHI_GEE_TEST_MODE === '1';
 
-  // Fetch config, settings, session, cost ledger, and published KB/FAQs/chunks in ONE parallel batch (no sequential waterfalls)
+  // Fetch config, settings, session, brain memory, cost ledger, and published KB/FAQs/chunks in ONE parallel batch (no sequential waterfalls)
   const [
     config,
     settings,
     sessionState,
+    brainMemory,
     costLedger,
     preloadedFaqs,
     preloadedKbDocs,
@@ -397,6 +455,7 @@ export async function POST(request: Request) {
     fetchServerChatbotConfig(mode, adminToken),
     fetchServerStoreSettings(),
     loadSessionAndDraft(sessionId),
+    getSessionBrainMemory(sessionId),
     getPersistentDailyCostStatus(bstDate),
     fetchServerChatbotFaqs(includeDraftKnowledge, adminToken),
     fetchServerChatbotKbDocs(includeDraftKnowledge, adminToken),
@@ -745,7 +804,7 @@ export async function POST(request: Request) {
     messages
       .slice(0, -1)
       .some((m) =>
-        /(size|sizes|weight|weights|সাইজ|ওজন|250g|500g|1kg|অর্ডার|order|address|ঠিকানা|phone|নম্বর)/i.test(
+        /(size|sizes|weight|weights|সাইজ|ওজন|500g|1kg|অর্ডার|order|address|ঠিকানা|phone|নম্বর)/i.test(
           m.text
         )
       );
@@ -842,7 +901,12 @@ export async function POST(request: Request) {
   const intentClass = classifyTurnIntent(domainCheck.filteredPromptForGemini, activeDraft);
 
   const batch = await fetchServerBatchRecord(settings.activeBatchCode);
-  const faqs = preloadedFaqs;
+  const approvedBrainFaqs = getApprovedBrainFaqsFromMemory();
+  const seenFaqIds = new Set(preloadedFaqs.map((f) => f.id));
+  const faqs = [
+    ...preloadedFaqs,
+    ...approvedBrainFaqs.filter((f) => !seenFaqIds.has(f.id)),
+  ];
   const kbDocs = preloadedKbDocs;
   const storedChunks = preloadedChunks;
 
@@ -858,23 +922,34 @@ export async function POST(request: Request) {
   }
 
   const ai = createGeminiClient();
+  const ragQuery = rewriteQueryWithBrainContext({
+    query: domainCheck.filteredPromptForGemini,
+    recentMessages: effectiveMessages,
+    memory: brainMemory,
+    activeDraft,
+  });
+  const hasStoredChunkEmbeddings = storedChunks.some(
+    (c) => Array.isArray(c.embedding) && c.embedding.length > 0
+  );
   const ragResult =
     intentClass.intent === 'greeting'
       ? {
           faqs: [] as typeof faqs,
           kbSnippets: [] as { title: string; category: string; snippet: string }[],
           sources: [] as KnowledgeSourceRef[],
+          topScore: 0,
           ragMs: 0,
           noVerifiedMatch: false,
         }
       : await runHybridKnowledgeSearch({
-          query: domainCheck.filteredPromptForGemini,
+          query: ragQuery,
           faqs,
           kbDocs,
           storedChunks,
           replyLang,
           synonyms: config.synonyms,
           ai,
+          useLiveEmbeddings: Boolean(!isTestMode && ai && hasStoredChunkEmbeddings),
         });
 
   const matchedFaqs = ragResult.faqs;
@@ -923,8 +998,11 @@ export async function POST(request: Request) {
       batch,
       config,
       matchedFaqs,
+      matchedFaqTopScore: ragResult.topScore,
       matchedKbSnippets: kbSnippets,
       activeDraft,
+      memory: brainMemory,
+      rewrittenQuery: ragQuery,
       facts,
     });
     for (const amt of fallbackResult.extraVerifiedAmounts || []) {
@@ -1022,7 +1100,7 @@ export async function POST(request: Request) {
       factsVersion: facts.factsVersion,
     };
 
-    const [logId] = await Promise.all([
+    const persistTasks = Promise.all([
       createServerChatLog({
         sessionId,
         channel,
@@ -1050,7 +1128,54 @@ export async function POST(request: Request) {
         confidence: intentClass.confidence,
       }),
       saveSessionAndDraft({ session: sessionToSave, draft: activeDraft }),
+      recordConversationTurnInBrain({
+        sessionId,
+        prevMemory: brainMemory,
+        userMessage: lastUserMessage,
+        assistantReply: safeFallback.replyText,
+        intent: safeFallback.intent,
+        activeDraft,
+        extractedWeight: extractedSlots.weight,
+        extractedDistrict: extractedSlots.district,
+        extractedArea: extractedSlots.area,
+        extractedName: extractedSlots.customerName,
+        extractedPayment: extractedSlots.paymentMethod,
+      }),
+      shouldCaptureForLearningBrain({
+        userMessage: lastUserMessage,
+        intent: safeFallback.intent,
+        isUnanswered: safeFallback.isUnanswered,
+        isError: safeFallback.isError,
+        guardCategory: safeFallback.guardCategory,
+        noVerifiedRagMatch: ragResult.noVerifiedMatch,
+      })
+        ? captureQuestionForLearningBrain({
+            userMessage: lastUserMessage,
+            assistantReply: safeFallback.replyText,
+            lang: replyLang,
+            intent: safeFallback.intent,
+            isUnanswered: safeFallback.isUnanswered,
+            isError: safeFallback.isError,
+            guardCategory: safeFallback.guardCategory,
+            errorCode: safeFallback.errorCode,
+            noVerifiedRagMatch: ragResult.noVerifiedMatch,
+            facts,
+            config,
+            ai: null,
+          })
+        : Promise.resolve(null),
     ]);
+    let logId = `log_${Date.now()}`;
+    if (isTestMode) {
+      const [savedLogId] = await persistTasks;
+      logId = savedLogId;
+    } else {
+      await scheduleAfterResponse(async () => {
+        await persistTasks.catch((err) => {
+          console.error('[chat] background persistTasks failed', err instanceof Error ? err.message : err);
+        });
+      });
+    }
 
     return ndjsonReply(
       {
@@ -1134,7 +1259,7 @@ export async function POST(request: Request) {
       if (runtimeCtx.collectedOrderSummary) {
         const summary = runtimeCtx.collectedOrderSummary;
         const validWeight =
-          summary.weight === '250g' || summary.weight === '500g' || summary.weight === '1kg'
+          summary.weight === '500g' || summary.weight === '1kg'
             ? summary.weight
             : undefined;
         const validPayment =
@@ -1149,7 +1274,6 @@ export async function POST(request: Request) {
             sessionId,
             weight: validWeight,
             qty: summary.qty,
-            qty250g: summary.qty250g,
             qty500g: summary.qty500g,
             qty1kg: summary.qty1kg,
             customerName: summary.customerName,
@@ -1173,10 +1297,11 @@ export async function POST(request: Request) {
     return result;
   }
 
+  const memoryPromptContext = buildMemoryBrainPromptContext(brainMemory);
   const rawFilteredLower = domainCheck.filteredPromptForGemini.toLowerCase();
   const needsDynamicMathOrLookup =
     Boolean(activeDraft) ||
-    /(coupon|promo|কুপন|discount|ছাড়|ছাড়|total|মোট|হিসাব|calculate|\+|x\s*\d|\d+\s*(?:টা|টি|jars?|pcs|pieces))/i.test(
+    /(coupon|promo|কুপন|discount|ছাড়|ছাড়|total|মোট|হিসাব|calculate|track|ট্র্যাক|order|অর্ডার|\+|x\s*\d|\d+\s*(?:টা|টি|jars?|pcs|pieces))/i.test(
       rawFilteredLower
     );
   const canOmitToolsInLiveMode =
@@ -1184,13 +1309,6 @@ export async function POST(request: Request) {
     !needsDynamicMathOrLookup &&
     (intentClass.intent === 'greeting' ||
       intentClass.intent === 'policy' ||
-      intentClass.intent === 'payment' ||
-      intentClass.intent === 'pricing' ||
-      intentClass.intent === 'stock' ||
-      (intentClass.intent === 'delivery' &&
-        !/(savar|gazipur|narayanganj|chittagong|chattogram|sylhet|rajshahi|khulna|barishal|rangpur|mymensingh|comilla|cumilla|bogura|pabna|cox|rangamati|bandarban|khagrachari|জেলা|district)/i.test(
-          rawFilteredLower
-        )) ||
       (intentClass.intent === 'product_question' && intentClass.canStreamSafely));
   const effectiveLiveDeclarations = canOmitToolsInLiveMode ? undefined : scopedDeclarations;
 
@@ -1259,6 +1377,7 @@ export async function POST(request: Request) {
       isMixedQuestion: domainCheck.mixedNoticeNeeded,
       correctiveHint: passOpts?.correctiveHint,
       draftSummary: buildDraftPromptSummary(activeDraft),
+      memoryContext: memoryPromptContext,
       noVerifiedKnowledgeMatch: ragResult.noVerifiedMatch,
     });
 
@@ -1425,6 +1544,7 @@ export async function POST(request: Request) {
       matchedKbSnippets: kbSnippets,
       isMixedQuestion: false,
       draftSummary: buildDraftPromptSummary(activeDraft),
+      memoryContext: memoryPromptContext,
       noVerifiedKnowledgeMatch: ragResult.noVerifiedMatch,
     });
     const contents: Content[] = effectiveMessages.map((m) => ({
@@ -1432,7 +1552,11 @@ export async function POST(request: Request) {
       parts: [{ text: m.text }],
     }));
 
+    let streamClosed = false;
     const stream = new ReadableStream({
+      cancel() {
+        streamClosed = true;
+      },
       async start(controller) {
         let flushedLen = 0;
         let accumulated = '';
@@ -1441,9 +1565,28 @@ export async function POST(request: Request) {
         let streamSafetyBlocked = false;
         let streamFinishReason = '';
 
+        const safeEnqueue = (bytes: Uint8Array) => {
+          if (streamClosed || request.signal?.aborted) return;
+          try {
+            controller.enqueue(bytes);
+          } catch {
+            streamClosed = true;
+          }
+        };
+
+        const safeClose = () => {
+          if (streamClosed) return;
+          streamClosed = true;
+          try {
+            controller.close();
+          } catch {
+            // Controller already closed on client abort
+          }
+        };
+
         const flushDelta = (chunk: string) => {
           if (!chunk) return;
-          controller.enqueue(encoder.encode(`${JSON.stringify({ type: 'delta', text: chunk })}\n`));
+          safeEnqueue(encoder.encode(`${JSON.stringify({ type: 'delta', text: chunk })}\n`));
         };
 
         const streamT0 = Date.now();
@@ -1799,6 +1942,42 @@ export async function POST(request: Request) {
             confidence: intentClass.confidence,
           }),
           saveSessionAndDraft({ session: sessionToSave, draft: activeDraft }),
+          recordConversationTurnInBrain({
+            sessionId,
+            prevMemory: brainMemory,
+            userMessage: lastUserMessage,
+            assistantReply: finalReply,
+            intent: runtimeCtx.detectedIntent,
+            activeDraft,
+            extractedWeight: extractedSlots.weight,
+            extractedDistrict: extractedSlots.district,
+            extractedArea: extractedSlots.area,
+            extractedName: extractedSlots.customerName,
+            extractedPayment: extractedSlots.paymentMethod,
+          }),
+          shouldCaptureForLearningBrain({
+            userMessage: lastUserMessage,
+            intent: runtimeCtx.detectedIntent,
+            isUnanswered,
+            isError,
+            guardCategory,
+            noVerifiedRagMatch: ragResult.noVerifiedMatch,
+          })
+            ? captureQuestionForLearningBrain({
+                userMessage: lastUserMessage,
+                assistantReply: finalReply,
+                lang: replyLang,
+                intent: runtimeCtx.detectedIntent,
+                isUnanswered,
+                isError,
+                guardCategory,
+                errorCode,
+                noVerifiedRagMatch: ragResult.noVerifiedMatch,
+                facts,
+                config,
+                ai,
+              })
+            : Promise.resolve(null),
         ]);
 
         let logId = preassignedLogId;
@@ -1806,7 +1985,9 @@ export async function POST(request: Request) {
           const [, savedLogId] = await persistTasks;
           logId = savedLogId;
         } else {
-          void persistTasks.catch(() => {});
+          await scheduleAfterResponse(async () => {
+            await persistTasks;
+          });
         }
 
         const diagnostics: ChatDiagnosticsMeta = {
@@ -1833,7 +2014,7 @@ export async function POST(request: Request) {
           text: finalReply,
         });
 
-        controller.enqueue(
+        safeEnqueue(
           encoder.encode(
             encodeMetaEvent({
               text: finalReply,
@@ -1861,8 +2042,8 @@ export async function POST(request: Request) {
             })
           )
         );
-        controller.enqueue(encoder.encode(`${JSON.stringify({ type: 'done' })}\n`));
-        controller.close();
+        safeEnqueue(encoder.encode(`${JSON.stringify({ type: 'done' })}\n`));
+        safeClose();
       },
     });
 
@@ -2053,6 +2234,42 @@ export async function POST(request: Request) {
       confidence: intentClass.confidence,
     }),
     saveSessionAndDraft({ session: sessionToSave, draft: activeDraft }),
+    recordConversationTurnInBrain({
+      sessionId,
+      prevMemory: brainMemory,
+      userMessage: lastUserMessage,
+      assistantReply: finalReply,
+      intent: runtimeCtx.detectedIntent,
+      activeDraft,
+      extractedWeight: extractedSlots.weight,
+      extractedDistrict: extractedSlots.district,
+      extractedArea: extractedSlots.area,
+      extractedName: extractedSlots.customerName,
+      extractedPayment: extractedSlots.paymentMethod,
+    }),
+    shouldCaptureForLearningBrain({
+      userMessage: lastUserMessage,
+      intent: runtimeCtx.detectedIntent,
+      isUnanswered,
+      isError,
+      guardCategory,
+      noVerifiedRagMatch: ragResult.noVerifiedMatch,
+    })
+      ? captureQuestionForLearningBrain({
+          userMessage: lastUserMessage,
+          assistantReply: finalReply,
+          lang: replyLang,
+          intent: runtimeCtx.detectedIntent,
+          isUnanswered,
+          isError,
+          guardCategory,
+          errorCode,
+          noVerifiedRagMatch: ragResult.noVerifiedMatch,
+          facts,
+          config,
+          ai,
+        })
+      : Promise.resolve(null),
   ]);
 
   let logId = preassignedLogId;
@@ -2060,7 +2277,9 @@ export async function POST(request: Request) {
     const [, savedLogId] = await persistTasks;
     logId = savedLogId;
   } else {
-    void persistTasks.catch(() => {});
+    await scheduleAfterResponse(async () => {
+      await persistTasks;
+    });
   }
 
   const diagnostics: ChatDiagnosticsMeta = {

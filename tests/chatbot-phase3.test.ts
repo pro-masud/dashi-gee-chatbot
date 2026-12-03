@@ -113,13 +113,11 @@ function seedOrder(params: {
   createdAt?: string;
 }) {
   const mem = getOrderStorageMemoryStateForTests()!;
-  const q250 = params.qty250g ?? 0;
   const q1k = params.qty1kg ?? 0;
-  const q500 = params.qty500g ?? (q250 > 0 || q1k > 0 ? 0 : 1);
-  const weight = q1k > 0 ? '1kg' : q500 > 0 ? '500g' : '250g';
-  const qty = q250 + q500 + q1k || 1;
+  const q500 = params.qty500g ?? (q1k > 0 ? 0 : 1);
+  const weight = q1k > 0 ? '1kg' : '500g';
+  const qty = q500 + q1k || 1;
   const subtotalBdt =
-    q250 * DEFAULT_STORE_SETTINGS.price250g +
     q500 * DEFAULT_STORE_SETTINGS.price500g +
     q1k * DEFAULT_STORE_SETTINGS.price1kg;
   const fee = params.deliveryZone === 'dhaka' ? 70 : 120;
@@ -138,16 +136,13 @@ function seedOrder(params: {
     deliveryZone: params.deliveryZone || 'dhaka',
     weight,
     qty,
-    qty250g: q250,
     qty500g: q500,
     qty1kg: q1k,
     itemsSummary: `${qty}x ${weight} Jar`,
     unitPriceBdt:
       weight === '1kg'
         ? DEFAULT_STORE_SETTINGS.price1kg
-        : weight === '500g'
-          ? DEFAULT_STORE_SETTINGS.price500g
-          : DEFAULT_STORE_SETTINGS.price250g,
+        : DEFAULT_STORE_SETTINGS.price500g,
     subtotalBdt,
     deliveryFeeBdt: fee,
     discountBdt: 0,
@@ -168,7 +163,6 @@ function seedOrder(params: {
     orderNumber: params.orderNumber,
     weight,
     qty,
-    qty250g: q250,
     qty500g: q500,
     qty1kg: q1k,
     itemsSummary: `${qty}x ${weight} Jar`,
@@ -723,7 +717,7 @@ describe('Phase 3 (T3.1-T3.3) — Post-Purchase Support, Evidence Privacy, BST S
     assert.equal(reminderJson.reminder.status, 'paused');
 
     // 4. Reorder clamps quantities to live stock (e.g., 1kg limited to 1 jar while previous order had 2)
-    setInventoryMemoryModeForTests({ ...DEFAULT_STORE_SETTINGS, stock250g: 5, stock500g: 5, stock1kg: 1 });
+    setInventoryMemoryModeForTests({ ...DEFAULT_STORE_SETTINGS, stock500g: 5, stock1kg: 1 });
     const reorderRes = await reorderPost(
       new Request('http://localhost/api/orders/reorder', {
         method: 'POST',
@@ -740,17 +734,15 @@ describe('Phase 3 (T3.1-T3.3) — Post-Purchase Support, Evidence Privacy, BST S
     assert.equal(reorderRes.status, 200);
     const reorderJson = (await reorderRes.json()) as {
       ok: boolean;
-      qty250g: number;
       qty1kg: number;
       adjustedForStock: boolean;
       reorderUrl: string;
       subtotalBdt: number;
     };
     assert.equal(reorderJson.ok, true);
-    assert.equal(reorderJson.qty250g, 1);
     assert.equal(reorderJson.qty1kg, 1);
     assert.equal(reorderJson.adjustedForStock, true);
-    assert.equal(reorderJson.subtotalBdt, DEFAULT_STORE_SETTINGS.price250g + DEFAULT_STORE_SETTINGS.price1kg);
-    assert.equal(reorderJson.reorderUrl, '/?reorder=250g%3A1%2C1kg%3A1');
+    assert.equal(reorderJson.subtotalBdt, DEFAULT_STORE_SETTINGS.price1kg);
+    assert.equal(reorderJson.reorderUrl, '/?reorder=1kg%3A1');
   });
 });

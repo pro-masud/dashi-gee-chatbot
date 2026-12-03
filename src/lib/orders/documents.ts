@@ -14,7 +14,6 @@ export interface DocOrder {
   address: string;
   note?: string;
   itemsSummary?: string;
-  qty250g?: number;
   qty500g?: number;
   qty1kg?: number;
   subtotalBdt: number;
@@ -46,7 +45,6 @@ const bdt = (n: number) => `৳${Math.round(Number(n) || 0).toLocaleString('en-U
 
 function lines(o: DocOrder): { name: string; qty: number }[] {
   const out: { name: string; qty: number }[] = [];
-  if (o.qty250g) out.push({ name: '250g jar', qty: o.qty250g });
   if (o.qty500g) out.push({ name: '500g jar', qty: o.qty500g });
   if (o.qty1kg) out.push({ name: '1kg jar', qty: o.qty1kg });
   if (out.length === 0 && o.itemsSummary) out.push({ name: o.itemsSummary, qty: 1 });

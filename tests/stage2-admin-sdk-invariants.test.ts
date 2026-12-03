@@ -341,7 +341,6 @@ describe('Stage 2 — Admin SDK, Zero Public-Key Writes, D2/D3/D4/D5/D14/D16 Inv
       phone: '01712345678',
       district: 'Dhaka',
       address: 'House 1 Road 2',
-      qty250g: 0,
       qty500g: 1,
       qty1kg: 0,
     });
@@ -350,7 +349,6 @@ describe('Stage 2 — Admin SDK, Zero Public-Key Writes, D2/D3/D4/D5/D14/D16 Inv
       phone: '01712345678',
       district: 'Dhaka',
       address: 'House 1 Road 2',
-      qty250g: 0,
       qty500g: 1,
       qty1kg: 0,
     });

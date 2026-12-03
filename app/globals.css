@@ -79,7 +79,7 @@ html[data-lang='bn'] {
 }
 
 html[data-lang='en'] {
-  font-family: 'Plus Jakarta Sans', 'Noto Sans Bengali', sans-serif;
+  font-family: var(--font-hind), sans-serif;
   line-height: 1.62;
 }
 
@@ -99,12 +99,12 @@ body {
 }
 
 .font-display {
-  font-family: 'Noto Sans Bengali', 'Noto Serif Bengali', 'Plus Jakarta Sans', serif;
+  font-family: var(--font-serif-bn), var(--font-hind), serif;
   text-wrap: balance;
 }
 
 html[data-lang='en'] .font-display {
-  font-family: 'Plus Jakarta Sans', 'Noto Serif Bengali', sans-serif;
+  font-family: var(--font-hind), var(--font-serif-bn), sans-serif;
   letter-spacing: -0.02em;
 }
 

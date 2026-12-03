@@ -390,6 +390,8 @@ export function AdminEcosystemPanel({
       if (data.rules) setRules(data.rules);
       if (data.readiness) setReadiness(data.readiness);
       showBanner('success', 'Integration settings, rules, and custom templates saved.');
+    } catch (err) {
+      showBanner('error', err instanceof Error ? err.message : 'Failed to save settings.');
     } finally {
       setSaving(false);
     }
@@ -434,6 +436,8 @@ export function AdminEcosystemPanel({
         );
       }
       await loadIntegrations();
+    } catch (err) {
+      showBanner('error', err instanceof Error ? err.message : `${provider.toUpperCase()} test failed.`);
     } finally {
       setTestingKey(null);
     }
@@ -473,6 +477,8 @@ export function AdminEcosystemPanel({
         showBanner('success', 'Test system alert queued and dispatched.');
       }
       await loadHistory();
+    } catch (err) {
+      showBanner('error', err instanceof Error ? err.message : 'Queue action failed.');
     } finally {
       setQueueBusy(false);
     }
@@ -498,6 +504,8 @@ export function AdminEcosystemPanel({
         showBanner('error', data.error || `Retry did not deliver (${data.outcome?.status || 'failed'}).`);
       }
       await loadHistory();
+    } catch (err) {
+      showBanner('error', err instanceof Error ? err.message : 'Retry failed.');
     } finally {
       setRetryingJobId(null);
     }
@@ -1115,7 +1123,7 @@ export function AdminEcosystemPanel({
                     <div className="flex items-center justify-between gap-2 rounded-lg border border-[rgba(30,23,16,0.10)] bg-[#FFFDF9] px-2.5 py-1.5">
                       <code className="truncate font-mono text-[11px] text-[#1E1710]">
                         {buildWebhookUrl(
-                          readiness?.couriers?.webhookPath || '/api/couriers/webhook'
+                          readiness?.couriers?.webhookPath || '/api/courier/webhook'
                         )}
                       </code>
                       <button
@@ -1124,7 +1132,7 @@ export function AdminEcosystemPanel({
                           copyText(
                             'courier_webhook',
                             buildWebhookUrl(
-                              readiness?.couriers?.webhookPath || '/api/couriers/webhook'
+                              readiness?.couriers?.webhookPath || '/api/courier/webhook'
                             )
                           )
                         }

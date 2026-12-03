@@ -1,6 +1,10 @@
 import { normalizeBangladeshPhone } from '../../../../../src/lib/leads/leads';
 import { handleAdminError, jsonError, jsonOk, requireAdmin } from '../../../../../src/lib/server/adminApi';
 import { tagManualOrder } from '../../../../../src/lib/server/ordersAdminRepository';
+import {
+  getInternalManualOrderToken,
+  readJsonObjectBody,
+} from '../../../../../src/lib/server/requestSecurity';
 import { POST as storefrontOrderPost } from '../../../orders/storefront/route';
 
 export const dynamic = 'force-dynamic';
@@ -20,23 +24,24 @@ export async function POST(request: Request) {
   const auth = await requireAdmin(request, { mutation: true, permission: 'orders.update' });
   if ('response' in auth) return auth.response;
 
-  const b = (await request.json().catch(() => null)) as Record<string, unknown> | null;
-  if (!b) return jsonError('Invalid request body.', 400);
+  const parsedBody = await readJsonObjectBody(request);
+  if (!parsedBody.ok) return jsonError(parsedBody.error, parsedBody.status, parsedBody.code);
+  const b = parsedBody.body;
 
   const source = String(b.source || '') as ManualSource;
   if (!SOURCES.includes(source)) return jsonError('Choose where this order came from.', 400);
 
   const phone = normalizeBangladeshPhone(String(b.phone || ''));
   const qty = (k: string) => Math.max(0, Math.floor(Number(b[k]) || 0));
-  const q250 = qty('qty250g');
   const q500 = qty('qty500g');
   const q1k = qty('qty1kg');
-  if (q250 + q500 + q1k === 0) return jsonError('Add at least one jar.', 400);
+  if (q500 + q1k === 0) return jsonError('Add at least one jar.', 400);
 
   const district = String(b.district || '').trim();
   const forwarded = new Headers({
     'content-type': 'application/json',
     'x-requested-with': 'DeshiGeeStorefront',
+    'x-internal-manual-order-token': getInternalManualOrderToken(),
   });
   for (const h of ['x-forwarded-for', 'x-real-ip', 'user-agent']) {
     const v = request.headers.get(h);
@@ -56,7 +61,6 @@ export async function POST(request: Request) {
           address: String(b.address || ''),
           note: `${String(b.note || '').trim()}${b.note ? ' · ' : ''}[${source}]`.slice(0, 240),
           deliveryZone: '',
-          qty250g: q250,
           qty500g: q500,
           qty1kg: q1k,
           paymentMethod: 'cod',
@@ -74,8 +78,18 @@ export async function POST(request: Request) {
     if (!res.ok || !data.ok || !data.order) {
       return jsonError(data.messageEn || data.error || 'The order could not be created.', res.status >= 400 && res.status < 600 ? res.status : 400);
     }
-    await tagManualOrder(data.order.orderNumber, source, auth.actor).catch(() => undefined);
-    return jsonOk({ orderNumber: data.order.orderNumber, totalBdt: data.order.totalBdt }, 201);
+    let manualTagWarning: string | undefined;
+    try {
+      await tagManualOrder(data.order.orderNumber, source, auth.actor);
+    } catch (tagErr) {
+      console.error('[admin/orders/manual] tagManualOrder failed:', tagErr instanceof Error ? tagErr.message : tagErr);
+      manualTagWarning = 'Order created, but staff source tagging failed to persist.';
+    }
+    return jsonOk({
+      orderNumber: data.order.orderNumber,
+      totalBdt: data.order.totalBdt,
+      ...(manualTagWarning ? { manualTagWarning } : {}),
+    }, 201);
   } catch (err) {
     return handleAdminError(err);
   }

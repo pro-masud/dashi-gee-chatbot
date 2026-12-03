@@ -33,6 +33,17 @@ export function checkAndTrackChatRateLimit(
   dailyLimit: number
 ): { allowed: boolean; reason?: 'rate_limit' | 'daily_limit' } {
   const now = Date.now();
+  if (chatRateWindow.size >= 1000) {
+    for (const [k, tsList] of chatRateWindow.entries()) {
+      const latest = tsList[tsList.length - 1] ?? 0;
+      if (now - latest >= 60_000) chatRateWindow.delete(k);
+    }
+    while (chatRateWindow.size >= 1000) {
+      const oldest = chatRateWindow.keys().next().value;
+      if (!oldest) break;
+      chatRateWindow.delete(oldest);
+    }
+  }
   const hits = (chatRateWindow.get(key) || []).filter((ts) => now - ts < 60_000);
   if (hits.length >= 25) {
     return { allowed: false, reason: 'rate_limit' };
@@ -381,9 +392,9 @@ export function chunkKnowledgeText(content: string, maxChars = 1200): string[] {
 const BILINGUAL_SYNONYMS: [RegExp, string[]][] = [
   [
     /(size|sizes|weight|weights|variant|variants|সাইজ|ওজন|পরিমাণ|গ্রাম|কেজি|kg|gm|boyaam|boyam)/i,
-    ['size', 'sizes', 'weight', 'variant', '250g', '500g', '1kg', 'সাইজ', 'ওজন', 'দাম', 'বয়াম', 'জার'],
+    ['size', 'sizes', 'weight', 'variant', '500g', '1kg', 'সাইজ', 'ওজন', 'দাম', 'বয়াম', 'জার'],
   ],
-  [/(dam|daam|price|cost|koto|tka|tk|দাম|মূল্য|কত)/i, ['price', 'cost', 'taka', 'দাম', '250g', '500g', '1kg']],
+  [/(dam|daam|price|cost|koto|tka|tk|দাম|মূল্য|কত)/i, ['price', 'cost', 'taka', 'দাম', '500g', '1kg']],
   [
     /(delivery|shipping|dhaka|courier|pathaben|ডেলিভারি|ঢাকা|পাঠান|কুরিয়ার|কুরিয়ার)/i,
     ['delivery', 'shipping', 'dhaka', 'ডেলিভারি', 'চার্জ'],
@@ -413,7 +424,7 @@ const BILINGUAL_SYNONYMS: [RegExp, string[]][] = [
   ],
   [
     /(recommend|suggest|compare|family|trial|gift|কোনটা|ভালো হবে|সাজেস্ট)/i,
-    ['250g', '500g', '1kg', 'family', 'starter', 'trial'],
+    ['500g', '1kg', 'family', 'starter'],
   ],
 ];
 

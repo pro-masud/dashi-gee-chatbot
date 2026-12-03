@@ -175,7 +175,7 @@ describe('Phase 2 (T2.1-T2.6) — Transactional Safety, 64 Districts, 4-Zone Pri
   });
 
   it('T2.1 & T2.2: Mixed-variant cart quote & atomic stock race protection (1 jar left -> 1 wins 200, 1 fails 409 outOfStock)', async () => {
-    // 1. Mixed-variant quote calculation (1x 250g ৳680 + 1x 500g ৳1290 = ৳1970 + suburban fee ৳100 = ৳2070)
+    // 1. Mixed-variant quote calculation (1x 500g ৳1290 + 1x 1kg ৳2480 = ৳3770 + suburban fee ৳100 = ৳3870)
     const facts = buildStoreFactsSnapshot({
       settings: DEFAULT_STORE_SETTINGS,
       batch: DEFAULT_ACTIVE_BATCH,
@@ -184,9 +184,8 @@ describe('Phase 2 (T2.1-T2.6) — Transactional Safety, 64 Districts, 4-Zone Pri
     const quoteRes = await executeChatbotTool(
       'calculate_cart_quote',
       {
-        qty_250g: 1,
         qty_500g: 1,
-        qty_1kg: 0,
+        qty_1kg: 1,
         district: 'Savar',
         area: 'Ashulia',
         payment_method: 'cod',
@@ -209,10 +208,10 @@ describe('Phase 2 (T2.1-T2.6) — Transactional Safety, 64 Districts, 4-Zone Pri
       }
     );
     assert.equal(quoteRes.ok, true);
-    assert.equal(quoteRes.subtotalBdt, 1970);
+    assert.equal(quoteRes.subtotalBdt, 3770);
     assert.equal(quoteRes.deliveryZone, 'suburban');
-    assert.equal(quoteRes.deliveryFeeBdt, 100);
-    assert.equal(quoteRes.totalBdt, 2070);
+    assert.equal(quoteRes.deliveryFeeBdt, 0);
+    assert.equal(quoteRes.totalBdt, 3770);
 
     // 2. Concurrent stock race: only 1 jar of 500g in stock, 2 buyers click Confirm simultaneously
     setInventoryMemoryModeForTests({ ...DEFAULT_STORE_SETTINGS, stock500g: 1 });
@@ -318,9 +317,9 @@ describe('Phase 2 (T2.1-T2.6) — Transactional Safety, 64 Districts, 4-Zone Pri
     const initialToken = tryCreateSignedOrderToken({
       sessionId: 'sess_price_reval',
       draft: {
-        weight: '250g',
+        weight: '500g',
         qty: 1,
-        qty250g: 1,
+        qty500g: 1,
         customerName: 'Salma Akter',
         phone: '01911223344',
         district: 'Dhaka',
@@ -333,13 +332,13 @@ describe('Phase 2 (T2.1-T2.6) — Transactional Safety, 64 Districts, 4-Zone Pri
         note: '',
       },
       pricing: {
-        qty250g: 1,
-        itemsSummary: '1 × 250g',
-        unitPriceBdt: 680,
-        subtotalBdt: 680,
+        qty500g: 1,
+        itemsSummary: '1 × 500g',
+        unitPriceBdt: 1290,
+        subtotalBdt: 1290,
         deliveryFeeBdt: 80,
         discountBdt: 0,
-        totalBdt: 760,
+        totalBdt: 1370,
       },
     });
     assert.equal(initialToken.ok, true);
@@ -362,8 +361,8 @@ describe('Phase 2 (T2.1-T2.6) — Transactional Safety, 64 Districts, 4-Zone Pri
     );
     assert.equal(mismatchRes.status, 403);
 
-    // Admin raises 250g price to 720 while summary is open -> 409 priceChanged with updatedSummary & fresh token
-    setInventoryMemoryModeForTests({ ...DEFAULT_STORE_SETTINGS, price250g: 720, stock250g: 10 });
+    // Admin raises 500g price to 1350 while summary is open -> 409 priceChanged with updatedSummary & fresh token
+    setInventoryMemoryModeForTests({ ...DEFAULT_STORE_SETTINGS, price500g: 1350, stock500g: 10 });
     const staleRes = await orderPost(
       new Request('http://localhost:3000/api/order', {
         method: 'POST',
@@ -384,7 +383,7 @@ describe('Phase 2 (T2.1-T2.6) — Transactional Safety, 64 Districts, 4-Zone Pri
       updatedSummary?: { totalBdt: number; confirmationToken: string };
     };
     assert.equal(staleJson.priceChanged, true);
-    assert.equal(staleJson.updatedSummary?.totalBdt, 800);
+    assert.equal(staleJson.updatedSummary?.totalBdt, 1430);
 
     // Confirming with the refreshed token succeeds and is idempotent on repeat
     const freshToken = staleJson.updatedSummary!.confirmationToken;
@@ -424,7 +423,7 @@ describe('Phase 2 (T2.1-T2.6) — Transactional Safety, 64 Districts, 4-Zone Pri
     const repeatJson = (await repeatRes.json()) as { orderNumber: string; duplicatePrevented: boolean };
     assert.equal(repeatJson.duplicatePrevented, true);
     assert.equal(repeatJson.orderNumber, okJson.orderNumber);
-    assert.equal(getInventoryMemoryStateForTests()?.stock250g, 9);
+    assert.equal(getInventoryMemoryStateForTests()?.stock500g, 9);
   });
 
   it('T2.3: Validates canonical 64 Bangladesh districts, Savar->Dhaka suburban mapping, fuzzy typos, address quality & 2h duplicate detection', async () => {

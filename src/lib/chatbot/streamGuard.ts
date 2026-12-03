@@ -47,7 +47,7 @@ function findLastSafeBoundary(text: string, minIndex: number): number {
 /**
  * Computes the largest safe-to-stream delta from the accumulated Gemini output.
  * Holds back unapproved claims, secret/PII leaks, and unverified monetary amounts
- * while allowing verified prices, weights (250g/500g/1kg), and normal Bangla/English
+ * while allowing verified prices, weights (500g/1kg), and normal Bangla/English
  * prose to stream immediately at word/punctuation boundaries.
  */
 export function extractSafeStreamDelta(

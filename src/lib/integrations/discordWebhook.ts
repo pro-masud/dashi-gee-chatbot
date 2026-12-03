@@ -263,6 +263,7 @@ export async function sendDiscordEventNotification(
   try {
     const res = await doFetch(url, {
       method: 'POST',
+      signal: AbortSignal.timeout(10_000),
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
       cache: 'no-store',

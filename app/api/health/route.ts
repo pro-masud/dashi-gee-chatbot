@@ -6,6 +6,7 @@ import {
 } from '../../../src/lib/chatbot/firestoreRest';
 import { hashIdentifier } from '../../../src/lib/chatbot/rateLimit';
 import { checkAdminSdkReadiness } from '../../../src/lib/firebaseAdmin';
+import { isAdminAuthUnavailableReason } from '../../../src/lib/server/adminApi';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,6 +25,13 @@ export async function GET(request: Request) {
   const adminCheck = authHeader
     ? await verifyServerAdminToken(authHeader)
     : { ok: false, email: '', uid: '' };
+
+  if (authHeader && !adminCheck.ok && isAdminAuthUnavailableReason(adminCheck.reason)) {
+    return NextResponse.json(
+      { ok: false, code: 'admin_sdk_unavailable', error: 'Admin SDK is unavailable to verify admin token.' },
+      { status: 503, headers: { 'Cache-Control': 'no-store' } }
+    );
+  }
 
   if (adminCheck.ok && wantsRefresh) {
     const adminHash = hashIdentifier(`health_refresh:${adminCheck.uid || adminCheck.email}`);

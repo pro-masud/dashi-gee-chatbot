@@ -58,7 +58,7 @@ export function ProfitExpensesPanel({ getIdToken }: { getIdToken: () => Promise<
   const [report, setReport] = useState<ProfitReport | null>(null);
   const [expenses, setExpenses] = useState<ExpenseRecord[]>([]);
   const [truncated, setTruncated] = useState({ orders: false, expenses: false });
-  const [settings, setSettings] = useState<FinanceSettings>({ cogs250g: 0, cogs500g: 0, cogs1kg: 0 });
+  const [settings, setSettings] = useState<FinanceSettings>({ cogs500g: 0, cogs1kg: 0 });
   const [settingsDraft, setSettingsDraft] = useState<FinanceSettings>(settings);
   const [settingsMsg, setSettingsMsg] = useState('');
   const [savingSettings, setSavingSettings] = useState(false);
@@ -150,13 +150,17 @@ export function ProfitExpensesPanel({ getIdToken }: { getIdToken: () => Promise<
 
   const handleDeleteExpense = async (exp: ExpenseRecord) => {
     setConfirmDeleteId(null);
-    const res = await authedFetch(`/api/admin/finance/expenses?id=${encodeURIComponent(exp.id)}`, { method: 'DELETE' });
-    const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
-    if (!res.ok || !data.ok) {
-      setFormMsg(data.error || 'Could not delete expense.');
-      return;
+    try {
+      const res = await authedFetch(`/api/admin/finance/expenses?id=${encodeURIComponent(exp.id)}`, { method: 'DELETE' });
+      const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+      if (!res.ok || !data.ok) {
+        setFormMsg(data.error || 'Could not delete expense.');
+        return;
+      }
+      await load();
+    } catch (err) {
+      setFormMsg(err instanceof Error ? err.message : 'Could not delete expense.');
     }
-    await load();
   };
 
   const handleSaveSettings = async (e: FormEvent) => {
@@ -183,7 +187,7 @@ export function ProfitExpensesPanel({ getIdToken }: { getIdToken: () => Promise<
   };
 
   const totals = report?.totals;
-  const costNotSet = settings.cogs250g <= 0 && settings.cogs500g <= 0 && settings.cogs1kg <= 0;
+  const costNotSet = settings.cogs500g <= 0 && settings.cogs1kg <= 0;
   const isEstimate = costNotSet || (totals?.ordersMissingCogs ?? 0) > 0;
   const settingsDirty = JSON.stringify(settingsDraft) !== JSON.stringify(settings);
   const rowsDesc: DailyProfitRow[] = report ? [...report.rows].reverse() : [];
@@ -409,8 +413,7 @@ export function ProfitExpensesPanel({ getIdToken }: { getIdToken: () => Promise<
 
         <Card title="Product cost per jar" description="Cost of goods for each size. Stored on every new order as a snapshot.">
           <form onSubmit={handleSaveSettings} className="space-y-4">
-            <div className="grid grid-cols-3 gap-3">
-              <NumberField label="250g" prefix="৳" value={settingsDraft.cogs250g} onChange={(n) => setSettingsDraft({ ...settingsDraft, cogs250g: n })} />
+            <div className="grid grid-cols-2 gap-3">
               <NumberField label="500g" prefix="৳" value={settingsDraft.cogs500g} onChange={(n) => setSettingsDraft({ ...settingsDraft, cogs500g: n })} />
               <NumberField label="1kg" prefix="৳" value={settingsDraft.cogs1kg} onChange={(n) => setSettingsDraft({ ...settingsDraft, cogs1kg: n })} />
             </div>

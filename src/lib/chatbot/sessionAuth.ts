@@ -15,6 +15,11 @@ function getSessionAuthSecret(): string {
     (process.env.SESSION_COOKIE_SECRET || '').trim() ||
     (process.env.RATE_LIMIT_SALT || '').trim();
   if (fromEnv.length >= 16) return fromEnv;
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error(
+      '[SECURITY_FATAL] Missing ORDER_TOKEN_SECRET / SESSION_COOKIE_SECRET (>= 16 chars) in production.'
+    );
+  }
   if (!globalSessionSecretHolder.__deshiGeeSessionAuthSecret) {
     globalSessionSecretHolder.__deshiGeeSessionAuthSecret = randomBytes(32).toString('hex');
   }

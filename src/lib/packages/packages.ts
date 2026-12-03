@@ -8,7 +8,7 @@
  * The order engine keeps reading that single price, so it cannot disagree with what the page shows.
  */
 
-export const PACKAGE_SLOTS = ['250g', '500g', '1kg'] as const;
+export const PACKAGE_SLOTS = ['500g', '1kg'] as const;
 export type PackageSlot = (typeof PACKAGE_SLOTS)[number];
 
 export const PACKAGE_BADGES = ['', 'popular', 'best_value'] as const;
@@ -38,7 +38,7 @@ export interface PackageConfig {
 
 export type PackagesState = Record<PackageSlot, PackageConfig>;
 
-export const SLOT_LABELS: Record<PackageSlot, string> = { '250g': '250g jar', '500g': '500g jar', '1kg': '1kg jar' };
+export const SLOT_LABELS: Record<PackageSlot, string> = { '500g': '500g jar', '1kg': '1kg jar' };
 
 export function defaultPackage(slot: PackageSlot): PackageConfig {
   return {
@@ -55,7 +55,7 @@ export function defaultPackage(slot: PackageSlot): PackageConfig {
 }
 
 export function defaultPackagesState(): PackagesState {
-  return { '250g': defaultPackage('250g'), '500g': defaultPackage('500g'), '1kg': defaultPackage('1kg') };
+  return { '500g': defaultPackage('500g'), '1kg': defaultPackage('1kg') };
 }
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -180,9 +180,9 @@ export function toPublicPackages(state: PackagesState): PublicPackages {
 
 /** Slots with a positive quantity in an order that the owner has disabled. */
 export function disabledSlotsInOrder(
-  qty: { qty250g: number; qty500g: number; qty1kg: number },
+  qty: { qty500g: number; qty1kg: number },
   enabled: Record<PackageSlot, boolean>
 ): PackageSlot[] {
-  const used: Record<PackageSlot, number> = { '250g': qty.qty250g, '500g': qty.qty500g, '1kg': qty.qty1kg };
+  const used: Record<PackageSlot, number> = { '500g': qty.qty500g, '1kg': qty.qty1kg };
   return PACKAGE_SLOTS.filter((s) => used[s] > 0 && enabled[s] === false);
 }

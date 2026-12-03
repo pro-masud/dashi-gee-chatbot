@@ -41,6 +41,9 @@ import {
 } from '../../../../src/lib/chatbot/storeFacts';
 import { parseWhatsAppDeliveryStatuses } from '../../../../src/lib/integrations/whatsappCloud';
 import { publishBusinessEventSafe } from '../../../../src/lib/notifications/engine';
+import { scheduleAfterResponse } from '../../../../src/lib/server/afterResponse';
+
+const MAX_WEBHOOK_BODY_BYTES = 256 * 1024;
 
 function timingSafeTokenMatch(a: string, b: string): boolean {
   if (!a || !b) return false;
@@ -107,6 +110,7 @@ async function sendMetaOrWhatsAppReply(params: {
             type: 'text',
             text: { body: params.text.slice(0, 1500) },
           }),
+          signal: AbortSignal.timeout(8000),
           cache: 'no-store',
         }
       );
@@ -138,6 +142,7 @@ async function sendMetaOrWhatsAppReply(params: {
           recipient: { id: params.recipientId },
           message: { text: params.text.slice(0, 1500) },
         }),
+        signal: AbortSignal.timeout(8000),
         cache: 'no-store',
       }
     );
@@ -156,29 +161,68 @@ async function sendMetaOrWhatsAppReply(params: {
  * Inbound Meta (Messenger / Instagram) and WhatsApp Cloud webhook handler (POST).
  */
 export async function POST(request: Request) {
+  const contentLen = Number(request.headers.get('content-length') || 0);
+  if (Number.isFinite(contentLen) && contentLen > MAX_WEBHOOK_BODY_BYTES) {
+    return Response.json(
+      { ok: false, error: 'Webhook payload exceeds body size limit.' },
+      { status: 413 }
+    );
+  }
+
   let rawBody = '';
   try {
     rawBody = await request.text();
   } catch {
     return Response.json({ ok: false, error: 'Invalid request body.' }, { status: 400 });
   }
+  if (Buffer.byteLength(rawBody, 'utf8') > MAX_WEBHOOK_BODY_BYTES) {
+    return Response.json(
+      { ok: false, error: 'Webhook payload exceeds body size limit.' },
+      { status: 413 }
+    );
+  }
+
+  const signatureHeader = request.headers.get('x-hub-signature-256');
+  const waSecret = String(
+    process.env.WHATSAPP_APP_SECRET || process.env.META_APP_SECRET || ''
+  ).trim();
+  const metaSecret = String(process.env.META_APP_SECRET || '').trim();
+  const candidateSecrets = Array.from(new Set([waSecret, metaSecret].filter(Boolean)));
+  const anySignatureValid =
+    candidateSecrets.length > 0 &&
+    candidateSecrets.some((sec) =>
+      verifyMetaWebhookSignature({
+        rawBody,
+        signatureHeader,
+        appSecret: sec,
+      })
+    );
+
+  if (!anySignatureValid) {
+    return Response.json(
+      { ok: false, error: 'Invalid or missing X-Hub-Signature-256.' },
+      { status: 403 }
+    );
+  }
 
   let parsedBody: Record<string, unknown> = {};
   try {
-    parsedBody = JSON.parse(rawBody || '{}') as Record<string, unknown>;
+    const parsedUnknown = JSON.parse(rawBody || '{}');
+    if (!parsedUnknown || typeof parsedUnknown !== 'object' || Array.isArray(parsedUnknown)) {
+      return Response.json({ ok: false, error: 'Malformed JSON body.' }, { status: 400 });
+    }
+    parsedBody = parsedUnknown as Record<string, unknown>;
   } catch {
     return Response.json({ ok: false, error: 'Malformed JSON body.' }, { status: 400 });
   }
 
   const objectType = String(parsedBody.object || '').toLowerCase();
   const isWhatsApp = objectType === 'whatsapp_business_account';
-  const appSecret = isWhatsApp
-    ? String(process.env.WHATSAPP_APP_SECRET || process.env.META_APP_SECRET || '').trim()
-    : String(process.env.META_APP_SECRET || '').trim();
+  const appSecret = isWhatsApp ? waSecret : metaSecret;
 
   const signatureValid = verifyMetaWebhookSignature({
     rawBody,
-    signatureHeader: request.headers.get('x-hub-signature-256'),
+    signatureHeader,
     appSecret,
   });
 
@@ -231,14 +275,9 @@ export async function POST(request: Request) {
       continue;
     }
 
-    const phoneMatch = ev.text.match(/(?:\+?88)?(01[3-9][-\s]?\d{8})/);
-    const candidatePhone = phoneMatch ? normalizeBangladeshPhone(phoneMatch[0]) : '';
+    // Only trust verified WhatsApp sender identity; never auto-link or unsubscribe arbitrary phones typed in text
     const senderNormalized = ev.channel === 'whatsapp' ? normalizeBangladeshPhone(ev.senderId) : '';
-    const verifiedPhone = isValidBangladeshPhone(candidatePhone)
-      ? candidatePhone
-      : isValidBangladeshPhone(senderNormalized)
-        ? senderNormalized
-        : '';
+    const verifiedPhone = isValidBangladeshPhone(senderNormalized) ? senderNormalized : '';
 
     const idem = await recordOrCheckWebhookEventIdempotency({
       channel: ev.channel,
@@ -461,16 +500,18 @@ export async function POST(request: Request) {
       });
     }
 
-    void publishBusinessEventSafe({
-      type: 'CUSTOMER_MESSAGE_RECEIVED',
-      idempotencyKey: `inbound_${ev.channel}_${ev.eventId}`,
-      title: `Inbound ${ev.channel.toUpperCase()} Message`,
-      summary: ev.text.slice(0, 220),
-      customerName: ev.displayName || 'Customer',
-      customerPhone: verifiedPhone || sessionDoc.linkedPhone || undefined,
-      channel: ev.channel,
-      withinWhatsapp24hWindow: ev.channel === 'whatsapp' && waWindow.within24hWindow,
-      adminPath: '/admin',
+    await scheduleAfterResponse(async () => {
+      await publishBusinessEventSafe({
+        type: 'CUSTOMER_MESSAGE_RECEIVED',
+        idempotencyKey: `inbound_${ev.channel}_${ev.eventId}`,
+        title: `Inbound ${ev.channel.toUpperCase()} Message`,
+        summary: ev.text.slice(0, 220),
+        customerName: ev.displayName || 'Customer',
+        customerPhone: verifiedPhone || sessionDoc.linkedPhone || undefined,
+        channel: ev.channel,
+        withinWhatsapp24hWindow: ev.channel === 'whatsapp' && waWindow.within24hWindow,
+        adminPath: '/admin',
+      });
     });
 
     results.push({
@@ -487,11 +528,14 @@ export async function POST(request: Request) {
     });
   }
 
-  return Response.json({
-    ok: true,
-    processed: results.filter((r) => r.status === 'processed').length,
-    deliveryStatusesCount: deliveryStatuses.length,
-    deliveryStatuses,
-    results,
-  });
+  return Response.json(
+    {
+      ok: true,
+      processed: results.filter((r) => r.status === 'processed').length,
+      deliveryStatusesCount: deliveryStatuses.length,
+      deliveryStatuses,
+      results,
+    },
+    { headers: { 'Cache-Control': 'no-store' } }
+  );
 }

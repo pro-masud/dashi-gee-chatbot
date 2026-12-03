@@ -10,6 +10,7 @@ import {
 } from './messagingGateway';
 import { publishBusinessEventSafe } from '../notifications/engine';
 import { fetchNotificationRules } from '../notifications/store';
+import { scheduleAfterResponse } from '../server/afterResponse';
 
 export interface ServerOrderNotifyPayload {
   orderNumber: string;
@@ -75,34 +76,35 @@ export async function dispatchOrderNotificationsServerSide(
   const canDirectEmail = directReadiness.anyDirectEmail && ownerEmail.includes('@');
 
   // Non-blocking publish to Central Notification Engine (Telegram, Discord, WhatsApp)
-  void publishBusinessEventSafe({
-    type: 'ORDER_CREATED',
-    idempotencyKey: `order_created_${orderNumber}`,
-    title: `New Order ${orderNumber}`,
-    summary: `${customerName} placed an order (${itemsSummary}) for ৳${Math.round(totalBdt)}.`,
-    orderNumber,
-    customerName,
-    customerPhone: phone,
-    itemsSummary,
-    totalBdt,
-    paymentMethod: typeof payload.paymentMethod === 'string' ? payload.paymentMethod : 'cod',
-    orderStatus: 'pending',
-    district: typeof payload.district === 'string' ? payload.district : undefined,
-    area: typeof payload.area === 'string' ? payload.area : undefined,
-    whatsappOptIn: payload.whatsappOptIn === true,
-    adminPath: '/admin',
-  });
+  await scheduleAfterResponse(async () => {
+    await publishBusinessEventSafe({
+      type: 'ORDER_CREATED',
+      idempotencyKey: `order_created_${orderNumber}`,
+      title: `New Order ${orderNumber}`,
+      summary: `${customerName} placed an order (${itemsSummary}) for ৳${Math.round(totalBdt)}.`,
+      orderNumber,
+      customerName,
+      customerPhone: phone,
+      itemsSummary,
+      totalBdt,
+      paymentMethod: typeof payload.paymentMethod === 'string' ? payload.paymentMethod : 'cod',
+      orderStatus: 'pending',
+      district: typeof payload.district === 'string' ? payload.district : undefined,
+      area: typeof payload.area === 'string' ? payload.area : undefined,
+      whatsappOptIn: payload.whatsappOptIn === true,
+      adminPath: '/admin',
+    });
 
-  if (typeof payload.remainingStock === 'number' && Number.isFinite(payload.remainingStock)) {
-    const remaining = Math.max(0, Math.round(payload.remainingStock));
-    const variantWeight =
-      typeof payload.variantWeight === 'string' && payload.variantWeight.trim()
-        ? payload.variantWeight.trim()
-        : itemsSummary;
-    void fetchNotificationRules()
-      .then((rules) => {
+    if (typeof payload.remainingStock === 'number' && Number.isFinite(payload.remainingStock)) {
+      const remaining = Math.max(0, Math.round(payload.remainingStock));
+      const variantWeight =
+        typeof payload.variantWeight === 'string' && payload.variantWeight.trim()
+          ? payload.variantWeight.trim()
+          : itemsSummary;
+      try {
+        const rules = await fetchNotificationRules();
         if (remaining <= rules.lowStockThreshold) {
-          return publishBusinessEventSafe({
+          await publishBusinessEventSafe({
             type: 'LOW_STOCK',
             idempotencyKey: `low_stock_${variantWeight.replace(/[^a-zA-Z0-9]/g, '_')}_${remaining}`,
             title: `Low Stock Alert — ${variantWeight}`,
@@ -113,10 +115,11 @@ export async function dispatchOrderNotificationsServerSide(
             adminPath: '/admin',
           });
         }
-        return null;
-      })
-      .catch(() => {});
-  }
+      } catch (err) {
+        console.error('[orderNotify] low stock check failed:', err instanceof Error ? err.message : err);
+      }
+    }
+  });
 
   if (activeTargets.length === 0 && !canDirectSms && !canDirectEmail) {
     const logEntry: NotificationAttemptLog = {

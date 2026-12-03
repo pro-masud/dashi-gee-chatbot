@@ -14,7 +14,6 @@ const CUSTOMER_ORDER_FIELDS = [
   'deliveryZone',
   'weight',
   'qty',
-  'qty250g',
   'qty500g',
   'qty1kg',
   'itemsSummary',
