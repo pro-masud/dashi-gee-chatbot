@@ -644,7 +644,7 @@ export function AdminEcosystemPanel({
             <p className="font-semibold">Firestore Admin SDK Unavailable in Current Runtime</p>
             <p className="mt-0.5 text-amber-900">
               {storageNotice ||
-                'Grant roles/datastore.user to the Cloud Run service account before saving rules or viewing persistent notification logs.'}
+                'Set FIREBASE_CLIENT_EMAIL + FIREBASE_PRIVATE_KEY on Vercel (or grant roles/datastore.user on GCP / App Hosting) before saving rules or viewing persistent notification logs.'}
             </p>
           </div>
         </div>

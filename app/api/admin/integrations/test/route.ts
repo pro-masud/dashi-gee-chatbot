@@ -352,13 +352,15 @@ export async function POST(request: Request) {
         possibleReasons: sdk.ok
           ? []
           : [
-              'Cloud Run service account is missing roles/datastore.user or roles/firebase.sdkAdminServiceAgent.',
-              'AI Studio preview runtime lacks ADC/IAM bindings until deployed to Cloud Run.',
+              'External hosting (e.g. Vercel) is missing FIREBASE_CLIENT_EMAIL + FIREBASE_PRIVATE_KEY (or FIREBASE_SERVICE_ACCOUNT_JSON).',
+              'GCP / Cloud Run / App Hosting service account is missing roles/datastore.user IAM permission.',
+              'Configured private key or JSON credential is malformed or belongs to an unpermitted service account.',
             ],
         troubleshootingSteps: sdk.ok
           ? ['All server-side orders, settings, chatbot logs, and notification queues can persist safely.']
           : [
-              'Grant roles/datastore.user on the Cloud Run service account in GCP IAM.',
+              'On Vercel: create a Service Account with roles/datastore.user in GCP IAM, then set FIREBASE_CLIENT_EMAIL and FIREBASE_PRIVATE_KEY (or FIREBASE_SERVICE_ACCOUNT_JSON) in Vercel Environment Variables and redeploy.',
+              'On Cloud Run / Firebase App Hosting: grant roles/datastore.user to the runtime service account in GCP IAM.',
               'Ensure the named Firestore database ID matches firebase-applet-config.json.',
             ],
         testedAtIso: nowIso,
