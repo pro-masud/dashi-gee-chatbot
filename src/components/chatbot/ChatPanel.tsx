@@ -1664,7 +1664,9 @@ export function ChatPanel({
           </div>
           <div className="min-w-0">
             <h2 className="truncate font-display text-sm font-semibold">
-              {chatbotConfig.botName}
+              {bn && chatbotConfig.botName === 'Surmi'
+                ? 'সুরমী (Surmi)'
+                : chatbotConfig.botName || 'Surmi'}
             </h2>
             <p className="flex items-center gap-1.5 text-[11px] text-[#E8DFC5]/80">
               <span
@@ -1792,6 +1794,7 @@ export function ChatPanel({
             key={msg.id}
             msg={msg}
             lang={lang}
+            botName={chatbotConfig.botName}
             isLatestAssistant={msg.id === latestAssistantId}
             onRetry={(prompt) => sendMessage(prompt, true)}
             onConfirmOrder={handleConfirmOrder}

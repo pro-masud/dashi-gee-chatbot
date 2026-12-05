@@ -169,7 +169,7 @@ export const DEFAULT_CHATBOT_CONFIG: ChatbotConfigDoc = {
     'Our AI assistant is briefly updating. Please submit a callback request for assistance.',
   maintenanceMessageBn:
     'আমাদের AI Assistant সাময়িক রক্ষণাবেক্ষণে রয়েছে। সহায়তার জন্য কলব্যাক অনুরোধ পাঠান।',
-  botName: 'Deshi Gee Assistant',
+  botName: 'Surmi',
   brandName: 'Deshi Gee',
   brandIntro:
     'Deshi Gee is a single-product Bangladeshi artisanal food brand offering Pabna bilona cow ghee in sealed jars.',
@@ -234,9 +234,9 @@ export const DEFAULT_CHATBOT_CONFIG: ChatbotConfigDoc = {
   fallbackMessageEn:
     "Sorry, I don't have owner-verified information about that yet. Please contact our support team or request a callback for accurate assistance.",
   welcomeMessageBn:
-    'আসসালামু আলাইকুম! স্বাগতম Deshi Gee-তে। আমি আপনার Deshi Gee Assistant। আমাদের ঘি, সাইজ, অর্ডার ও ডেলিভারি সম্পর্কে যেকোনো প্রশ্নে সাহায্য করতে পারি।',
+    'আসসালামু আলাইকুম! স্বাগতম Deshi Gee-তে। আমি সুরমী (Surmi), আপনার Deshi Gee সহকারী। আমাদের ঘি, সাইজ, অর্ডার ও ডেলিভারি সম্পর্কে যেকোনো প্রশ্নে সাহায্য করতে পারি।',
   welcomeMessageEn:
-    "Welcome to Deshi Gee! I'm your virtual assistant. I can help you with our ghee, available sizes, orders, delivery, and customer support.",
+    "Welcome to Deshi Gee! I'm Surmi, your Deshi Gee assistant. I can help you with our ghee, available sizes, orders, delivery, and customer support.",
   quickQuestionsBn: [
     'আমাদের ঘির দাম কত?',
     'কোন সাইজটা আমার জন্য ভালো হবে?',

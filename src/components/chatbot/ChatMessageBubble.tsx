@@ -130,6 +130,7 @@ function formatCountdown(ms: number): string {
 export function ChatMessageBubble({
   msg,
   lang,
+  botName,
   onRetry,
   onNavigateTrack,
   onConfirmOrder,
@@ -149,6 +150,7 @@ export function ChatMessageBubble({
 }: {
   msg: ChatMessageItem;
   lang: 'en' | 'bn';
+  botName?: string;
   onRetry?: (prompt: string) => void;
   onNavigateTrack?: (orderNumber: string) => void;
   onConfirmOrder?: (msgId: string, summary: OrderSummaryCard) => void;
@@ -277,7 +279,13 @@ export function ChatMessageBubble({
             ) : (
               <>
                 <Sparkles className="h-3 w-3" />
-                <span>{bn ? 'দেশী ঘি অ্যাসিস্ট্যান্ট' : 'Deshi Gee Assistant'}</span>
+                <span>
+                  {bn
+                    ? !botName || botName.toLowerCase() === 'surmi'
+                      ? 'সুরমী · Surmi'
+                      : botName
+                    : botName || 'Surmi'}
+                </span>
               </>
             )}
           </div>

@@ -14,7 +14,7 @@ const ChatPanel = dynamic(
     loading: () => (
       <div className="no-print fixed inset-0 z-[48] flex h-dvh flex-col items-center justify-center bg-[var(--c-bg)] text-[var(--c-ink)] shadow-2xl sm:inset-auto sm:right-6 sm:bottom-6 sm:h-[620px] sm:max-h-[85dvh] sm:w-[400px] sm:rounded-2xl sm:border sm:border-[rgb(var(--c-tint)/0.18)]">
         <Loader2 className="h-6 w-6 animate-spin text-[var(--c-accent)]" />
-        <p className="mt-2 text-xs text-[var(--c-muted)]">Loading Deshi Gee Assistant...</p>
+        <p className="mt-2 text-xs text-[var(--c-muted)]">Loading Surmi...</p>
       </div>
     ),
   }
@@ -88,12 +88,26 @@ export function ChatWidget({
             onFocus={() => {
               void import('./ChatPanel');
             }}
-            aria-label={bn ? 'Deshi Gee সহকারী চ্যাট খুলুন' : 'Open Deshi Gee Support Assistant'}
-            title={bn ? 'Deshi Gee সহকারী চ্যাট খুলুন' : 'Open Deshi Gee Support Assistant'}
+            aria-label={
+              bn
+                ? `${chatbotConfig.botName === 'Surmi' ? 'সুরমী (Surmi)' : chatbotConfig.botName} চ্যাট খুলুন`
+                : `Chat with ${chatbotConfig.botName || 'Surmi'}`
+            }
+            title={
+              bn
+                ? `${chatbotConfig.botName === 'Surmi' ? 'সুরমী (Surmi)' : chatbotConfig.botName} চ্যাট খুলুন`
+                : `Chat with ${chatbotConfig.botName || 'Surmi'}`
+            }
             className="inline-flex h-12 items-center gap-2 rounded-full border border-[#FFD21F]/40 bg-gradient-to-br from-[#16673A] to-[#0C3F22] px-4 text-xs font-bold text-white shadow-[0_12px_28px_rgba(12,63,34,0.32)] transition-transform duration-150 hover:-translate-y-0.5 hover:shadow-[0_16px_34px_rgba(12,63,34,0.42)]"
           >
             <MessageSquareText className="h-4 w-4 text-[#FFD21F]" />
-            <span className="hidden sm:inline">{bn ? 'সহায়তা' : 'Support'}</span>
+            <span className="hidden sm:inline">
+              {bn
+                ? chatbotConfig.botName === 'Surmi'
+                  ? 'সুরমী'
+                  : chatbotConfig.botName || 'সুরমী'
+                : chatbotConfig.botName || 'Surmi'}
+            </span>
           </button>
         </div>
       )}

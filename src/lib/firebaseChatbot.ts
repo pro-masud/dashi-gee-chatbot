@@ -20,7 +20,7 @@ function sanitizeConfigPayload(cfg: ChatbotConfigDoc): Record<string, unknown> {
     maintenanceMode: Boolean(cfg.maintenanceMode),
     maintenanceMessageEn: String(cfg.maintenanceMessageEn || '').slice(0, 300),
     maintenanceMessageBn: String(cfg.maintenanceMessageBn || '').slice(0, 400),
-    botName: (String(cfg.botName || 'Deshi Gee Assistant').trim() || 'Deshi Gee Assistant').slice(0, 60),
+    botName: (String(cfg.botName || 'Surmi').trim() || 'Surmi').slice(0, 60),
     brandName: (String(cfg.brandName || 'Deshi Gee').trim() || 'Deshi Gee').slice(0, 80),
     brandIntro: String(cfg.brandIntro || '').slice(0, 800),
     brandStory: String(cfg.brandStory || '').slice(0, 2500),

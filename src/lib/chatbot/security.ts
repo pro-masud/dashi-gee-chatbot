@@ -153,6 +153,13 @@ const BANGLISH_HINTS = [
   'upokarita',
   'bad den',
   'dorkar nai',
+  'surmi',
+  'tomar nam',
+  'tomar naam',
+  'apnar nam',
+  'apnar naam',
+  'tumi ke',
+  'apni ke',
 ];
 
 const CLEAR_ENGLISH_PROSE_RX =

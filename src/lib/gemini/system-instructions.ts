@@ -147,7 +147,7 @@ export function buildSystemPrompt(runtimeData: SystemPromptRuntimeData): string 
 
   const placeholders: Record<string, string> = {
     '{{FACTS_VERSION}}': facts.factsVersion,
-    '{{BOT_NAME}}': config.botName || 'Deshi Gee Assistant',
+    '{{BOT_NAME}}': config.botName || 'Surmi',
     '{{BRAND_NAME}}': facts.brandName || 'Deshi Gee',
     '{{PRODUCT_NAME}}': `${facts.productNameEn} (${facts.productNameBn})`,
     '{{PRODUCT_TABLE}}': productTable,

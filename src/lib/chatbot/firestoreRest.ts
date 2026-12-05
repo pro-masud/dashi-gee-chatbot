@@ -572,10 +572,32 @@ export async function fetchServerChatbotConfig(
     return { ...cachedPublishedChatbotConfig.value };
   }
   try {
+    const normalizeLegacyBotBranding = (
+      raw: Partial<ChatbotConfigDoc>
+    ): ChatbotConfigDoc => {
+      const merged: ChatbotConfigDoc = { ...DEFAULT_CHATBOT_CONFIG, ...raw };
+      if (!merged.botName || merged.botName.trim() === 'Deshi Gee Assistant') {
+        merged.botName = DEFAULT_CHATBOT_CONFIG.botName;
+      }
+      if (
+        typeof merged.welcomeMessageBn === 'string' &&
+        merged.welcomeMessageBn.includes('আমি আপনার Deshi Gee Assistant')
+      ) {
+        merged.welcomeMessageBn = DEFAULT_CHATBOT_CONFIG.welcomeMessageBn;
+      }
+      if (
+        typeof merged.welcomeMessageEn === 'string' &&
+        merged.welcomeMessageEn.includes("I'm your virtual assistant.")
+      ) {
+        merged.welcomeMessageEn = DEFAULT_CHATBOT_CONFIG.welcomeMessageEn;
+      }
+      return merged;
+    };
+
     const targetDoc = mode === 'draft' ? 'chatbot_config/draft' : 'chatbot_config/published';
     const data = await fetchFsGet(targetDoc, mode === 'draft' ? idToken : undefined);
     if (data) {
-      const resolved = { ...DEFAULT_CHATBOT_CONFIG, ...(data as Partial<ChatbotConfigDoc>) };
+      const resolved = normalizeLegacyBotBranding(data as Partial<ChatbotConfigDoc>);
       if (!isTestMode && mode === 'published') {
         cachedPublishedChatbotConfig = {
           expiresAt: Date.now() + CHATBOT_CONFIG_CACHE_TTL_MS,
@@ -587,7 +609,7 @@ export async function fetchServerChatbotConfig(
     if (mode === 'draft') {
       const pub = await fetchFsGet('chatbot_config/published');
       if (pub) {
-        return { ...DEFAULT_CHATBOT_CONFIG, ...(pub as Partial<ChatbotConfigDoc>) };
+        return normalizeLegacyBotBranding(pub as Partial<ChatbotConfigDoc>);
       }
     }
     if (!isTestMode && mode === 'published') {

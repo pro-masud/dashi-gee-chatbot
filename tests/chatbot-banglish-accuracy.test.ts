@@ -334,4 +334,32 @@ describe('Chatbot Banglish, Fallback & Multi-Turn Order Accuracy', () => {
     assert.match(r.text, /অর্ডার/);
     assert.equal(Boolean(r.meta?.orderSummary), false);
   });
+
+  it('introduces itself as Surmi when asked its name in Banglish or English', async () => {
+    const bnRes = await parseNdjson(
+      await chatPost(
+        buildChatRequest({
+          mode: 'published',
+          uiLang: 'bn',
+          sessionId: 'surmi_name_bn_01',
+          messages: [{ role: 'user', text: 'tomar nam ki?' }],
+        })
+      )
+    );
+    assert.match(bnRes.text, /সুরমী|Surmi/i);
+    assert.doesNotMatch(bnRes.text, /দুঃখিত, আমি শুধু/);
+
+    const enRes = await parseNdjson(
+      await chatPost(
+        buildChatRequest({
+          mode: 'published',
+          uiLang: 'en',
+          sessionId: 'surmi_name_en_01',
+          messages: [{ role: 'user', text: 'What is your name?' }],
+        })
+      )
+    );
+    assert.match(enRes.text, /Surmi/);
+    assert.doesNotMatch(enRes.text, /Sorry, I can only help/);
+  });
 });

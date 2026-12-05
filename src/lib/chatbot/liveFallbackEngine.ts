@@ -354,9 +354,33 @@ export function generateLiveFallbackReply(params: {
     };
   }
 
+  const rawBotName = String(config.botName || 'Surmi').trim() || 'Surmi';
+  const botDisplayBn =
+    rawBotName.toLowerCase() === 'surmi' ? 'সুরমী (Surmi)' : rawBotName;
+
+  // 3b. Bot Identity / Name ("tomar nam ki?", "what is your name?", "who are you?", "surmi")
+  if (
+    /(\b(?:your\s+name|who\s+are\s+you|tomar\s+naa?m|apnar\s+naa?m|tumi\s+ke|apni\s+ke)\b|তোমার\s*নাম|আপনার\s*নাম|তুমি\s*কে|আপনি\s*কে)/i.test(
+      clean
+    ) &&
+    !/(dam|daam|price|cost|koto|order|delivery|track|দাম|অর্ডার|ডেলিভারি)/i.test(clean)
+  ) {
+    addOrderAction();
+    addWhatsAppAction();
+    return {
+      replyText: isBn
+        ? `আমার নাম **${botDisplayBn}**—আমি Deshi Gee-এর ভার্চুয়াল সাপোর্ট সহকারী। আমাদের পাবনার খাঁটি গাওয়া ঘিয়ের দাম, সাইজ, ডেলিভারি, ট্র্যাকিং বা অর্ডার নিয়ে আপনাকে সাহায্য করতে সবসময় আছি। কীভাবে সাহায্য করতে পারি?`
+        : `My name is **${rawBotName}**—I'm the Deshi Gee virtual support assistant. I can help you with our Pabna cow ghee prices, jar sizes, delivery charges, order tracking, or placing an order. How can I help you today?`,
+      intent: 'greeting',
+      actions,
+      suggestedReplies: buildContextualSuggestedReplies('greeting', replyLang, params.activeDraft),
+      factsVersion: facts.factsVersion,
+    };
+  }
+
   // 4. Greetings & Courtesy (only reply "Wa Alaikum Assalam" when customer actually said salam!)
   if (
-    /(\b(?:assalamu|salam|hello|hi|hey|valo|bhalo)\b|সালাম|হ্যালো|হাই|কেমন আছেন)/i.test(clean) &&
+    /(\b(?:assalamu|salam|hello|hi|hey|valo|bhalo|surmi)\b|সালাম|হ্যালো|হাই|কেমন আছেন|সুরমী|সুরমি)/i.test(clean) &&
     !/(dam|daam|price|cost|koto|order|delivery|track|nibo|nebo|lagbe|kinbo|দাম|অর্ডার|ডেলিভারি|নিব|লাগবে)/i.test(clean)
   ) {
     addOrderAction();
@@ -370,8 +394,8 @@ export function generateLiveFallbackReply(params: {
       : 'Hello!';
     return {
       replyText: isBn
-        ? `${bnGreeting} Deshi Gee-তে আপনাকে স্বাগতম। আমাদের পাবনার ঐতিহ্যবাহী কাঠের বিলোনার খাঁটি গাওয়া ঘিয়ের দাম, সাইজ, ডেলিভারি বা অর্ডার নিয়ে যেকোনো প্রশ্ন করতে পারেন। কীভাবে সাহায্য করতে পারি?`
-        : `${enGreeting} Welcome to Deshi Gee. I can help you with our Pabna bilona cow ghee prices, jar sizes, delivery charges, or placing an order. How can I assist you today?`,
+        ? `${bnGreeting} আমি **${botDisplayBn}**, Deshi Gee-তে আপনাকে স্বাগতম। আমাদের পাবনার ঐতিহ্যবাহী কাঠের বিলোনার খাঁটি গাওয়া ঘিয়ের দাম, সাইজ, ডেলিভারি বা অর্ডার নিয়ে যেকোনো প্রশ্ন করতে পারেন। কীভাবে সাহায্য করতে পারি?`
+        : `${enGreeting} I'm **${rawBotName}**, welcome to Deshi Gee. I can help you with our Pabna bilona cow ghee prices, jar sizes, delivery charges, or placing an order. How can I assist you today?`,
       intent: 'greeting',
       actions,
       suggestedReplies: buildContextualSuggestedReplies('greeting', replyLang, params.activeDraft),
