@@ -1,38 +1,18 @@
 'use client';
 
 import {
-  collection,
-  deleteDoc,
-  doc,
-  getDoc,
-  getDocs,
-  limit,
-  orderBy,
-  query,
-  serverTimestamp,
-  setDoc,
-  updateDoc,
-  where,
-  writeBatch,
-} from 'firebase/firestore';
-import {
   DEFAULT_CHATBOT_CONFIG,
-  ChatbotConfigDoc,
-  ChatbotFaqDoc,
-  ChatbotFeedbackDoc,
-  ChatbotKbDocRecord,
-  ChatbotLogRecord,
-  ChatbotSupportRequestRecord,
-  ChatbotVersionRecord,
+  type ChatbotConfigDoc,
+  type ChatbotFaqDoc,
+  type ChatbotFeedbackDoc,
+  type ChatbotKbDocRecord,
+  type ChatbotLogRecord,
+  type ChatbotSupportRequestRecord,
+  type ChatbotVersionRecord,
   type FeedbackReason,
 } from './chatbot/types';
-import { buildOverlappingChunks } from './chatbot/hybridRag';
 import { ALLOWED_ADMIN_GEMINI_MODELS } from './chatbot/schema';
-import {
-  sanitizeApprovedClaimsMetaForPublish,
-  sanitizeApprovedClaimsStringForPublish,
-} from './chatbot/storeFacts';
-import { OperationType, db, handleFirestoreError } from './firebase';
+import { authedAdminFetch } from './clientAuth';
 
 function sanitizeConfigPayload(cfg: ChatbotConfigDoc): Record<string, unknown> {
   return {
@@ -167,9 +147,7 @@ export async function fetchPublishedChatbotConfig(): Promise<ChatbotConfigDoc> {
       method: 'GET',
       cache: 'no-store',
     });
-    if (!res.ok) {
-      return DEFAULT_CHATBOT_CONFIG;
-    }
+    if (!res.ok) return DEFAULT_CHATBOT_CONFIG;
     const pub = (await res.json()) as {
       enabled?: boolean;
       botName?: string;
@@ -182,9 +160,10 @@ export async function fetchPublishedChatbotConfig(): Promise<ChatbotConfigDoc> {
       enabled: pub.enabled !== false,
       botName: pub.botName || DEFAULT_CHATBOT_CONFIG.botName,
       welcomeMessageBn: pub.welcomeMessage || DEFAULT_CHATBOT_CONFIG.welcomeMessageBn,
-      quickQuestionsBn: Array.isArray(pub.quickQuestions) && pub.quickQuestions.length > 0
-        ? pub.quickQuestions
-        : DEFAULT_CHATBOT_CONFIG.quickQuestionsBn,
+      quickQuestionsBn:
+        Array.isArray(pub.quickQuestions) && pub.quickQuestions.length > 0
+          ? pub.quickQuestions
+          : DEFAULT_CHATBOT_CONFIG.quickQuestionsBn,
       enableVoiceFeatures: pub.enableVoiceFeatures === true,
     };
   } catch {
@@ -193,356 +172,206 @@ export async function fetchPublishedChatbotConfig(): Promise<ChatbotConfigDoc> {
 }
 
 export async function fetchDraftChatbotConfig(): Promise<ChatbotConfigDoc> {
-  try {
-    const snap = await getDoc(doc(db, 'chatbot_config', 'draft'));
-    if (snap.exists()) {
-      return { ...DEFAULT_CHATBOT_CONFIG, ...(snap.data() as Partial<ChatbotConfigDoc>) };
-    }
-    const pubSnap = await getDoc(doc(db, 'chatbot_config', 'published'));
-    if (pubSnap.exists()) {
-      return { ...DEFAULT_CHATBOT_CONFIG, ...(pubSnap.data() as Partial<ChatbotConfigDoc>) };
-    }
-    return DEFAULT_CHATBOT_CONFIG;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.GET, 'chatbot_config/draft');
-  }
+  const res = await authedAdminFetch('/api/admin/chatbot-data?resource=draft');
+  const data = (await res.json().catch(() => ({}))) as {
+    ok?: boolean;
+    config?: Partial<ChatbotConfigDoc>;
+    error?: string;
+  };
+  if (!res.ok || !data.ok) throw new Error(data.error || 'Could not load chatbot draft config.');
+  return { ...DEFAULT_CHATBOT_CONFIG, ...(data.config || {}) };
 }
 
 export async function saveDraftChatbotConfig(cfg: ChatbotConfigDoc): Promise<void> {
-  try {
-    await setDoc(doc(db, 'chatbot_config', 'draft'), {
-      ...sanitizeConfigPayload(cfg),
-      lastSyncStatus: 'Draft saved (unpublished)',
-      updatedAt: serverTimestamp(),
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, 'chatbot_config/draft');
-  }
+  const res = await authedAdminFetch('/api/admin/chatbot-data', {
+    method: 'POST',
+    body: JSON.stringify({ action: 'save_draft', payload: sanitizeConfigPayload(cfg) }),
+  });
+  const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+  if (!res.ok || !data.ok) throw new Error(data.error || 'Could not save draft chatbot config.');
 }
 
 export async function publishChatbotChanges(
   cfg: ChatbotConfigDoc,
-  adminEmail: string,
+  _adminEmail: string,
   summary: string
 ): Promise<number> {
-  const nextVersion = Math.max(1, (Number(cfg.version) || 0) + 1);
-  const payload = {
-    ...sanitizeConfigPayload({
-      ...cfg,
-      version: nextVersion,
-      lastSyncStatus: `Published v${nextVersion}`,
+  void _adminEmail;
+  const res = await authedAdminFetch('/api/admin/chatbot-data', {
+    method: 'POST',
+    body: JSON.stringify({
+      action: 'publish',
+      config: cfg,
+      payload: sanitizeConfigPayload(cfg),
+      summary,
     }),
+  });
+  const data = (await res.json().catch(() => ({}))) as {
+    ok?: boolean;
+    version?: number;
+    error?: string;
   };
-
-  const publishedPayload = {
-    ...payload,
-    // S0-09: Draft claim templates must NEVER enter the published chatbot config.
-    approvedClaims: sanitizeApprovedClaimsStringForPublish(cfg.approvedClaims),
-    approvedClaimsMeta: sanitizeApprovedClaimsMetaForPublish(cfg.approvedClaimsMeta),
-  };
-
-  try {
-    const batch = writeBatch(db);
-    batch.set(doc(db, 'chatbot_config', 'draft'), {
-      ...payload,
-      updatedAt: serverTimestamp(),
-    });
-    batch.set(doc(db, 'chatbot_config', 'published'), {
-      ...publishedPayload,
-      updatedAt: serverTimestamp(),
-    });
-    const versionId = `v${nextVersion}_${Date.now()}`;
-    batch.set(doc(db, 'chatbot_config_versions', versionId), {
-      version: nextVersion,
-      publishedBy: adminEmail.slice(0, 160),
-      summary: (summary || `Published v${nextVersion}`).slice(0, 200),
-      snapshot: publishedPayload,
-      createdAt: serverTimestamp(),
-    });
-    await batch.commit();
-    return nextVersion;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, 'chatbot_config/published');
+  if (!res.ok || !data.ok || typeof data.version !== 'number') {
+    throw new Error(data.error || 'Could not publish chatbot changes.');
   }
+  return data.version;
 }
 
 export async function fetchChatbotVersions(): Promise<ChatbotVersionRecord[]> {
-  try {
-    const q = query(
-      collection(db, 'chatbot_config_versions'),
-      orderBy('createdAt', 'desc')
-    );
-    const snap = await getDocs(q);
-    return snap.docs.slice(0, 20).map((d) => ({
-      id: d.id,
-      ...(d.data() as Omit<ChatbotVersionRecord, 'id'>),
-    }));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, 'chatbot_config_versions');
-  }
+  const res = await authedAdminFetch('/api/admin/chatbot-data?resource=versions');
+  const data = (await res.json().catch(() => ({}))) as {
+    ok?: boolean;
+    items?: ChatbotVersionRecord[];
+    error?: string;
+  };
+  if (!res.ok || !data.ok) throw new Error(data.error || 'Could not load versions.');
+  return Array.isArray(data.items) ? data.items : [];
 }
 
 export async function fetchAdminChatbotFaqs(): Promise<ChatbotFaqDoc[]> {
-  try {
-    const q = query(collection(db, 'chatbot_faqs'), orderBy('updatedAt', 'desc'));
-    const snap = await getDocs(q);
-    return snap.docs.map((d) => ({
-      id: d.id,
-      ...(d.data() as Omit<ChatbotFaqDoc, 'id'>),
-    }));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, 'chatbot_faqs');
-  }
+  const res = await authedAdminFetch('/api/admin/chatbot-data?resource=faqs');
+  const data = (await res.json().catch(() => ({}))) as {
+    ok?: boolean;
+    items?: ChatbotFaqDoc[];
+    error?: string;
+  };
+  if (!res.ok || !data.ok) throw new Error(data.error || 'Could not load FAQs.');
+  return Array.isArray(data.items) ? data.items : [];
 }
 
 export async function fetchPublicChatbotFaqs(): Promise<ChatbotFaqDoc[]> {
-  try {
-    const q = query(
-      collection(db, 'chatbot_faqs'),
-      where('active', '==', true),
-      where('published', '==', true)
-    );
-    const snap = await getDocs(q);
-    return snap.docs.map((d) => ({
-      id: d.id,
-      ...(d.data() as Omit<ChatbotFaqDoc, 'id'>),
-    }));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, 'chatbot_faqs');
-  }
+  return [];
 }
 
 export async function saveAdminChatbotFaq(faq: ChatbotFaqDoc): Promise<string> {
-  const id =
-    faq.id && /^[a-zA-Z0-9_-]{2,128}$/.test(faq.id)
-      ? faq.id
-      : `faq_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-  try {
-    await setDoc(doc(db, 'chatbot_faqs', id), {
-      question: faq.question.trim().slice(0, 300),
-      answer: faq.answer.trim().slice(0, 2000),
-      lang: ['bn', 'en', 'both'].includes(faq.lang) ? faq.lang : 'both',
-      category: (faq.category.trim() || 'General').slice(0, 60),
-      active: Boolean(faq.active),
-      published: Boolean(faq.published),
-      updatedAt: serverTimestamp(),
-    });
-    return id;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `chatbot_faqs/${id}`);
-  }
+  const res = await authedAdminFetch('/api/admin/chatbot-data', {
+    method: 'POST',
+    body: JSON.stringify({ action: 'save_faq', faq }),
+  });
+  const data = (await res.json().catch(() => ({}))) as { ok?: boolean; id?: string; error?: string };
+  if (!res.ok || !data.ok || !data.id) throw new Error(data.error || 'Could not save FAQ.');
+  return data.id;
 }
 
 export async function deleteAdminChatbotFaq(faqId: string): Promise<void> {
-  try {
-    await deleteDoc(doc(db, 'chatbot_faqs', faqId));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, `chatbot_faqs/${faqId}`);
-  }
+  const res = await authedAdminFetch(
+    `/api/admin/chatbot-data?resource=faq&id=${encodeURIComponent(faqId)}`,
+    { method: 'DELETE' }
+  );
+  const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+  if (!res.ok || !data.ok) throw new Error(data.error || 'Could not delete FAQ.');
 }
 
 export async function fetchAdminChatbotKbDocs(): Promise<ChatbotKbDocRecord[]> {
-  try {
-    const q = query(collection(db, 'chatbot_kb_docs'), orderBy('updatedAt', 'desc'));
-    const snap = await getDocs(q);
-    return snap.docs.map((d) => ({
-      id: d.id,
-      ...(d.data() as Omit<ChatbotKbDocRecord, 'id'>),
-    }));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, 'chatbot_kb_docs');
-  }
+  const res = await authedAdminFetch('/api/admin/chatbot-data?resource=kb_docs');
+  const data = (await res.json().catch(() => ({}))) as {
+    ok?: boolean;
+    items?: ChatbotKbDocRecord[];
+    error?: string;
+  };
+  if (!res.ok || !data.ok) throw new Error(data.error || 'Could not load knowledge docs.');
+  return Array.isArray(data.items) ? data.items : [];
 }
 
 export async function saveAdminChatbotKbDoc(docItem: ChatbotKbDocRecord): Promise<string> {
-  const id =
-    docItem.id && /^[a-zA-Z0-9_-]{2,128}$/.test(docItem.id)
-      ? docItem.id
-      : `kb_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-  const cleanContent = docItem.content.trim().slice(0, 60000);
-  const chunks = buildOverlappingChunks(cleanContent);
-  const chunkCount = Math.max(1, Math.min(200, chunks.length || docItem.chunkCount || 1));
-  const status: 'draft' | 'published' = docItem.status === 'published' ? 'published' : 'draft';
-  const language = ['bn', 'en', 'both'].includes(String(docItem.language || 'both'))
-    ? (docItem.language as 'bn' | 'en' | 'both')
-    : 'both';
-  const accessScope: 'public' | 'internal' =
-    docItem.accessScope === 'internal' ? 'internal' : 'public';
-
-  try {
-    const newChunkIds = new Set(chunks.slice(0, 80).map((c) => `${id}_c${c.chunkIndex}`));
-    const existingChunks = await getDocs(
-      query(collection(db, 'knowledge_chunks'), where('docId', '==', id))
-    );
-    const ops: Array<{ type: 'set' | 'delete'; ref: ReturnType<typeof doc>; data?: Record<string, unknown> }> = [];
-    // Remove chunks left over from a longer earlier version, or the chatbot keeps quoting them.
-    existingChunks.docs
-      .filter((chunk) => !newChunkIds.has(chunk.id))
-      .forEach((chunk) => ops.push({ type: 'delete', ref: chunk.ref }));
-    ops.push({
-      type: 'set',
-      ref: doc(db, 'chatbot_kb_docs', id),
-      data: {
-        title: docItem.title.trim().slice(0, 160),
-        category: (docItem.category.trim() || 'General').slice(0, 60),
-        sourceType: docItem.sourceType || 'manual',
-        fileName: (docItem.fileName || 'manual-entry.txt').slice(0, 160),
-        content: cleanContent,
-        chunkCount,
-        status,
-        syncStatus: (docItem.syncStatus || 'Synced & Ready').slice(0, 120),
-        version: Math.max(1, Math.min(1000, Math.round(Number(docItem.version) || 1))),
-        owner: (docItem.owner || 'Admin').slice(0, 120),
-        language,
-        effectiveDate: (docItem.effectiveDate || '').slice(0, 32),
-        reviewDate: (docItem.reviewDate || '').slice(0, 32),
-        contentHash: (docItem.contentHash || '').slice(0, 64),
-        accessScope,
-        updatedAt: serverTimestamp(),
-      },
-    });
-
-    for (const c of chunks.slice(0, 80)) {
-      const chunkId = `${id}_c${c.chunkIndex}`;
-      ops.push({
-        type: 'set',
-        ref: doc(db, 'knowledge_chunks', chunkId),
-        data: {
-          docId: id,
-          title: docItem.title.trim().slice(0, 160),
-          category: (docItem.category.trim() || 'General').slice(0, 60),
-          chunkIndex: c.chunkIndex,
-          sectionHeading: c.sectionHeading.slice(0, 80),
-          text: c.text.slice(0, 4000),
-          tokenEstimate: Math.max(1, Math.min(8000, c.tokenEstimate)),
-          contentHash: c.contentHash.slice(0, 64),
-          language,
-          status,
-          accessScope,
-          updatedAt: serverTimestamp(),
-        },
-      });
-    }
-
-    for (let i = 0; i < ops.length; i += 450) {
-      const batch = writeBatch(db);
-      for (const op of ops.slice(i, i + 450)) {
-        if (op.type === 'delete') batch.delete(op.ref);
-        else batch.set(op.ref, op.data || {});
-      }
-      await batch.commit();
-    }
-    return id;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `chatbot_kb_docs/${id}`);
-  }
+  const res = await authedAdminFetch('/api/admin/chatbot-data', {
+    method: 'POST',
+    body: JSON.stringify({ action: 'save_kb_doc', doc: docItem }),
+  });
+  const data = (await res.json().catch(() => ({}))) as { ok?: boolean; id?: string; error?: string };
+  if (!res.ok || !data.ok || !data.id) throw new Error(data.error || 'Could not save knowledge doc.');
+  return data.id;
 }
 
 export async function deleteAdminChatbotKbDoc(docId: string): Promise<void> {
-  try {
-    const q = query(collection(db, 'knowledge_chunks'), where('docId', '==', docId));
-    const chunkSnap = await getDocs(q);
-    for (let i = 0; i < chunkSnap.docs.length; i += 450) {
-      const batch = writeBatch(db);
-      chunkSnap.docs.slice(i, i + 450).forEach((d) => batch.delete(d.ref));
-      await batch.commit();
-    }
-    await deleteDoc(doc(db, 'chatbot_kb_docs', docId));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, `chatbot_kb_docs/${docId}`);
-  }
+  const res = await authedAdminFetch(
+    `/api/admin/chatbot-data?resource=kb_doc&id=${encodeURIComponent(docId)}`,
+    { method: 'DELETE' }
+  );
+  const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+  if (!res.ok || !data.ok) throw new Error(data.error || 'Could not delete knowledge doc.');
 }
 
-/** How many rows each chatbot admin list reads at first, and adds per "load older". */
 export const ADMIN_LIST_PAGE = { logs: 300, tickets: 500, feedback: 200 } as const;
 
 export async function fetchAdminChatbotLogs(
   max: number = ADMIN_LIST_PAGE.logs
 ): Promise<ChatbotLogRecord[]> {
-  try {
-    const q = query(collection(db, 'chatbot_logs'), orderBy('createdAt', 'desc'), limit(max));
-    const snap = await getDocs(q);
-    return snap.docs.map((d) => ({
-      id: d.id,
-      ...(d.data() as Omit<ChatbotLogRecord, 'id'>),
-    }));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, 'chatbot_logs');
-  }
+  const res = await authedAdminFetch(`/api/admin/chatbot-data?resource=logs&limit=${max}`);
+  const data = (await res.json().catch(() => ({}))) as {
+    ok?: boolean;
+    items?: ChatbotLogRecord[];
+    error?: string;
+  };
+  if (!res.ok || !data.ok) throw new Error(data.error || 'Could not load chatbot logs.');
+  return Array.isArray(data.items) ? data.items : [];
 }
 
 export async function markChatbotLogResolved(logId: string, resolved: boolean): Promise<void> {
-  try {
-    await updateDoc(doc(db, 'chatbot_logs', logId), {
-      resolved,
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `chatbot_logs/${logId}`);
-  }
+  const res = await authedAdminFetch('/api/admin/chatbot-data', {
+    method: 'PATCH',
+    body: JSON.stringify({ action: 'resolve_log', id: logId, resolved }),
+  });
+  const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+  if (!res.ok || !data.ok) throw new Error(data.error || 'Could not update log.');
 }
 
 export async function deleteChatbotLogEntry(logId: string): Promise<void> {
-  try {
-    await deleteDoc(doc(db, 'chatbot_logs', logId));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, `chatbot_logs/${logId}`);
-  }
+  const res = await authedAdminFetch(
+    `/api/admin/chatbot-data?resource=log&id=${encodeURIComponent(logId)}`,
+    { method: 'DELETE' }
+  );
+  const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+  if (!res.ok || !data.ok) throw new Error(data.error || 'Could not delete log.');
 }
 
 export async function fetchAdminSupportRequests(
   max: number = ADMIN_LIST_PAGE.tickets
 ): Promise<ChatbotSupportRequestRecord[]> {
-  try {
-    const q = query(
-      collection(db, 'chatbot_support_requests'),
-      orderBy('createdAt', 'desc'),
-      limit(max)
-    );
-    const snap = await getDocs(q);
-    return snap.docs.map((d) => ({
-      id: d.id,
-      ...(d.data() as Omit<ChatbotSupportRequestRecord, 'id'>),
-    }));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, 'chatbot_support_requests');
-  }
+  const res = await authedAdminFetch(
+    `/api/admin/chatbot-data?resource=support_requests&limit=${max}`
+  );
+  const data = (await res.json().catch(() => ({}))) as {
+    ok?: boolean;
+    items?: ChatbotSupportRequestRecord[];
+    error?: string;
+  };
+  if (!res.ok || !data.ok) throw new Error(data.error || 'Could not load support requests.');
+  return Array.isArray(data.items) ? data.items : [];
 }
 
 export async function updateSupportRequestStatus(
   reqId: string,
   status: 'open' | 'contacted' | 'resolved'
 ): Promise<void> {
-  try {
-    await updateDoc(doc(db, 'chatbot_support_requests', reqId), {
-      status,
-      updatedAt: serverTimestamp(),
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `chatbot_support_requests/${reqId}`);
-  }
+  const res = await authedAdminFetch('/api/admin/chatbot-data', {
+    method: 'PATCH',
+    body: JSON.stringify({ action: 'update_support_status', id: reqId, status }),
+  });
+  const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+  if (!res.ok || !data.ok) throw new Error(data.error || 'Could not update support request.');
 }
 
 export async function fetchAdminChatbotFeedback(
   max: number = ADMIN_LIST_PAGE.feedback
 ): Promise<ChatbotFeedbackDoc[]> {
-  try {
-    const q = query(collection(db, 'chatbot_feedback'), orderBy('createdAt', 'desc'), limit(max));
-    const snap = await getDocs(q);
-    return snap.docs.map((d) => ({
-      id: d.id,
-      ...(d.data() as Omit<ChatbotFeedbackDoc, 'id'>),
-    }));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, 'chatbot_feedback');
-  }
+  const res = await authedAdminFetch(`/api/admin/chatbot-data?resource=feedback&limit=${max}`);
+  const data = (await res.json().catch(() => ({}))) as {
+    ok?: boolean;
+    items?: ChatbotFeedbackDoc[];
+    error?: string;
+  };
+  if (!res.ok || !data.ok) throw new Error(data.error || 'Could not load feedback.');
+  return Array.isArray(data.items) ? data.items : [];
 }
 
 export async function resolveChatbotFeedback(feedbackId: string, resolved: boolean): Promise<void> {
-  try {
-    await updateDoc(doc(db, 'chatbot_feedback', feedbackId), { resolved });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `chatbot_feedback/${feedbackId}`);
-  }
+  const res = await authedAdminFetch('/api/admin/chatbot-data', {
+    method: 'PATCH',
+    body: JSON.stringify({ action: 'resolve_feedback', id: feedbackId, resolved }),
+  });
+  const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+  if (!res.ok || !data.ok) throw new Error(data.error || 'Could not resolve feedback.');
 }
 
 export async function updateChatbotLogFeedback(
@@ -550,12 +379,15 @@ export async function updateChatbotLogFeedback(
   feedback: 'up' | 'down' | '',
   feedbackReason: FeedbackReason = ''
 ): Promise<void> {
-  try {
-    await updateDoc(doc(db, 'chatbot_logs', logId), {
+  const res = await authedAdminFetch('/api/admin/chatbot-data', {
+    method: 'PATCH',
+    body: JSON.stringify({
+      action: 'update_log_feedback',
+      id: logId,
       feedback,
       feedbackReason,
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `chatbot_logs/${logId}`);
-  }
+    }),
+  });
+  const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+  if (!res.ok || !data.ok) throw new Error(data.error || 'Could not update log feedback.');
 }

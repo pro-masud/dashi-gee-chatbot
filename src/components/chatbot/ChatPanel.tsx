@@ -46,6 +46,7 @@ import { ChatMessageBubble } from './ChatMessageBubble';
 import { useScrollLock } from '../../lib/useScrollLock';
 
 const SESSION_STORAGE_KEY = 'deshi_gee_chat_session_v1';
+const SESSION_TOKEN_STORAGE_KEY = 'deshi_gee_chat_session_token_v1';
 const MESSAGES_STORAGE_KEY = 'deshi_gee_chat_messages_v1';
 
 function createTimeLabel(): string {
@@ -154,6 +155,18 @@ export function ChatPanel({
     }
     return 'dg_init';
   });
+  const [sessionToken, setSessionToken] = useState<string>(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        return sessionStorage.getItem(SESSION_TOKEN_STORAGE_KEY) || '';
+      } catch {
+        return '';
+      }
+    }
+    return '';
+  });
+  const sessionTokenRef = useRef<string>(sessionToken);
+  sessionTokenRef.current = sessionToken;
   const [aiPaused, setAiPaused] = useState(false);
   const [activeTicketId, setActiveTicketId] = useState('');
   const [assignedAgentName, setAssignedAgentName] = useState('');
@@ -285,33 +298,73 @@ export function ChatPanel({
 
     const bootstrapAndRestore = async () => {
       try {
-        const bootRes = await fetch('/api/chat/session', {
-          method: 'POST',
-          credentials: 'same-origin',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-requested-with': 'DeshiGeeStorefront',
-          },
-          body: JSON.stringify({ forceNew: false }),
-        });
-        if (!bootRes.ok) {
+        const gWin = window as unknown as {
+          __deshiGeeChatSessionBootPromise?: Promise<{
+            sessionId: string;
+            sessionToken: string;
+          } | null> | null;
+        };
+        if (!gWin.__deshiGeeChatSessionBootPromise) {
+          const existingToken = sessionTokenRef.current;
+          gWin.__deshiGeeChatSessionBootPromise = fetch('/api/chat/session', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-requested-with': 'DeshiGeeStorefront',
+              ...(existingToken ? { 'x-chat-session-token': existingToken } : {}),
+            },
+            body: JSON.stringify({ forceNew: false }),
+          })
+            .then(async (r) => {
+              if (!r.ok) return null;
+              const d = (await r.json()) as {
+                ok?: boolean;
+                sessionId?: string;
+                sessionToken?: string;
+              };
+              if (!d.sessionId) return null;
+              return {
+                sessionId: d.sessionId,
+                sessionToken: d.sessionToken || '',
+              };
+            })
+            .catch(() => null)
+            .finally(() => {
+              setTimeout(() => {
+                gWin.__deshiGeeChatSessionBootPromise = null;
+              }, 1000);
+            });
+        }
+        const booted = await gWin.__deshiGeeChatSessionBootPromise;
+        if (!booted?.sessionId) {
           const fallbackId = getOrCreateSessionId();
           if (!cancelled) setSessionId(fallbackId);
           return;
         }
-        const bootData = (await bootRes.json()) as { ok?: boolean; sessionId?: string };
-        const activeId = bootData.sessionId || getOrCreateSessionId();
+        const activeId = booted.sessionId;
+        const activeToken = booted.sessionToken;
         if (cancelled) return;
         setSessionId(activeId);
+        if (activeToken) {
+          setSessionToken(activeToken);
+          sessionTokenRef.current = activeToken;
+        }
         try {
           sessionStorage.setItem(SESSION_STORAGE_KEY, activeId);
+          if (activeToken) {
+            sessionStorage.setItem(SESSION_TOKEN_STORAGE_KEY, activeToken);
+          }
         } catch {
           // ignore storage failures
         }
 
         const res = await fetch(
           `/api/chat/session?sessionId=${encodeURIComponent(activeId)}`,
-          { credentials: 'same-origin' }
+          {
+            credentials: 'same-origin',
+            headers: activeToken ? { 'x-chat-session-token': activeToken } : undefined,
+          }
         );
         if (!res.ok || cancelled) return;
         const data = (await res.json()) as {
@@ -381,6 +434,9 @@ export function ChatPanel({
       if (typeof document !== 'undefined' && document.hidden) return;
       fetch(`/api/chat/session?sessionId=${encodeURIComponent(sessionId)}`, {
         credentials: 'same-origin',
+        headers: sessionTokenRef.current
+          ? { 'x-chat-session-token': sessionTokenRef.current }
+          : undefined,
       })
         .then((res) => {
           if (res.status === 403) {
@@ -590,6 +646,7 @@ export function ChatPanel({
         headers: {
           'Content-Type': 'application/json',
           'x-requested-with': 'DeshiGeeStorefront',
+          ...(sessionTokenRef.current ? { 'x-chat-session-token': sessionTokenRef.current } : {}),
         },
         body: JSON.stringify({
           text,
@@ -703,9 +760,11 @@ export function ChatPanel({
       const dataUrl = await compressEvidenceFileToDataUrl(file);
       const res = await fetch('/api/support/evidence', {
         method: 'POST',
+        credentials: 'same-origin',
         headers: {
           'Content-Type': 'application/json',
           'x-requested-with': 'DeshiGeeStorefront',
+          ...(sessionTokenRef.current ? { 'x-chat-session-token': sessionTokenRef.current } : {}),
         },
         body: JSON.stringify({
           dataUrl,
@@ -753,9 +812,55 @@ export function ChatPanel({
     setEvidenceError('');
     setResumedDraft(null);
     let activeSessionId = sessionId;
-    if (!activeSessionId || activeSessionId === 'dg_init') {
-      activeSessionId = getOrCreateSessionId();
-      setSessionId(activeSessionId);
+    let activeSessionToken = sessionTokenRef.current;
+    const mintFreshVerifiedSession = async (forceNew: boolean) => {
+      try {
+        const bootRes = await fetch('/api/chat/session', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-requested-with': 'DeshiGeeStorefront',
+            ...(!forceNew && activeSessionToken
+              ? { 'x-chat-session-token': activeSessionToken }
+              : {}),
+          },
+          body: JSON.stringify({ forceNew }),
+        });
+        if (bootRes.ok) {
+          const bootData = (await bootRes.json()) as {
+            sessionId?: string;
+            sessionToken?: string;
+          };
+          if (bootData.sessionId) {
+            activeSessionId = bootData.sessionId;
+            activeSessionToken = bootData.sessionToken || '';
+            setSessionId(activeSessionId);
+            setSessionToken(activeSessionToken);
+            sessionTokenRef.current = activeSessionToken;
+            try {
+              sessionStorage.setItem(SESSION_STORAGE_KEY, activeSessionId);
+              if (activeSessionToken) {
+                sessionStorage.setItem(SESSION_TOKEN_STORAGE_KEY, activeSessionToken);
+              }
+            } catch {
+              // ignore storage failures
+            }
+            return true;
+          }
+        }
+      } catch {
+        // ignore network error here; main fetch will report it
+      }
+      return false;
+    };
+
+    if (!activeSessionId || activeSessionId === 'dg_init' || !activeSessionToken) {
+      const minted = await mintFreshVerifiedSession(false);
+      if (!minted && (!activeSessionId || activeSessionId === 'dg_init')) {
+        activeSessionId = getOrCreateSessionId();
+        setSessionId(activeSessionId);
+      }
     }
     const needsRollover =
       !replaceFromRetry &&
@@ -763,14 +868,21 @@ export function ChatPanel({
     let workingHistory = messages;
 
     if (needsRollover) {
-      activeSessionId = `dg_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-      setSessionId(activeSessionId);
-      setRolloverNotice(true);
-      try {
-        sessionStorage.setItem(SESSION_STORAGE_KEY, activeSessionId);
-      } catch {
-        // ignore
+      const rolled = await mintFreshVerifiedSession(true);
+      if (!rolled) {
+        activeSessionId = `dg_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+        activeSessionToken = '';
+        setSessionId(activeSessionId);
+        setSessionToken('');
+        sessionTokenRef.current = '';
+        try {
+          sessionStorage.setItem(SESSION_STORAGE_KEY, activeSessionId);
+          sessionStorage.removeItem(SESSION_TOKEN_STORAGE_KEY);
+        } catch {
+          // ignore
+        }
       }
+      setRolloverNotice(true);
       workingHistory = messages.slice(-CHATBOT_BUILD_CONFIG.MAX_CONTEXT_MESSAGES);
     }
 
@@ -900,21 +1012,33 @@ export function ChatPanel({
     };
 
     let errActions: ChatActionItem[] = [];
+    let typingSafetyTimer: ReturnType<typeof setTimeout> | null = null;
     try {
-      const res = await fetch('/api/chat', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-requested-with': 'DeshiGeeStorefront',
-        },
-        body: JSON.stringify({
-          mode: 'published',
-          sessionId: activeSessionId,
-          uiLang: lang,
-          messages: requestHistory.map((m) => ({ role: m.role, text: m.text })),
-        }),
-      });
+      const postChat = (sessId: string, sessToken: string) =>
+        fetch('/api/chat', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-requested-with': 'DeshiGeeStorefront',
+            ...(sessToken ? { 'x-chat-session-token': sessToken } : {}),
+          },
+          body: JSON.stringify({
+            mode: 'published',
+            sessionId: sessId,
+            uiLang: lang,
+            messages: requestHistory.map((m) => ({ role: m.role, text: m.text })),
+          }),
+        });
+
+      let res = await postChat(activeSessionId, activeSessionToken);
+      if (res.status === 403) {
+        // Self-heal stale or iframe-blocked session cookie/token by minting a fresh verified session once
+        const recovered = await mintFreshVerifiedSession(true);
+        if (recovered) {
+          res = await postChat(activeSessionId, activeSessionToken);
+        }
+      }
 
       if (!res.ok || !res.body) {
         const errBody = await res.json().catch(() => ({}));
@@ -946,64 +1070,73 @@ export function ChatPanel({
       let metaTtsToken: string | undefined;
       let metaIsError = false;
 
+      const processNdjsonLine = (rawLine: string) => {
+        const cleanLine = rawLine.trim();
+        if (!cleanLine) return;
+        try {
+          const event = JSON.parse(cleanLine) as {
+            type: string;
+            text?: string;
+            actions?: ChatActionItem[];
+            orderSummary?: OrderSummaryCard | null;
+            orderManageProposal?: OrderManageProposalCard | null;
+            productCards?: ProductCardItem[] | null;
+            trackingCard?: TrackingCardData | null;
+            suggestedReplies?: string[] | null;
+            sources?: KnowledgeSourceRef[] | null;
+            diagnostics?: ChatDiagnosticsMeta | null;
+            logId?: string | null;
+            ttsToken?: string | null;
+            lockedLang?: 'bn' | 'en' | '' | null;
+            isError?: boolean;
+          };
+          if (event.type === 'delta' && event.text) {
+            assembledText += event.text;
+            ctrl.graphemes = splitGraphemes(assembledText);
+            kickTypingLoop();
+          } else if (event.type === 'meta') {
+            metaText = event.text || metaText;
+            metaActions = event.actions || [];
+            metaOrderSummary = event.orderSummary || undefined;
+            metaOrderManageProposal = event.orderManageProposal || undefined;
+            metaProductCards =
+              event.productCards && event.productCards.length > 0
+                ? event.productCards
+                : undefined;
+            metaTrackingCard = event.trackingCard || undefined;
+            metaSuggestedReplies =
+              event.suggestedReplies && event.suggestedReplies.length > 0
+                ? event.suggestedReplies
+                : undefined;
+            metaSources =
+              event.sources && event.sources.length > 0 ? event.sources : undefined;
+            metaDiagnostics = event.diagnostics || undefined;
+            metaLogId = event.logId || undefined;
+            metaTtsToken = event.ttsToken || undefined;
+            metaIsError = Boolean(event.isError);
+            if (event.lockedLang === 'bn' || event.lockedLang === 'en') {
+              setLang(event.lockedLang);
+            }
+          }
+        } catch {
+          // ignore malformed partial chunk
+        }
+      };
+
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
         buffer += decoder.decode(value, { stream: true });
         const lines = buffer.split('\n');
         buffer = lines.pop() || '';
-
         for (const line of lines) {
-          const cleanLine = line.trim();
-          if (!cleanLine) continue;
-          try {
-            const event = JSON.parse(cleanLine) as {
-              type: string;
-              text?: string;
-              actions?: ChatActionItem[];
-              orderSummary?: OrderSummaryCard | null;
-              orderManageProposal?: OrderManageProposalCard | null;
-              productCards?: ProductCardItem[] | null;
-              trackingCard?: TrackingCardData | null;
-              suggestedReplies?: string[] | null;
-              sources?: KnowledgeSourceRef[] | null;
-              diagnostics?: ChatDiagnosticsMeta | null;
-              logId?: string | null;
-              ttsToken?: string | null;
-              lockedLang?: 'bn' | 'en' | '' | null;
-              isError?: boolean;
-            };
-            if (event.type === 'delta' && event.text) {
-              assembledText += event.text;
-              ctrl.graphemes = splitGraphemes(assembledText);
-              kickTypingLoop();
-            } else if (event.type === 'meta') {
-              metaText = event.text || metaText;
-              metaActions = event.actions || [];
-              metaOrderSummary = event.orderSummary || undefined;
-              metaOrderManageProposal = event.orderManageProposal || undefined;
-              metaProductCards =
-                event.productCards && event.productCards.length > 0
-                  ? event.productCards
-                  : undefined;
-              metaTrackingCard = event.trackingCard || undefined;
-              metaSuggestedReplies =
-                event.suggestedReplies && event.suggestedReplies.length > 0
-                  ? event.suggestedReplies
-                  : undefined;
-              metaSources =
-                event.sources && event.sources.length > 0 ? event.sources : undefined;
-              metaDiagnostics = event.diagnostics || undefined;
-              metaLogId = event.logId || undefined;
-              metaTtsToken = event.ttsToken || undefined;
-              metaIsError = Boolean(event.isError);
-              if (event.lockedLang === 'bn' || event.lockedLang === 'en') {
-                setLang(event.lockedLang);
-              }
-            }
-          } catch {
-            // ignore malformed partial chunk
-          }
+          processNdjsonLine(line);
+        }
+      }
+      buffer += decoder.decode();
+      if (buffer.trim()) {
+        for (const line of buffer.split('\n')) {
+          processNdjsonLine(line);
         }
       }
 
@@ -1043,7 +1176,18 @@ export function ChatPanel({
       };
       ctrl.streamEnded = true;
       kickTypingLoop();
+      // Safety net so throttled/backgrounded iframe RAF can never stall reply completion
+      typingSafetyTimer = setTimeout(() => {
+        if (ctrl.activeId === assistantId) {
+          ctrl.displayedCount = ctrl.graphemes.length;
+          finishTypingLoop();
+        }
+      }, Math.min(4500, Math.max(1200, ctrl.graphemes.length * 16)));
       await typingDonePromise;
+      if (typingSafetyTimer) {
+        clearTimeout(typingSafetyTimer);
+        typingSafetyTimer = null;
+      }
     } catch (err) {
       stopTypingAnimation();
       const msgText =
@@ -1067,6 +1211,9 @@ export function ChatPanel({
         )
       );
     } finally {
+      if (typingSafetyTimer) {
+        clearTimeout(typingSafetyTimer);
+      }
       setAwaitingReply(false);
     }
   };
@@ -1437,12 +1584,14 @@ export function ChatPanel({
     setAssignedAgentName('');
     setPendingEvidence(null);
     const resetSession = async () => {
+      const prevToken = sessionTokenRef.current;
       if (prevSession && prevSession !== 'dg_init') {
         await fetch(`/api/chat/session?sessionId=${encodeURIComponent(prevSession)}`, {
           method: 'DELETE',
           credentials: 'same-origin',
           headers: {
             'x-requested-with': 'DeshiGeeStorefront',
+            ...(prevToken ? { 'x-chat-session-token': prevToken } : {}),
           },
         }).catch(() => {
           // ignore cleanup error
@@ -1459,12 +1608,24 @@ export function ChatPanel({
           body: JSON.stringify({ forceNew: true }),
         });
         if (bootRes.ok) {
-          const data = (await bootRes.json()) as { sessionId?: string };
+          const data = (await bootRes.json()) as { sessionId?: string; sessionToken?: string };
           if (data.sessionId) {
             setSessionId(data.sessionId);
-            localStorage.removeItem(MESSAGES_STORAGE_KEY);
-            sessionStorage.setItem(SESSION_STORAGE_KEY, data.sessionId);
-            sessionStorage.removeItem(MESSAGES_STORAGE_KEY);
+            const nextToken = data.sessionToken || '';
+            setSessionToken(nextToken);
+            sessionTokenRef.current = nextToken;
+            try {
+              localStorage.removeItem(MESSAGES_STORAGE_KEY);
+              sessionStorage.setItem(SESSION_STORAGE_KEY, data.sessionId);
+              if (nextToken) {
+                sessionStorage.setItem(SESSION_TOKEN_STORAGE_KEY, nextToken);
+              } else {
+                sessionStorage.removeItem(SESSION_TOKEN_STORAGE_KEY);
+              }
+              sessionStorage.removeItem(MESSAGES_STORAGE_KEY);
+            } catch {
+              // ignore storage failures
+            }
             return;
           }
         }

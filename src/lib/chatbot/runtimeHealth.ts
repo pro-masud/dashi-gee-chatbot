@@ -89,7 +89,7 @@ export async function buildRuntimeHealthReport(options?: {
         {
           reachable: true,
           latencyMs: 0,
-          detail: 'Firestore probe skipped',
+          detail: 'PostgreSQL probe skipped',
         },
       ]
     : await Promise.all([
@@ -150,7 +150,7 @@ export async function buildRuntimeHealthReport(options?: {
   }
 
   if (!firestoreHealth.reachable) {
-    warnings.push(`Firestore connectivity check failed: ${firestoreHealth.detail}`);
+    warnings.push(`PostgreSQL connectivity check failed: ${firestoreHealth.detail}`);
   }
 
   if (!sdk.compatible) {

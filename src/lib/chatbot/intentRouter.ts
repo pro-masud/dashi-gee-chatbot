@@ -204,11 +204,25 @@ export function classifyTurnIntent(
   }
 
   // 5. Guided Order Flow or Active Draft Continuation
+  const isHowToOrderQuestion =
+    /(how\s+to\s+(?:order|buy|place)|kivabe|kibhabe|kemne|kmne|কীভাবে|কিভাবে).*(order|অর্ডার|কিনব|কিনতে|নিব)/i.test(
+      clean
+    ) ||
+    /(order|অর্ডার).*(kivabe|kibhabe|kemne|kmne|নিয়ম|নিয়ম|process|কীভাবে|কিভাবে)/i.test(clean);
+  const isPriceOrInfoQuery =
+    /(how\s+much|dam|daam|price|cost|koto|taka|tka|\btk\b|দাম|মূল্য|কত|delivery|ডেলিভারি|khanti|khati|pure|খাঁটি|store|storage|সংরক্ষণ|মেয়াদ|মেয়াদ|offer|discount|coupon|অফার|ছাড়|ছাড়|কুপন|stock|স্টক|return|refund|রিটার্ন|রিফান্ড|hours|khola|খোলা|baccha|baby|jome|ranna|thanks|dhonnobad|ধন্যবাদ)/i.test(
+      clean
+    );
   const isExplicitOrderStart =
-    /(\border\b|অর্ডার|কিনব|কিনতে|নিব|নিবো|lagbe|লাগবে|buy|purchase|checkout|কনফার্ম)/i.test(clean);
+    !isHowToOrderQuestion &&
+    !isPriceOrInfoQuery &&
+    /(\b(?:order|nibo|nebo|kinbo|kinte|lagbe|buy|purchase|checkout|pathao|pathan)\b|\bnite\s*chai\b|অর্ডার|কিনব|কিনতে|নিব|নিবো|নেব|নেবো|নিতে\s*চাই|লাগবে|কনফার্ম)/i.test(
+      clean
+    );
   const looksLikeOrderSlotContinuation =
     Boolean(activeDraft && activeDraft.state === 'collecting_details') &&
-    !/(dam|daam|price|দাম|কত|delivery|ডেলিভারি|khanti|খাঁটি|store|সংরক্ষণ|মেয়াদ)/i.test(clean);
+    !isPriceOrInfoQuery &&
+    !/(payment|bkash|nagad|cod|পেমেন্ট|বিকাশ|নগদ|ক্যাশ\s*অন|track|ট্র্যাক)/i.test(clean);
 
   if (isExplicitOrderStart || looksLikeOrderSlotContinuation) {
     return {

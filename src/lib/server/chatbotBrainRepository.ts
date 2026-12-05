@@ -1,5 +1,5 @@
-import { FieldValue } from 'firebase-admin/firestore';
-import type { GoogleGenAI } from '@google/genai';
+import { FieldValue } from '../db/pgDocDb';
+import { GoogleGenAI } from '@google/genai';
 import {
   ensureAdminSdkAdcReady,
   getAdminDb,

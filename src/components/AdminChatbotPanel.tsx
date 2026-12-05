@@ -1653,7 +1653,7 @@ export function AdminChatbotPanel({
                       <strong>{serverStatus.health.checks.tokenSecretConfigured}</strong>
                     </div>
                     <div>
-                      <span className="block text-[10px] text-[#635647]">Firestore</span>
+                      <span className="block text-[10px] text-[#635647]">PostgreSQL</span>
                       <strong>{serverStatus.health.checks.firestoreReachable}</strong>
                     </div>
                   </div>
@@ -2199,7 +2199,7 @@ export function AdminChatbotPanel({
                   <>
                     {!Object.values(notificationStatus.configuredChannels || {}).some(Boolean) ? (
                       <p className="mt-1 text-[11px] text-amber-800">
-                        Not configured: set <code>OWNER_WEBHOOK_URL</code>, <code>WHATSAPP_WEBHOOK_URL</code>, or <code>EMAIL_WEBHOOK_URL</code> in server environment variables. Orders are always preserved in Firestore.
+                        Not configured: set <code>OWNER_WEBHOOK_URL</code>, <code>WHATSAPP_WEBHOOK_URL</code>, or <code>EMAIL_WEBHOOK_URL</code> in server environment variables. Orders are always preserved in PostgreSQL.
                       </p>
                     ) : (
                       <p className="mt-1 text-[11px] text-emerald-800">

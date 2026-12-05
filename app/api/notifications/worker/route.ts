@@ -87,7 +87,7 @@ export async function GET(request: Request) {
   } catch (err) {
     if (err instanceof AdminSdkUnavailableError) {
       return NextResponse.json(
-        { ok: false, code: 'admin_sdk_unavailable', error: 'Firestore Admin SDK unavailable.' },
+        { ok: false, code: 'admin_sdk_unavailable', error: 'PostgreSQL database unavailable.' },
         { status: 503, headers: { 'Cache-Control': 'no-store' } }
       );
     }
@@ -156,7 +156,7 @@ export async function POST(request: Request) {
   } catch (err) {
     if (err instanceof AdminSdkUnavailableError) {
       return NextResponse.json(
-        { ok: false, code: 'admin_sdk_unavailable', error: 'Firestore Admin SDK unavailable.' },
+        { ok: false, code: 'admin_sdk_unavailable', error: 'PostgreSQL database unavailable.' },
         { status: 503, headers: { 'Cache-Control': 'no-store' } }
       );
     }

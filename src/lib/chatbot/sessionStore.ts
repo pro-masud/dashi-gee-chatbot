@@ -43,7 +43,7 @@ const ADDITIVE_TRIGGER_RX =
   /\b(add another|add more|plus|also add|extra)\b|(সাথে\s*(?:আরও|আরো)|আরও\s*(?:একটা|১টা|২টা|\d+)|আরেকটা)/i;
 
 const CANCEL_DRAFT_RX =
-  /\b(cancel draft|stop order|never mind|forget the order)\b|(অর্ডার বাতিল করতে চাই না|ড্রাফট বাদ|ক্যানসেল করুন না|দরকার নেই)/i;
+  /\b(cancel draft|stop order|never mind|forget the order|cancel order|order cancel|bad den|baad den|order korbo na|nibo na|lagbe na|dorkar nai)\b|(অর্ডার বাতিল করতে চাই না|ড্রাফট বাদ|ক্যানসেল করুন না|দরকার নেই|অর্ডার করব না|অর্ডার করবো না|বাদ দিন|নিব না|নিবো না|লাগবে না)/i;
 
 const TYPED_CONFIRMATION_ONLY_RX =
   /^(yes|yep|yeah|confirm|confirmed|ok|okay|sure|proceed|place order|do it|go ahead|হ্যাঁ|হ্যা|হা|জ্বি|জি|জী|ঠিক আছে|ওকে|কনফার্ম|কনফার্ম করুন|অর্ডার কনফার্ম|অর্ডার করুন|হবে)[\s!.।]*$/i;
@@ -61,15 +61,31 @@ export function parseVariantQuantitiesFromText(cleanText: string): {
   const text = convertBanglaDigitsToEnglish(cleanText || '');
   const out: { qty500g?: number; qty1kg?: number } = {};
 
-  // Match patterns like "2 jars 500g", "2x 500g", "500g x2", "1kg 1ta", "১ কেজি ২টা"
+  // Match "1.5 kg" / "1.5kg" -> 1x 1kg + 1x 500g
+  if (/\b1\.5\s*(?:kg|কেজি)/i.test(text)) {
+    out.qty1kg = 1;
+    out.qty500g = 1;
+    return out;
+  }
+
+  // Match "2kg", "3 kg", "2 কেজি" -> 2x 1kg, 3x 1kg (without overriding explicit "2ta 1kg" below)
+  const multiKgMatch = text.match(/(?:^|[\s,+])([2-9]|10)\s*(?:kg|কেজি)(?=$|[\s,।.!?;:])/i);
+  if (multiKgMatch && multiKgMatch[1]) {
+    const n = Number(multiKgMatch[1]);
+    if (Number.isInteger(n) && n >= 2 && n <= CHATBOT_BUILD_CONFIG.MAX_QTY_PER_ORDER) {
+      out.qty1kg = n;
+    }
+  }
+
+  // Match patterns like "2 jars 500g", "2x 500g", "500g x2", "500g 2ta", "2ta 500g", "1kg 1ta", "১ কেজি ২টা"
   const pairPatterns: Array<{ rx: RegExp; key: 'qty500g' | 'qty1kg' }> = [
     {
       key: 'qty500g',
-      rx: /(?:([1-9]\d?)\s*(?:x|jars?|pcs|pieces?|bottles?|টি|টা|জার|বোতল)?\s*(?:of\s*)?(?:500\s*g(?:ram|m|ms|s)?|আধা\s*কেজি|হাফ\s*কেজি|half\s*kg))|(?:(?:500\s*g(?:ram|m|ms|s)?|আধা\s*কেজি|হাফ\s*কেজি)\s*(?:x|×|[-:])?\s*([1-9]\d?)(?:\s*(?:x|jars?|pcs|টি|টা|জার))?)/gi,
+      rx: /(?:([1-9]\d?)\s*(?:x|ta|ti|jars?|pcs|pieces?|bottles?|টি|টা|জার|বোতল)?\s*(?:of\s*)?(?:500\s*g(?:ram|m|ms|s)?|আধা\s*কেজি|হাফ\s*কেজি|half\s*kg|adha\s*kg))|(?:(?:500\s*g(?:ram|m|ms|s)?|আধা\s*কেজি|হাফ\s*কেজি|half\s*kg|adha\s*kg)\s*(?:x|×|[-:])?\s*([1-9]\d?)(?:\s*(?:x|ta|ti|jars?|pcs|টি|টা|জার))?)/gi,
     },
     {
       key: 'qty1kg',
-      rx: /(?:([1-9]\d?)\s*(?:x|jars?|pcs|pieces?|bottles?|টি|টা|জার|বোতল)?\s*(?:of\s*)?(?:1\s*kg|1000\s*g(?:m|ram)?|১\s*কেজি|এক\s*কেজি))|(?:(?:1\s*kg|1000\s*g(?:m|ram)?|১\s*কেজি|এক\s*কেজি)\s*(?:x|×|[-:])?\s*([1-9]\d?)(?:\s*(?:x|jars?|pcs|টি|টা|জার))?)/gi,
+      rx: /(?:([1-9]\d?)\s*(?:x|ta|ti|jars?|pcs|pieces?|bottles?|টি|টা|জার|বোতল)?\s*(?:of\s*)?(?:1\s*kg|1000\s*g(?:m|ram)?|১\s*কেজি|এক\s*কেজি))|(?:(?:1\s*kg|1000\s*g(?:m|ram)?|১\s*কেজি|এক\s*কেজি)\s*(?:x|×|[-:])?\s*([1-9]\d?)(?:\s*(?:x|ta|ti|jars?|pcs|টি|টা|জার))?)/gi,
     },
   ];
 
@@ -132,7 +148,7 @@ export function extractOrderSlotsFromText(
     }
 
     const qtyMatch =
-      clean.match(/(?:^|\s)([1-9]|10)\s*(?:jars?|pcs|pieces?|bottles?)\b/i) ||
+      clean.match(/(?:^|\s)([1-9]|10)\s*(?:jars?|pcs|pieces?|bottles?|ta|ti)\b/i) ||
       clean.match(/(?:^|\s)([1-9]|10)\s*(?:টি|টা|জার|বোতল)(?=$|[\s,।.!?;:])/) ||
       clean.match(/\bqty\s*[:=]?\s*([1-9]|10)\b/i) ||
       clean.match(/^([1-9]|10)$/);
@@ -141,6 +157,12 @@ export function extractOrderSlotsFromText(
       if (Number.isInteger(q) && q >= 1 && q <= CHATBOT_BUILD_CONFIG.MAX_QTY_PER_ORDER) {
         out.qty = q;
       }
+    } else if (/\b(ekta|akta|ekti|akti)\b|একটা|একটি/i.test(lower)) {
+      out.qty = 1;
+    } else if (/\b(duita|duiti)\b|দুইটা|দুটি/i.test(lower)) {
+      out.qty = 2;
+    } else if (/\b(tinta|tinti)\b|তিনটা|তিনটি/i.test(lower)) {
+      out.qty = 3;
     }
     if (mixCount === 1) {
       if (parsedMix.qty500g) {
@@ -248,14 +270,16 @@ export function extractOrderSlotsFromText(
 
   // 9. Explicit Name extraction (avoid misclassifying general conversational comments as a person's name)
   const nameMatch =
-    clean.match(/(?:my\s+name\s+is|name\s*[:=-]|i\s+am|(?:আমার\s+)?নাম\s*[:=-]?)\s+([^\n,.;0-9]{2,60})/i);
+    clean.match(
+      /(?:my\s+name\s+is|name\s*[:=-]|i\s+am|(?:amar\s+)?naa?m\s*[:=-]?|(?:আমার\s+)?নাম\s*[:=-]?)\s+([^\n,.;0-9]{2,60})/i
+    );
   const nonNameQuestionOrChatEnRx =
     /\b(price|dam|daam|koto|delivery|order|track|stock|ghee|ghier|bhalo|valo|khati|khanti|thanks|thank|ok|okay|yes|no|hello|hi|salam|assalamu|bkash|nagad|cod|coupon|offer|why|what|how|when|where|which)\b/i;
   const nonNameQuestionOrChatBnRx =
     /(?:^|[\s,।?!])(কত|দাম|কেমন|ভালো|ভাল|খাঁটি|আসল|ঘি|চাই|হবে|আছে|কেন|কবে|কিভাবে|কোথায়|কোথায়|ধন্যবাদ|সালাম|হ্যালো|হাই|জ্বি|হ্যাঁ|না|তো|নাকি|বলুন|দেন|দিন|নিব|লাগবে)(?=$|[\s,।?!])/i;
   if (nameMatch && nameMatch[1]) {
     const candidateName = nameMatch[1].trim().slice(0, 100);
-    if (candidateName.length >= 2 && !/^(cod|bkash|nagad|dhaka|order)$/i.test(candidateName)) {
+    if (candidateName.length >= 2 && !/^(cod|bkash|nagad|dhaka|order|ghee|ki|koto)$/i.test(candidateName)) {
       out.customerName = candidateName;
     }
   } else if (
@@ -557,12 +581,65 @@ export function buildDraftPromptSummary(draft: OrderDraftDoc | null): string {
   return `Active draft (quote v${draft.priceQuoteVersion}, state=${draft.state}): Collected=[${collected.join(', ') || 'none'}]; Missing=[${missing.join(', ') || 'none — call prepare_order_summary if user wants summary now'}]. NEVER re-ask already collected slots unless the user asks to edit them.`;
 }
 
+const HOT_SESSION_CACHE_TTL_MS = 10 * 60 * 1000;
+const HOT_SESSION_CACHE_MAX = 400;
+const hotSessionCache = new Map<
+  string,
+  { session: ChatSessionDoc | null; draft: OrderDraftDoc | null; savedAt: number }
+>();
+
+function isSessionTestRuntime(): boolean {
+  return process.env.NODE_ENV === 'test' || process.env.DESHI_GEE_TEST_MODE === '1';
+}
+
+function setHotSessionCache(
+  sessionId: string,
+  session: ChatSessionDoc | null,
+  draft: OrderDraftDoc | null
+): void {
+  if (isSessionTestRuntime() || !sessionId) return;
+  if (hotSessionCache.size >= HOT_SESSION_CACHE_MAX) {
+    const oldestKey = hotSessionCache.keys().next().value;
+    if (oldestKey) hotSessionCache.delete(oldestKey);
+  }
+  hotSessionCache.set(sessionId, {
+    session: session ? { ...session } : null,
+    draft: draft ? { ...draft } : null,
+    savedAt: Date.now(),
+  });
+}
+
+function getHotSessionCache(
+  sessionId: string
+): { session: ChatSessionDoc | null; draft: OrderDraftDoc | null } | null {
+  if (isSessionTestRuntime() || !sessionId) return null;
+  const hit = hotSessionCache.get(sessionId);
+  if (!hit) return null;
+  if (Date.now() - hit.savedAt > HOT_SESSION_CACHE_TTL_MS) {
+    hotSessionCache.delete(sessionId);
+    return null;
+  }
+  const activeDraft =
+    hit.draft &&
+    hit.draft.expiresAt > Date.now() &&
+    hit.draft.state !== 'cancelled' &&
+    hit.draft.state !== 'expired'
+      ? { ...hit.draft }
+      : null;
+  return {
+    session: hit.session ? { ...hit.session } : null,
+    draft: activeDraft,
+  };
+}
+
 export async function loadSessionAndDraft(sessionId: string): Promise<{
   session: ChatSessionDoc | null;
   draft: OrderDraftDoc | null;
 }> {
   const cleanId = String(sessionId || '').trim().slice(0, 64);
   if (!cleanId) return { session: null, draft: null };
+  const hotHit = getHotSessionCache(cleanId);
+  if (hotHit) return hotHit;
   const [session, draft] = await Promise.all([
     fetchServerChatSession(cleanId),
     fetchServerOrderDraft(`draft_${cleanId}`),
@@ -571,6 +648,9 @@ export async function loadSessionAndDraft(sessionId: string): Promise<{
     draft && draft.expiresAt > Date.now() && draft.state !== 'cancelled' && draft.state !== 'expired'
       ? draft
       : null;
+  if (session || activeDraft) {
+    setHotSessionCache(cleanId, session, activeDraft);
+  }
   return { session, draft: activeDraft };
 }
 
@@ -578,6 +658,7 @@ export async function saveSessionAndDraft(params: {
   session: ChatSessionDoc;
   draft: OrderDraftDoc | null;
 }): Promise<void> {
+  setHotSessionCache(params.session.sessionId, params.session, params.draft);
   const tasks: Promise<unknown>[] = [upsertServerChatSession(params.session)];
   if (params.draft) {
     tasks.push(upsertServerOrderDraft(params.draft));

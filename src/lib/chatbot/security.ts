@@ -92,29 +92,43 @@ const BANGLISH_HINTS = [
   'hobe naki',
   'order korbo',
   'nibo',
+  'nebo',
+  'kinbo',
+  'kinte',
+  'nite chai',
   'lagbe',
   'chai',
   'bhalo',
   'valo',
   'khanti',
+  'khati',
   'ghee er',
   'ghier',
   'delivery koto',
   'kotodin',
+  'koydin',
   'taka lagbe',
   'apnader',
   'amader',
+  'amar nam',
+  'amar naam',
   'khabo',
   'khawa',
+  'khawano',
   'kichu',
   'kemon',
   'thakbe',
   'parbo',
+  'parben',
   'pathaben',
+  'pathao',
   'bkash e',
   'nagad e',
   'dhakay',
   'dhakar',
+  'dhaka te',
+  'dhakate',
+  'dhakar baire',
   'gram er',
   'gramer',
   'kg koto',
@@ -129,7 +143,20 @@ const BANGLISH_HINTS = [
   'boyam',
   'kototuku',
   'konta',
+  'koyta',
+  'khola',
+  'bondho',
+  'jome jay',
+  'baccha',
+  'bacha',
+  'ranna',
+  'upokarita',
+  'bad den',
+  'dorkar nai',
 ];
+
+const CLEAR_ENGLISH_PROSE_RX =
+  /\b(what|how|where|when|which|why|who|please|price|prices|delivery|shipping|order|want|need|can|could|would|should|tell|show|give|help|track|tracking|stock|available|payment|return|refund|replace|store|storage|shelf|expiry|pure|purity|organic|thank|thanks|sorry|good|morning|evening|cost|much|jar|jars|size|sizes|best|family|recommend|suggest|compare|contact|address|phone|hours|open|closed|cancel|change|edit|confirm|hello|hey|there|is|are|do|does|have|has|the|your|my|for|with|about|from)\b/i;
 
 export interface LanguageResolutionResult {
   detectedInputLang: ChatbotLang;
@@ -157,7 +184,7 @@ export function detectLanguageAndSignals(
       return rx.test(lower) ? sum + 1 : sum;
     }, 0);
     const shortWordsBanglish =
-      /\b(koto|dam|daam|kivabe|kibhabe|kmne|kemne|kothay|kothai|taka|tka|lagbe|ache|ase|nibo|chai|hobe|korbo|apni|tumi|ami|ki|naki|pawa|jabe|pathaben|kinbo|konta|pabnar)\b/i.test(
+      /\b(koto|dam|daam|kivabe|kibhabe|kmne|kemne|kothay|kothai|taka|tka|lagbe|ache|ase|nibo|nebo|chai|hobe|korbo|apni|tumi|ami|amar|nam|naam|ki|naki|pawa|jabe|pathaben|pathao|kinbo|kinte|nite|konta|pabnar|dao|den|bolen|bolo|kemon|khawa|khawano|ranna|baccha|bacha|jome|danadar|upokarita|koyta|koydin|kotodin|kobe|khola|bondho|basha|basa|thana|jela|zela|ekta|akta|duita|tinta|dhonnobad|bhalo|valo|khanti|khati|nai|nah|baire|parbo|parben)\b/i.test(
         lower
       );
     if (banglishScore >= 1 || shortWordsBanglish) {
@@ -259,9 +286,18 @@ export function detectLanguageAndSignals(
     };
   }
 
-  // D1 default 'bangla_script' (and 'auto'): Bangla or Banglish -> polite Bangla script; English -> English (or uiLang for pure greetings)
+  // D1 default 'bangla_script' (and 'auto'): Bangla or Banglish -> polite Bangla script;
+  // Neutral slot inputs (names, phone numbers, weights, addresses, COD/bKash) keep uiLang='bn' so Bangla flows never flip to English mid-chat.
   if (behavior === 'bangla_script' || behavior === 'auto') {
     if (detectedInputLang === 'bn' || detectedInputLang === 'banglish') {
+      return {
+        detectedInputLang,
+        replyLang: 'bn',
+        explicitSwitchRequested: null,
+        scriptPreference: 'bn_script',
+      };
+    }
+    if (uiLang === 'bn' && !CLEAR_ENGLISH_PROSE_RX.test(lower)) {
       return {
         detectedInputLang,
         replyLang: 'bn',

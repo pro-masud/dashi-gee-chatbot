@@ -1,4 +1,4 @@
-import { Timestamp } from 'firebase-admin/firestore';
+import { Timestamp, type PgDocDb } from '../db/pgDocDb';
 import {
   ensureAdminSdkAdcReady,
   isAdminSdkCredentialOrIamError,
@@ -25,7 +25,7 @@ export const PROFIT_ORDER_MAX = 20_000;
  * browsers: firestore.rules denies everything outside explicitly allowed paths.
  */
 
-function wrap<T>(fn: (db: FirebaseFirestore.Firestore) => Promise<T>): Promise<T> {
+function wrap<T>(fn: (db: PgDocDb) => Promise<T>): Promise<T> {
   return runAdminDbTask(fn);
 }
 

@@ -15,6 +15,7 @@ import {
   extractVerifiedSessionIdFromRequest,
   generateSecureSessionId,
   isValidSessionIdFormat,
+  signSessionCookieValue,
   verifyRequestOwnsSession,
 } from '../../../../src/lib/chatbot/sessionAuth';
 import {
@@ -27,7 +28,8 @@ export const dynamic = 'force-dynamic';
 
 /**
  * POST /api/chat/session
- * Mints (or confirms) a >=128-bit random sessionId bound to a signed HttpOnly cookie.
+ * Mints (or confirms) a >=128-bit random sessionId bound to a signed HttpOnly cookie
+ * (plus signed sessionToken for embedded iframe contexts where third-party cookies are blocked).
  */
 export async function POST(request: Request) {
   const csrf = verifySameOriginAndCsrf(request);
@@ -49,12 +51,13 @@ export async function POST(request: Request) {
 
   const existing = extractVerifiedSessionIdFromRequest(request);
   const sessionId = !body.forceNew && existing ? existing : generateSecureSessionId();
+  const sessionToken = signSessionCookieValue(sessionId);
   const headers = new Headers({
     'Cache-Control': 'no-store',
-    'Set-Cookie': buildSessionSetCookieHeader(sessionId),
+    'Set-Cookie': buildSessionSetCookieHeader(sessionId, request),
   });
 
-  return Response.json({ ok: true, sessionId }, { status: 200, headers });
+  return Response.json({ ok: true, sessionId, sessionToken }, { status: 200, headers });
 }
 
 /**

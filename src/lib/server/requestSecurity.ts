@@ -1,5 +1,4 @@
 import crypto from 'node:crypto';
-import { getAdminApp } from '../firebaseAdmin';
 import { isTestProcessRuntime } from './runtimeGuards';
 
 const DEV_EPHEMERAL_SECRET = crypto.randomBytes(32).toString('hex');
@@ -85,9 +84,32 @@ export function verifySameOriginIfPresent(request: Request): OriginCsrfResult {
   }
 
   const reqUrl = new URL(request.url);
+  const reqHost = reqUrl.host.toLowerCase();
   const isProd = process.env.NODE_ENV === 'production';
   const runtimePort = String(process.env.PORT || '').trim();
-  const allowedHosts = new Set<string>([reqUrl.host.toLowerCase()]);
+  const allowedHosts = new Set<string>([reqHost]);
+  const isLoopbackReqHost =
+    reqHost === 'localhost' ||
+    reqHost.startsWith('localhost:') ||
+    reqHost === '127.0.0.1' ||
+    reqHost.startsWith('127.0.0.1:') ||
+    reqHost === '0.0.0.0' ||
+    reqHost.startsWith('0.0.0.0:') ||
+    reqHost === '[::1]' ||
+    reqHost.startsWith('[::1]:') ||
+    reqHost === '[::]' ||
+    reqHost.startsWith('[::]:');
+
+  const forwardedHost = (request.headers.get('x-forwarded-host') || '')
+    .split(',')[0]
+    .trim()
+    .toLowerCase();
+  const kService = String(process.env.K_SERVICE || '').trim().toLowerCase();
+  const isCloudRunServiceHost =
+    Boolean(kService) &&
+    Boolean(forwardedHost) &&
+    forwardedHost.startsWith(`${kService}-`) &&
+    forwardedHost.endsWith('.run.app');
 
   if (!isProd) {
     allowedHosts.add('localhost:3000');
@@ -99,11 +121,22 @@ export function verifySameOriginIfPresent(request: Request): OriginCsrfResult {
       allowedHosts.add(`localhost:${runtimePort}`);
       allowedHosts.add(`127.0.0.1:${runtimePort}`);
     }
-    if (process.env.TRUST_FORWARDED_HOST === '1') {
-      const forwardedHost = request.headers.get('x-forwarded-host');
-      if (forwardedHost) {
-        allowedHosts.add(forwardedHost.split(',')[0].trim().toLowerCase());
-      }
+  }
+
+  if (
+    forwardedHost &&
+    (process.env.TRUST_FORWARDED_HOST === '1' ||
+      isCloudRunServiceHost ||
+      (!isProd && isLoopbackReqHost))
+  ) {
+    allowedHosts.add(forwardedHost);
+  }
+
+  const runtimeAllowedHosts = String(process.env.NG_ALLOWED_HOSTS || '').trim();
+  if (runtimeAllowedHosts) {
+    for (const rawHost of runtimeAllowedHosts.split(',')) {
+      const cleanHost = rawHost.trim().toLowerCase();
+      if (cleanHost) allowedHosts.add(cleanHost);
     }
   }
 
@@ -233,26 +266,11 @@ export interface AppCheckVerifyResult {
 }
 
 /**
- * Stage 2.6: Optional Firebase App Check verification hook controlled by APP_CHECK_ENFORCE=true.
+ * Optional App Check hook (no-op after migration off Firebase).
  */
-export async function verifyOptionalAppCheck(request: Request): Promise<AppCheckVerifyResult> {
-  const enforced =
-    process.env.APP_CHECK_ENFORCE === 'true' && !isTestProcessRuntime();
-  const token = String(request.headers.get('x-firebase-appcheck') || '').trim();
-
-  if (!enforced) {
-    return { ok: true, enforced: false };
-  }
-  if (!token) {
-    return { ok: false, enforced: true, reason: 'missing_app_check_token' };
-  }
-  try {
-    const { getAppCheck } = await import('firebase-admin/app-check');
-    await getAppCheck(getAdminApp()).verifyToken(token);
-    return { ok: true, enforced: true };
-  } catch {
-    return { ok: false, enforced: true, reason: 'invalid_app_check_token' };
-  }
+export async function verifyOptionalAppCheck(_request: Request): Promise<AppCheckVerifyResult> {
+  void _request;
+  return { ok: true, enforced: false };
 }
 
 /**

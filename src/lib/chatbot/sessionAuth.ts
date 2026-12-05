@@ -1,8 +1,9 @@
-import { createHmac, randomBytes, timingSafeEqual } from 'crypto';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'crypto';
 import { checkAndIncrementFirestoreRateLimit } from './firestoreRest';
 import { extractClientIp, hashIdentifier } from './rateLimit';
 
 export const SESSION_COOKIE_NAME = 'dg_chat_sess';
+export const SESSION_TOKEN_HEADER = 'x-chat-session-token';
 const SESSION_COOKIE_MAX_AGE_SEC = 60 * 60 * 24 * 7; // 7 days
 
 const globalSessionSecretHolder = globalThis as unknown as {
@@ -21,9 +22,25 @@ function getSessionAuthSecret(): string {
     );
   }
   if (!globalSessionSecretHolder.__deshiGeeSessionAuthSecret) {
-    globalSessionSecretHolder.__deshiGeeSessionAuthSecret = randomBytes(32).toString('hex');
+    // Deterministic local-dev fallback so dev server restarts do not invalidate active browser chat sessions.
+    globalSessionSecretHolder.__deshiGeeSessionAuthSecret = createHash('sha256')
+      .update(`deshi-gee-dev-session-secret-v1:${process.cwd()}`)
+      .digest('hex');
   }
   return globalSessionSecretHolder.__deshiGeeSessionAuthSecret;
+}
+
+export function isHttpsSessionRequest(request?: Request): boolean {
+  if (process.env.NODE_ENV === 'production') return true;
+  if (!request) return false;
+  const forwardedProto = (request.headers.get('x-forwarded-proto') || '')
+    .split(',')[0]
+    .trim()
+    .toLowerCase();
+  if (forwardedProto === 'https') return true;
+  const origin = (request.headers.get('origin') || '').trim().toLowerCase();
+  if (origin.startsWith('https://')) return true;
+  return request.url.toLowerCase().startsWith('https://');
 }
 
 /**
@@ -85,18 +102,25 @@ export function verifySessionCookieValue(rawToken: string): string | null {
   return sessionId;
 }
 
-export function buildSessionSetCookieHeader(sessionId: string): string {
+export function buildSessionSetCookieHeader(sessionId: string, request?: Request): string {
   const value = signSessionCookieValue(sessionId);
-  const isProd = process.env.NODE_ENV === 'production';
-  const secureFlag = isProd ? '; Secure' : '';
-  return `${SESSION_COOKIE_NAME}=${encodeURIComponent(value)}; Path=/; Max-Age=${SESSION_COOKIE_MAX_AGE_SEC}; HttpOnly; SameSite=Lax${secureFlag}`;
+  const isHttps = isHttpsSessionRequest(request);
+  const sameSiteAndSecure = isHttps ? 'SameSite=None; Secure; Partitioned' : 'SameSite=Lax';
+  return `${SESSION_COOKIE_NAME}=${encodeURIComponent(value)}; Path=/; Max-Age=${SESSION_COOKIE_MAX_AGE_SEC}; HttpOnly; ${sameSiteAndSecure}`;
 }
 
 export function extractVerifiedSessionIdFromRequest(request: Request): string | null {
   const cookies = parseCookies(request.headers.get('cookie'));
-  const raw = cookies[SESSION_COOKIE_NAME];
-  if (!raw) return null;
-  return verifySessionCookieValue(raw);
+  const rawCookie = cookies[SESSION_COOKIE_NAME];
+  if (rawCookie) {
+    const verifiedCookie = verifySessionCookieValue(rawCookie);
+    if (verifiedCookie) return verifiedCookie;
+  }
+  const rawHeaderToken = (request.headers.get(SESSION_TOKEN_HEADER) || '').trim();
+  if (rawHeaderToken) {
+    return verifySessionCookieValue(rawHeaderToken);
+  }
+  return null;
 }
 
 /**

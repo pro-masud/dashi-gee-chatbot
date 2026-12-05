@@ -2,9 +2,26 @@ import { validateCouponInput } from '../../../../src/lib/coupons/coupons';
 import { runAdminDbTask } from '../../../../src/lib/firebaseAdmin';
 import { handleAdminError, jsonError, jsonOk, requireAdmin } from '../../../../src/lib/server/adminApi';
 import { readJsonObjectBody } from '../../../../src/lib/server/requestSecurity';
-import { FieldValue } from 'firebase-admin/firestore';
+import { FieldValue } from '../../../../src/lib/db/pgDocDb';
 
 export const dynamic = 'force-dynamic';
+
+/**
+ * GET /api/admin/coupons — list all coupons (owner / catalog.manage).
+ */
+export async function GET(request: Request) {
+  const auth = await requireAdmin(request, { permission: 'catalog.manage' });
+  if ('response' in auth) return auth.response;
+  try {
+    const coupons = await runAdminDbTask(async (db) => {
+      const snap = await db.collection('coupons').limit(200).get();
+      return snap.docs.map((d) => ({ code: d.id, ...(d.data() || {}) }));
+    }, 4000);
+    return jsonOk({ coupons });
+  } catch (err) {
+    return handleAdminError(err);
+  }
+}
 
 /**
  * PUT /api/admin/coupons — create or update one coupon (owner only).

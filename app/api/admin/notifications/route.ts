@@ -99,7 +99,7 @@ export async function GET(request: Request) {
         {
           ok: false,
           code: 'admin_sdk_unavailable',
-          error: 'Firestore Admin SDK (ADC/IAM) is unavailable; notification history cannot be read.',
+          error: 'PostgreSQL database (DATABASE_URL) is unavailable; notification history cannot be read.',
           logs: [],
           totalLogs: 0,
           jobs: [],
@@ -237,7 +237,7 @@ export async function POST(request: Request) {
         {
           ok: false,
           code: 'admin_sdk_unavailable',
-          error: 'Firestore Admin SDK (ADC/IAM) is unavailable.',
+          error: 'PostgreSQL database (DATABASE_URL) is unavailable.',
         },
         { status: 503, headers: { 'Cache-Control': 'no-store' } }
       );

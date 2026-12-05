@@ -1,5 +1,4 @@
 import { createHash } from 'crypto';
-import firebaseConfig from '../../../firebase-applet-config.json';
 import {
   DEFAULT_ACTIVE_BATCH,
   DEFAULT_STORE_SETTINGS,
@@ -75,6 +74,8 @@ import {
   ProductionTestModeForbiddenError,
 } from '../server/runtimeGuards';
 import {
+  ADMIN_DATABASE_ID,
+  ADMIN_PROJECT_ID,
   AdminSdkUnavailableError,
   checkAdminSdkReadiness,
   verifyAdminIdTokenStrict,
@@ -104,8 +105,8 @@ export {
   AdminSdkUnavailableError,
 };
 
-const PROJECT_ID = firebaseConfig.projectId;
-const DATABASE_ID = firebaseConfig.firestoreDatabaseId;
+const PROJECT_ID = ADMIN_PROJECT_ID;
+const DATABASE_ID = ADMIN_DATABASE_ID;
 const BASE_DOC_URL = `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/${DATABASE_ID}/documents`;
 const NATIVE_FETCH_AT_LOAD = globalThis.fetch;
 
@@ -357,7 +358,15 @@ async function runFsStructuredQuery(
 
 export async function verifyServerAdminToken(
   authHeader: string | null
-): Promise<{ ok: boolean; email: string; uid: string; emailVerified?: boolean; reason?: string }> {
+): Promise<{
+  ok: boolean;
+  email: string;
+  uid: string;
+  name?: string;
+  role?: 'owner' | 'call_agent' | 'delivery_manager' | 'accountant';
+  emailVerified?: boolean;
+  reason?: string;
+}> {
   assertNoTestModeInProduction();
   if (
     process.env.NODE_ENV !== 'production' &&
@@ -365,7 +374,7 @@ export async function verifyServerAdminToken(
     globalFirestoreTestHooks.__deshiGeeAdminVerifyOverride
   ) {
     const res = await globalFirestoreTestHooks.__deshiGeeAdminVerifyOverride(authHeader);
-    return { ...res, emailVerified: res.ok };
+    return { ...res, role: 'owner', emailVerified: res.ok };
   }
   return verifyAdminIdTokenStrict(authHeader);
 }
@@ -1253,7 +1262,7 @@ export async function createServerOrderAtomically(
   for (let attempt = 0; attempt < 2; attempt++) {
     let storeMeta: { data: Record<string, unknown>; updateTime?: string } | null = null;
     let couponMeta: { data: Record<string, unknown>; updateTime?: string } | null = null;
-    if (clientFallbackOnly && options?.prefetchedSettings) {
+    if (attempt === 0 && clientFallbackOnly && options?.prefetchedSettings) {
       storeMeta = {
         data: options.prefetchedSettings as unknown as Record<string, unknown>,
         updateTime: new Date().toISOString(),
@@ -1442,9 +1451,11 @@ export async function createServerOrderAtomically(
       }
       const errText = await res.text().catch(() => '');
       const isStoreRace =
-        errText.includes('FAILED_PRECONDITION') &&
-        attempt === 0;
+        attempt === 0 &&
+        (errText.includes('FAILED_PRECONDITION') ||
+          (clientFallbackOnly && errText.includes('PERMISSION_DENIED')));
       if (isStoreRace) {
+        clearServerStoreSettingsCache();
         continue;
       }
       const conflict =

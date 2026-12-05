@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { createGeminiClient, isGeminiApiKeyConfigured } from '../../../../src/lib/gemini/client';
+import { createGeminiTtsClient, isGeminiApiKeyConfigured } from '../../../../src/lib/gemini/client';
 import {
   CHATBOT_BUILD_CONFIG,
   getOptionalDailyCostCapUsd,
@@ -171,7 +171,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const ai = createGeminiClient();
+  const ai = createGeminiTtsClient();
   if (!ai) {
     return NextResponse.json(
       {

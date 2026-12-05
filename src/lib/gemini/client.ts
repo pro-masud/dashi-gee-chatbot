@@ -43,7 +43,7 @@ import {
 export { ALLOWED_ADMIN_GEMINI_MODELS };
 
 export function getConfiguredGeminiModelEnvRaw(): string {
-  return (process.env.GEMINI_MODEL || '').trim();
+  return (process.env.GEMINI_MODEL || process.env.GEMINI_CHAT_MODEL || '').trim();
 }
 
 export function getGeminiModelName(): string {
@@ -76,9 +76,12 @@ export function resolveConfiguredChatModels(config?: {
   };
 }
 
+const PLACEHOLDER_API_KEY_PATTERN =
+  /^(my_gemini_api_key|your_gemini_api_key|your_api_key|replace_me|placeholder|changeme|test_key|dummy)/i;
+
 export function isGeminiApiKeyConfigured(): boolean {
   const key = (process.env.GEMINI_API_KEY || '').trim();
-  return key.length > 10;
+  return key.length > 10 && !PLACEHOLDER_API_KEY_PATTERN.test(key);
 }
 
 export function isOrderTokenSecretPresent(): boolean {
@@ -90,7 +93,7 @@ export function isOrderTokenSecretConfigured(): boolean {
 }
 
 export function isGemini3Or4Family(modelName: string): boolean {
-  return /gemini-[34]|hydrogen|argon|carbon/i.test((modelName || '').trim());
+  return /gemini-[34]|hydrogen|neon|argon|carbon/i.test((modelName || '').trim());
 }
 
 export function isGemini25Family(modelName: string): boolean {
@@ -166,6 +169,7 @@ export function setGeminiClientFactoryForTests(
 }
 
 let cachedGeminiClient: { apiKey: string; client: GoogleGenAI } | null = null;
+let cachedGeminiTtsClient: { apiKey: string; client: GoogleGenAI } | null = null;
 
 export function createGeminiClient(): GoogleGenAI | null {
   if (
@@ -175,7 +179,7 @@ export function createGeminiClient(): GoogleGenAI | null {
     return globalClientTestHook.__deshiGeeTestGeminiClientFactory();
   }
   const apiKey = (process.env.GEMINI_API_KEY || '').trim();
-  if (!apiKey || apiKey.length <= 10) {
+  if (!apiKey || apiKey.length <= 10 || PLACEHOLDER_API_KEY_PATTERN.test(apiKey)) {
     return null;
   }
   if (cachedGeminiClient && cachedGeminiClient.apiKey === apiKey) {
@@ -193,12 +197,43 @@ export function createGeminiClient(): GoogleGenAI | null {
   return client;
 }
 
+/**
+ * Dedicated v1beta Gemini client for Text-to-Speech (gemini-3.8-flash-lite-tts).
+ * @google/genai >= 3.0 defaults to v1, which rejects speechMetadata/speechConfig with 400.
+ */
+export function createGeminiTtsClient(): GoogleGenAI | null {
+  if (
+    (process.env.NODE_ENV === 'test' || process.env.DESHI_GEE_TEST_MODE === '1') &&
+    globalClientTestHook.__deshiGeeTestGeminiClientFactory
+  ) {
+    return globalClientTestHook.__deshiGeeTestGeminiClientFactory();
+  }
+  const apiKey = (process.env.GEMINI_API_KEY || '').trim();
+  if (!apiKey || apiKey.length <= 10 || PLACEHOLDER_API_KEY_PATTERN.test(apiKey)) {
+    return null;
+  }
+  if (cachedGeminiTtsClient && cachedGeminiTtsClient.apiKey === apiKey) {
+    return cachedGeminiTtsClient.client;
+  }
+  const client = new GoogleGenAI({
+    apiKey,
+    apiVersion: 'v1beta',
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build',
+      },
+    },
+  });
+  cachedGeminiTtsClient = { apiKey, client };
+  return client;
+}
+
 export function redactPotentialSecrets(text: string): string {
   let sanitized = String(text || '');
   const secrets = [
     (process.env.GEMINI_API_KEY || '').trim(),
     (process.env.ORDER_TOKEN_SECRET || '').trim(),
-    (process.env.FIREBASE_API_KEY || '').trim(),
+    (process.env.DATABASE_URL || '').trim(),
   ].filter((s) => s.length >= 6);
 
   for (const secret of secrets) {

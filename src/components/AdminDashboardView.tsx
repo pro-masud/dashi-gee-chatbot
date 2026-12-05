@@ -1,7 +1,13 @@
 'use client';
 
 import { ComponentType, FormEvent, useEffect, useMemo, useRef, useState } from 'react';
-import { User } from 'firebase/auth';
+import {
+  fetchAdminAuthStatus,
+  loginAdminWithPassword,
+  setupFirstOwnerAccount,
+  type AdminAuthStatusResponse,
+  type AdminSessionUser,
+} from '../lib/clientAuth';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -67,7 +73,6 @@ import {
   saveBatchRecord,
   saveStoreSettings,
   StoreSettingsConflictError,
-  signInAdminWithGoogle,
   signOutAdmin,
   subscribeToAuth,
 } from '../lib/firebase';
@@ -147,8 +152,7 @@ const ORDER_FILTER_GROUPS: Record<Exclude<OrderFilterKey, 'all' | 'manual_review
   cancelled: ['cancelled'],
 };
 
-/** Staff (non-owner) accounts are not in the client-side admin allowlist; the server decides. */
-async function probeServerAdminAccess(u: User | null): Promise<boolean> {
+async function probeServerAdminAccess(u: AdminSessionUser | null): Promise<boolean> {
   if (!u) return false;
   try {
     const token = await u.getIdToken();
@@ -168,10 +172,18 @@ export function AdminDashboardView({
   onBackHome,
 }: AdminDashboardViewProps) {
   const { setChatbotConfig } = useStorefront();
-  const [user, setUser] = useState<User | null>(null);
+  const [user, setUser] = useState<AdminSessionUser | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
   const [authError, setAuthError] = useState('');
+  const [authStatus, setAuthStatus] = useState<AdminAuthStatusResponse | null>(null);
+  const [authSubmitting, setAuthSubmitting] = useState(false);
+  const [loginEmail, setLoginEmail] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [setupName, setSetupName] = useState('');
+  const [setupEmail, setSetupEmail] = useState('');
+  const [setupPassword, setSetupPassword] = useState('');
+  const [setupConfirmPassword, setSetupConfirmPassword] = useState('');
   const [tab, setTab] = useState<AdminTab>('overview');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [loadingData, setLoadingData] = useState(false);
@@ -253,14 +265,37 @@ export function AdminDashboardView({
     setDraftSettings(settings);
   }, [settings]);
 
+  const refreshAuthStatus = async () => {
+    try {
+      const status = await fetchAdminAuthStatus();
+      setAuthStatus(status);
+    } catch {
+      setAuthStatus({
+        ok: false,
+        databaseConfigured: false,
+        databaseReachable: false,
+        needsSetup: false,
+        accessCodeRequired: false,
+        setupKeyRequired: false,
+      });
+    }
+  };
+
   useEffect(() => {
+    let active = true;
+    void refreshAuthStatus();
     const unsub = subscribeToAuth(async (u) => {
+      if (!active) return;
       setUser(u);
-      const ok = (await checkIsAdminUser(u)) || (await probeServerAdminAccess(u));
+      const ok = u ? (await checkIsAdminUser(u)) && (await probeServerAdminAccess(u)) : false;
+      if (!active) return;
       setIsAdmin(ok);
       setAuthReady(true);
     });
-    return () => unsub();
+    return () => {
+      active = false;
+      unsub();
+    };
   }, []);
 
   useEffect(() => {
@@ -303,7 +338,7 @@ export function AdminDashboardView({
     try {
       const idToken = await user.getIdToken();
       let page = await fetchOrderPageFromApi(idToken, last.orderNumber);
-      const isOwner = !myPerms || myPerms.includes('staff.manage');
+      const isOwner = Boolean(myPerms && myPerms.includes('staff.manage'));
       if (!page && isOwner) {
         const list = await fetchAdminOrders(ORDER_PAGE, last.orderNumber);
         page = { orders: list, totalCount: ordersTotal, hasMore: list.length >= ORDER_PAGE };
@@ -350,11 +385,11 @@ export function AdminDashboardView({
         }
       }
       if (perms) setMyPerms(perms);
-      const isOwner = !perms || perms.includes('staff.manage');
+      const isOwner = Boolean(perms && perms.includes('staff.manage'));
 
       // Orders: server API first (role-checked). Owners fall back to the legacy client read.
       let page: Awaited<ReturnType<typeof fetchOrderPageFromApi>> = null;
-      if (idToken && (!perms || perms.includes('orders.view'))) {
+      if (idToken && perms && perms.includes('orders.view')) {
         page = await fetchOrderPageFromApi(idToken);
       }
       if (!page && isOwner) {
@@ -500,21 +535,63 @@ export function AdminDashboardView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAdmin, user, myPerms]);
 
-  const handleGoogleSignIn = async () => {
+  const handlePasswordLogin = async (e: FormEvent) => {
+    e.preventDefault();
+    if (authSubmitting) return;
     setAuthError('');
+    setAuthSubmitting(true);
     try {
-      const u = await signInAdminWithGoogle();
-      const ok = (await checkIsAdminUser(u)) || (await probeServerAdminAccess(u));
-      if (!ok) {
-        setAuthError(
-          `Signed in as ${u.email}, which is not listed in the authorized admin roster.`
-        );
-      }
-      setIsAdmin(ok);
+      const u = await loginAdminWithPassword({
+        email: loginEmail.trim(),
+        password: loginPassword,
+      });
+      setLoginPassword('');
+      setUser(u);
+      setIsAdmin(true);
     } catch (err) {
       setAuthError(
-        err instanceof Error ? err.message : 'Google Sign-In was cancelled or failed.'
+        err instanceof Error ? err.message : 'Login failed. Check your email and password.'
       );
+    } finally {
+      setAuthSubmitting(false);
+    }
+  };
+
+  const handleFirstOwnerSetup = async (e: FormEvent) => {
+    e.preventDefault();
+    if (authSubmitting) return;
+    setAuthError('');
+    if (setupPassword.length < 8) {
+      setAuthError('Password must be at least 8 characters long.');
+      return;
+    }
+    if (setupPassword !== setupConfirmPassword) {
+      setAuthError('Passwords do not match.');
+      return;
+    }
+    setAuthSubmitting(true);
+    try {
+      const u = await setupFirstOwnerAccount({
+        name: setupName.trim(),
+        email: setupEmail.trim(),
+        password: setupPassword,
+      });
+      setSetupPassword('');
+      setSetupConfirmPassword('');
+      setAuthStatus({
+        ok: true,
+        databaseConfigured: true,
+        databaseReachable: true,
+        needsSetup: false,
+        accessCodeRequired: authStatus?.accessCodeRequired === true,
+        setupKeyRequired: false,
+      });
+      setUser(u);
+      setIsAdmin(true);
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Could not create owner account.');
+    } finally {
+      setAuthSubmitting(false);
     }
   };
 
@@ -1076,6 +1153,11 @@ export function AdminDashboardView({
   }
 
   if (!user || !isAdmin) {
+    const dbMissing = authStatus !== null && !authStatus.databaseConfigured;
+    const dbUnreachable =
+      authStatus !== null && authStatus.databaseConfigured && !authStatus.databaseReachable;
+    const needsFirstSetup = authStatus?.needsSetup === true;
+
     return (
       <section className="mx-auto flex min-h-[75vh] max-w-md flex-col justify-center px-5 py-16">
         <button
@@ -1087,41 +1169,185 @@ export function AdminDashboardView({
           <span>Return to Storefront</span>
         </button>
 
-        <div className="rounded-2xl border border-[rgba(30,23,16,0.14)] bg-[#FFFDF9] p-8">
+        <div className="rounded-2xl border border-[rgba(30,23,16,0.14)] bg-[#FFFDF9] p-8 shadow-sm">
           <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#F2ECE1] text-[#8A5A17]">
             <ShieldCheck className="h-6 w-6" />
           </div>
           <h1 className="font-display mt-4 text-2xl font-semibold text-[#1E1710]">
-            Deshi Gee Admin Console
+            {dbMissing || dbUnreachable
+              ? 'PostgreSQL Setup Required'
+              : needsFirstSetup
+                ? 'Create Owner Account'
+                : 'Deshi Gee Admin Login'}
           </h1>
-          <p className="mt-2 text-sm leading-relaxed text-[#635647]">
-            Sign in with your authorized Google account to manage orders, verify
-            bKash/Nagad transactions, update jar stock &amp; pricing, and moderate
-            customer reviews.
-          </p>
 
-          {authError && (
-            <div className="mt-4 rounded-lg border border-red-300 bg-red-50 p-3 text-xs text-red-800">
-              {authError}
+          {dbMissing ? (
+            <div className="mt-4 space-y-3 text-sm leading-relaxed text-[#4C4034]">
+              <p>
+                Firebase has been removed. Connect your free <strong>Neon</strong> or{' '}
+                <strong>Supabase</strong> PostgreSQL database to enable login, staff accounts,
+                and live order storage.
+              </p>
+              <ol className="list-decimal space-y-2 pl-5 text-xs text-[#635647]">
+                <li>
+                  Create a free PostgreSQL database on <strong>neon.tech</strong> or{' '}
+                  <strong>supabase.com</strong> and copy your connection string.
+                </li>
+                <li>
+                  Open AI Studio <strong>Settings → Secrets</strong> and add{' '}
+                  <code className="rounded bg-[#F2ECE1] px-1.5 py-0.5 font-mono text-[#1E1710]">
+                    DATABASE_URL
+                  </code>
+                  .
+                </li>
+                <li>Click Refresh Status below — tables will be created automatically.</li>
+              </ol>
+              <button
+                type="button"
+                onClick={() => void refreshAuthStatus()}
+                className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#1E1710] px-5 py-3 text-sm font-medium text-[#FAF7F2] hover:bg-[#35291E]"
+              >
+                <RefreshCw className="h-4 w-4" />
+                <span>Refresh Connection Status</span>
+              </button>
             </div>
-          )}
+          ) : dbUnreachable ? (
+            <div className="mt-4 space-y-3 text-sm text-[#4C4034]">
+              <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">
+                Could not connect to PostgreSQL. Verify your <code className="font-mono">DATABASE_URL</code>{' '}
+                secret in Settings → Secrets.
+              </div>
+              <button
+                type="button"
+                onClick={() => void refreshAuthStatus()}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#1E1710] px-5 py-3 text-sm font-medium text-[#FAF7F2] hover:bg-[#35291E]"
+              >
+                <RefreshCw className="h-4 w-4" />
+                <span>Retry Connection</span>
+              </button>
+            </div>
+          ) : needsFirstSetup ? (
+            <>
+              <p className="mt-2 text-sm leading-relaxed text-[#635647]">
+                PostgreSQL is connected! Create your primary <strong>Owner</strong> account
+                below. After signing in, you can add staff users and assign roles from{' '}
+                <strong>Staff &amp; Roles</strong>.
+              </p>
 
-          <button
-            type="button"
-            onClick={handleGoogleSignIn}
-            className="mt-6 w-full rounded-lg bg-[#1E1710] px-5 py-3 text-sm font-medium text-[#FAF7F2] hover:bg-[#35291E]"
-          >
-            Sign in with Google
-          </button>
+              {authError && (
+                <div role="alert" className="mt-4 rounded-lg border border-red-300 bg-red-50 p-3 text-xs text-red-800">
+                  {authError}
+                </div>
+              )}
 
-          {user && !isAdmin && (
-            <button
-              type="button"
-              onClick={() => signOutAdmin()}
-              className="mt-3 w-full rounded-lg border border-[rgba(30,23,16,0.2)] px-4 py-2 text-xs font-medium text-[#635647]"
-            >
-              Sign out ({user.email})
-            </button>
+              <form onSubmit={handleFirstOwnerSetup} className="mt-5 space-y-4">
+                <label className="block">
+                  <span className="block text-xs font-medium text-[#3F3328]">Full Name</span>
+                  <input
+                    type="text"
+                    required
+                    minLength={2}
+                    value={setupName}
+                    onChange={(e) => setSetupName(e.target.value)}
+                    placeholder="Store Owner"
+                    className="mt-1 w-full rounded-lg border border-[rgba(30,23,16,0.18)] bg-white px-3.5 py-2.5 text-sm text-[#1E1710] outline-none focus:border-[#B47B2B]"
+                  />
+                </label>
+                <label className="block">
+                  <span className="block text-xs font-medium text-[#3F3328]">Email Address</span>
+                  <input
+                    type="email"
+                    required
+                    value={setupEmail}
+                    onChange={(e) => setSetupEmail(e.target.value)}
+                    placeholder="you@example.com"
+                    autoComplete="email"
+                    className="mt-1 w-full rounded-lg border border-[rgba(30,23,16,0.18)] bg-white px-3.5 py-2.5 text-sm text-[#1E1710] outline-none focus:border-[#B47B2B]"
+                  />
+                </label>
+                <label className="block">
+                  <span className="block text-xs font-medium text-[#3F3328]">
+                    Password (min 8 characters)
+                  </span>
+                  <input
+                    type="password"
+                    required
+                    minLength={8}
+                    value={setupPassword}
+                    onChange={(e) => setSetupPassword(e.target.value)}
+                    autoComplete="new-password"
+                    className="mt-1 w-full rounded-lg border border-[rgba(30,23,16,0.18)] bg-white px-3.5 py-2.5 text-sm text-[#1E1710] outline-none focus:border-[#B47B2B]"
+                  />
+                </label>
+                <label className="block">
+                  <span className="block text-xs font-medium text-[#3F3328]">Confirm Password</span>
+                  <input
+                    type="password"
+                    required
+                    minLength={8}
+                    value={setupConfirmPassword}
+                    onChange={(e) => setSetupConfirmPassword(e.target.value)}
+                    autoComplete="new-password"
+                    className="mt-1 w-full rounded-lg border border-[rgba(30,23,16,0.18)] bg-white px-3.5 py-2.5 text-sm text-[#1E1710] outline-none focus:border-[#B47B2B]"
+                  />
+                </label>
+                <button
+                  type="submit"
+                  disabled={authSubmitting}
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#1E1710] px-5 py-3 text-sm font-medium text-[#FAF7F2] hover:bg-[#35291E] disabled:opacity-50"
+                >
+                  {authSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
+                  <span>Create Owner Account &amp; Enter Dashboard</span>
+                </button>
+              </form>
+            </>
+          ) : (
+            <>
+              <p className="mt-2 text-sm leading-relaxed text-[#635647]">
+                Sign in with your email and password to manage orders, inventory, staff users,
+                and storefront settings.
+              </p>
+
+              {authError && (
+                <div role="alert" className="mt-4 rounded-lg border border-red-300 bg-red-50 p-3 text-xs text-red-800">
+                  {authError}
+                </div>
+              )}
+
+              <form onSubmit={handlePasswordLogin} className="mt-5 space-y-4">
+                <label className="block">
+                  <span className="block text-xs font-medium text-[#3F3328]">Email Address</span>
+                  <input
+                    type="email"
+                    required
+                    value={loginEmail}
+                    onChange={(e) => setLoginEmail(e.target.value)}
+                    placeholder="admin@deshigee.com"
+                    autoComplete="email"
+                    className="mt-1 w-full rounded-lg border border-[rgba(30,23,16,0.18)] bg-white px-3.5 py-2.5 text-sm text-[#1E1710] outline-none focus:border-[#B47B2B]"
+                  />
+                </label>
+                <label className="block">
+                  <span className="block text-xs font-medium text-[#3F3328]">Password</span>
+                  <input
+                    type="password"
+                    required
+                    value={loginPassword}
+                    onChange={(e) => setLoginPassword(e.target.value)}
+                    autoComplete="current-password"
+                    className="mt-1 w-full rounded-lg border border-[rgba(30,23,16,0.18)] bg-white px-3.5 py-2.5 text-sm text-[#1E1710] outline-none focus:border-[#B47B2B]"
+                  />
+                </label>
+                <button
+                  type="submit"
+                  disabled={authSubmitting}
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#1E1710] px-5 py-3 text-sm font-medium text-[#FAF7F2] hover:bg-[#35291E] disabled:opacity-50"
+                >
+                  {authSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
+                  <span>Sign In</span>
+                </button>
+              </form>
+            </>
           )}
         </div>
       </section>

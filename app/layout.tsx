@@ -94,8 +94,12 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <ErrorBoundary>
           <StorefrontProvider initialSettings={serializedSettings}>{children}</StorefrontProvider>
         </ErrorBoundary>
-        <SpeedInsights />
-        <Analytics />
+        {Boolean(process.env.VERCEL) && (
+          <>
+            <SpeedInsights />
+            <Analytics />
+          </>
+        )}
       </body>
     </html>
   );

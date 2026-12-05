@@ -1,5 +1,5 @@
 import { createHash } from 'crypto';
-import type { GoogleGenAI } from '@google/genai';
+import { GoogleGenAI } from '@google/genai';
 import { convertBanglaDigitsToEnglish, maskSensitivePii, normalizeWeight } from './domain-guard';
 import { expandQueryTokens, normalizeBanglaAndBanglishToken } from './security';
 import type { StoreFactsSnapshot } from './storeFacts';

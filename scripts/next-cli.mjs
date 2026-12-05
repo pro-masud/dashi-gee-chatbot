@@ -17,7 +17,12 @@ function readEnvLocalPort() {
   return '';
 }
 
-let port = process.env.PORT || readEnvLocalPort() || '3001';
+const rawEnvPort = String(process.env.PORT || '').trim();
+const reservedInfraPorts = new Set(
+  [process.env.NGINX_PORT, process.env.CONTROL_PLANE_PORT].filter(Boolean).map(String)
+);
+const safeEnvPort = rawEnvPort && !reservedInfraPorts.has(rawEnvPort) ? rawEnvPort : '';
+let port = safeEnvPort || readEnvLocalPort() || process.env.DEFAULT_APP_PORT || '3000';
 let hostname = '0.0.0.0';
 const passThrough = [];
 

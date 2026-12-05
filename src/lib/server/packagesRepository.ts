@@ -1,4 +1,4 @@
-import { FieldValue } from 'firebase-admin/firestore';
+import { FieldValue, type PgDocDb } from '../db/pgDocDb';
 import { clearServerStoreSettingsCache } from '../chatbot/firestoreRest';
 import {
   ensureAdminSdkAdcReady,
@@ -27,7 +27,7 @@ export class StockConflictError extends Error {
   }
 }
 
-function wrap<T>(fn: (db: FirebaseFirestore.Firestore) => Promise<T>): Promise<T> {
+function wrap<T>(fn: (db: PgDocDb) => Promise<T>): Promise<T> {
   return runAdminDbTask(fn);
 }
 

@@ -9,6 +9,13 @@ import {
   verifyServerAdminToken,
 } from '../../../../../src/lib/chatbot/firestoreRest';
 import { checkAdminSdkReadiness } from '../../../../../src/lib/firebaseAdmin';
+import {
+  createGeminiClient,
+  DEFAULT_GEMINI_MODEL,
+  getGeminiModelName,
+  isGeminiApiKeyConfigured,
+  probeGeminiModelReachability,
+} from '../../../../../src/lib/gemini/client';
 import { getCourierApiReadiness } from '../../../../../src/lib/integrations/courierApi';
 import {
   sendDiscordEventNotification,
@@ -83,9 +90,8 @@ async function testGeminiReadiness(): Promise<{
   model: string;
   error?: string;
 }> {
-  const apiKey = String(process.env.GEMINI_API_KEY || '').trim();
-  const model = process.env.GEMINI_CHAT_MODEL || 'gemini-2.5-flash';
-  if (apiKey.length < 16) {
+  const model = getGeminiModelName();
+  if (!isGeminiApiKeyConfigured()) {
     return {
       ok: false,
       configured: false,
@@ -93,32 +99,19 @@ async function testGeminiReadiness(): Promise<{
       error: 'Gemini AI provider is not configured (set server env GEMINI_API_KEY).',
     };
   }
-  try {
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}`,
-      {
-        method: 'GET',
-        headers: { 'x-goog-api-key': apiKey },
-        cache: 'no-store',
-      }
-    );
-    if (!res.ok) {
-      return {
-        ok: false,
-        configured: true,
-        model,
-        error: `Gemini API check HTTP ${res.status}`,
-      };
-    }
-    return { ok: true, configured: true, model };
-  } catch (err) {
+  const probe = await probeGeminiModelReachability(createGeminiClient(), model, {
+    bypassCache: true,
+    timeoutMs: 6000,
+  });
+  if (!probe.reachable) {
     return {
       ok: false,
       configured: true,
       model,
-      error: sanitizeNotificationError(err instanceof Error ? err.message : 'Gemini test failed'),
+      error: sanitizeNotificationError(probe.detail || probe.errorCode || 'Gemini test failed'),
     };
   }
+  return { ok: true, configured: true, model };
 }
 
 export async function POST(request: Request) {
@@ -322,8 +315,8 @@ export async function POST(request: Request) {
         troubleshootingSteps: aiRes.ok
           ? ['Test a live customer question in the AI Chatbot Studio playground to verify tone & grounding.']
           : [
-              'Create a Gemini API key in Google AI Studio and set GEMINI_API_KEY in server env.',
-              'Verify GEMINI_CHAT_MODEL uses an active supported model (default: gemini-2.5-flash).',
+              'Create a Gemini API key in Google AI Studio and set GEMINI_API_KEY in Settings -> Secrets.',
+              `Verify GEMINI_MODEL uses an active supported model (default: ${DEFAULT_GEMINI_MODEL}).`,
             ],
         testedAtIso: nowIso,
       },
@@ -344,24 +337,24 @@ export async function POST(request: Request) {
         status: sdk.ok ? 'success' : 'failed',
         databaseId: sdk.databaseId,
         projectId: sdk.projectId,
-        whatTested: `Firebase Admin SDK ADC/IAM read probe against named Firestore database (${sdk.databaseId}).`,
+        whatTested: `PostgreSQL connection and schema readiness probe (${sdk.databaseId}).`,
         detail: sdk.ok
-          ? sdk.detail || `Connected to Firestore database ${sdk.databaseId} (${sdk.projectId}).`
-          : sdk.detail || 'Firestore Admin SDK is unavailable.',
+          ? sdk.detail || 'Connected to PostgreSQL database.'
+          : sdk.detail || 'PostgreSQL database is unavailable.',
         error: sdk.ok ? undefined : `${sdk.code}: ${sdk.detail}`,
         possibleReasons: sdk.ok
           ? []
           : [
-              'External hosting (e.g. Vercel) is missing FIREBASE_CLIENT_EMAIL + FIREBASE_PRIVATE_KEY (or FIREBASE_SERVICE_ACCOUNT_JSON).',
-              'GCP / Cloud Run / App Hosting service account is missing roles/datastore.user IAM permission.',
-              'Configured private key or JSON credential is malformed or belongs to an unpermitted service account.',
+              'DATABASE_URL is missing in Settings -> Secrets (or environment variables).',
+              'The Neon or Supabase connection string credentials or hostname are invalid.',
+              'The PostgreSQL database is temporarily unreachable or blocked by firewall rules.',
             ],
         troubleshootingSteps: sdk.ok
-          ? ['All server-side orders, settings, chatbot logs, and notification queues can persist safely.']
+          ? ['All server-side orders, settings, users, chatbot logs, and notification queues persist in PostgreSQL.']
           : [
-              'On Vercel: create a Service Account with roles/datastore.user in GCP IAM, then set FIREBASE_CLIENT_EMAIL and FIREBASE_PRIVATE_KEY (or FIREBASE_SERVICE_ACCOUNT_JSON) in Vercel Environment Variables and redeploy.',
-              'On Cloud Run / Firebase App Hosting: grant roles/datastore.user to the runtime service account in GCP IAM.',
-              'Ensure the named Firestore database ID matches firebase-applet-config.json.',
+              'Create a free PostgreSQL database on neon.tech or supabase.com and copy the connection string.',
+              'Add DATABASE_URL in AI Studio Settings -> Secrets and refresh the app.',
+              'Tables (admin_users, orders, app_documents) are created automatically on first connection.',
             ],
         testedAtIso: nowIso,
       },

@@ -1,29 +1,17 @@
 import { NextResponse } from 'next/server';
 import { verifyServerAdminToken } from '../chatbot/firestoreRest';
+import { AdminSdkUnavailableError } from '../firebaseAdmin';
 import {
-  AdminSdkUnavailableError,
-  ensureAdminSdkAdcReady,
-  getAdminDb,
-  isAdminSdkCredentialOrIamError,
-  markAdminSdkAvailability,
-  withAdminSdkTimeout,
-} from '../firebaseAdmin';
-import {
-  roleFromStaffDoc,
+  isRole,
   roleHasPermission,
   type Permission,
   type Role,
 } from '../auth/permissions';
-import { isTestProcessRuntime } from './runtimeGuards';
 import { verifySameOriginAndCsrf } from './requestSecurity';
 
 /**
  * Shared guard for admin-only JSON APIs.
- * Order of checks: CSRF (mutations) → verified identity → role → permission → handler.
- *
- * Identity:
- *  - owner: the bootstrapped owner email or a legacy `admins/{uid}` document (full access)
- *  - staff: an active `staff/{uid}` document with a role (limited access)
+ * Order of checks: CSRF (mutations) -> verified PostgreSQL session -> role -> permission -> handler.
  */
 
 const NO_STORE = { 'Cache-Control': 'no-store' } as const;
@@ -31,6 +19,7 @@ const NO_STORE = { 'Cache-Control': 'no-store' } as const;
 export interface AdminActor {
   email: string;
   uid: string;
+  name?: string;
   role: Role;
 }
 
@@ -39,27 +28,18 @@ export function jsonOk(body: Record<string, unknown>, status = 200): NextRespons
 }
 
 export function jsonError(error: string, status: number, code?: string): NextResponse {
-  return NextResponse.json({ ok: false, error, ...(code ? { code } : {}) }, { status, headers: NO_STORE });
-}
-
-async function lookupStaffRole(uid: string): Promise<Role | null> {
-  if (isTestProcessRuntime()) return null;
-  if (!(await ensureAdminSdkAdcReady())) throw new AdminSdkUnavailableError();
-  try {
-    const snap = await withAdminSdkTimeout(getAdminDb().collection('staff').doc(uid).get(), 1500);
-    markAdminSdkAvailability(true);
-    return roleFromStaffDoc(snap.exists ? (snap.data() as { email?: string; role?: string; active?: boolean }) : null);
-  } catch (err) {
-    if (isAdminSdkCredentialOrIamError(err)) {
-      markAdminSdkAvailability(false);
-      throw new AdminSdkUnavailableError();
-    }
-    return null;
-  }
+  return NextResponse.json(
+    { ok: false, error, ...(code ? { code } : {}) },
+    { status, headers: NO_STORE }
+  );
 }
 
 export function isAdminAuthUnavailableReason(reason?: string): boolean {
-  return reason === 'admin_sdk_unavailable' || reason === 'admin_allowlist_lookup_failed';
+  return (
+    reason === 'admin_sdk_unavailable' ||
+    reason === 'admin_allowlist_lookup_failed' ||
+    reason === 'database_not_configured'
+  );
 }
 
 export async function requireAdmin(
@@ -68,40 +48,43 @@ export async function requireAdmin(
 ): Promise<{ actor: AdminActor } | { response: NextResponse }> {
   if (options.mutation) {
     const csrf = verifySameOriginAndCsrf(request);
-    if (!csrf.ok) return { response: jsonError('Invalid request origin header.', 403, csrf.reason) };
+    if (!csrf.ok) {
+      return { response: jsonError('Invalid request origin header.', 403, csrf.reason) };
+    }
   }
 
-  const check = await verifyServerAdminToken(request.headers.get('authorization'));
-  let actor: AdminActor | null = null;
+  const check = (await verifyServerAdminToken(request.headers.get('authorization'))) as {
+    ok: boolean;
+    email: string;
+    uid: string;
+    name?: string;
+    role?: Role;
+    reason?: string;
+  };
 
-  if (check.ok) {
-    actor = { email: check.email, uid: check.uid, role: 'owner' };
-  } else if (isAdminAuthUnavailableReason(check.reason)) {
+  if (isAdminAuthUnavailableReason(check.reason)) {
     return {
       response: jsonError(
-        'Server database access is unavailable. Check Admin SDK credentials / IAM.',
+        'PostgreSQL database is unavailable. Configure DATABASE_URL in Settings -> Secrets.',
         503,
         'admin_sdk_unavailable'
       ),
     };
-  } else if (check.reason === 'not_an_admin' && check.uid) {
-    try {
-      const staffRole = await lookupStaffRole(check.uid);
-      if (staffRole) actor = { email: check.email, uid: check.uid, role: staffRole };
-    } catch (err) {
-      if (err instanceof AdminSdkUnavailableError) {
-        return {
-          response: jsonError(
-            'Server database access is unavailable. Check Admin SDK credentials / IAM.',
-            503,
-            err.code
-          ),
-        };
-      }
-    }
   }
 
-  if (!actor) return { response: jsonError('Admin authorization required.', 401) };
+  if (!check.ok || !check.uid || !check.email) {
+    return { response: jsonError('Admin authorization required.', 401) };
+  }
+
+  if (!isRole(check.role)) {
+    return { response: jsonError('Your account does not have an authorized admin role.', 403, 'forbidden') };
+  }
+  const actor: AdminActor = {
+    email: check.email,
+    uid: check.uid,
+    name: check.name,
+    role: check.role,
+  };
 
   if (options.ownerOnly && actor.role !== 'owner') {
     return { response: jsonError('Only the store owner can do this.', 403, 'owner_only') };
@@ -117,7 +100,7 @@ export async function requireAdmin(
 export function handleAdminError(err: unknown): NextResponse {
   if (err instanceof AdminSdkUnavailableError) {
     return jsonError(
-      'Server database access is unavailable. Check Admin SDK credentials / IAM.',
+      'PostgreSQL database is unavailable. Configure DATABASE_URL in Settings -> Secrets.',
       503,
       err.code
     );

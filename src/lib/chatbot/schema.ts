@@ -3,7 +3,6 @@ import type { ChannelSource, FeedbackReason } from './types';
 export const ALLOWED_ADMIN_GEMINI_MODELS = [
   'gemini-4-hydrogen',
   'gemini-3.1-flash-lite',
-  'gemini-3.5-flash',
 ] as const;
 
 export type AllowedAdminGeminiModel = (typeof ALLOWED_ADMIN_GEMINI_MODELS)[number];

@@ -357,13 +357,19 @@ export async function POST(request: Request) {
     requestedSessionId !== verifiedCookieSession
   ) {
     return Response.json(
-      { error: 'Session ownership mismatch. Please refresh your chat session.' },
+      {
+        error: 'Session ownership mismatch. Please refresh your chat session.',
+        code: 'session_mismatch',
+      },
       { status: 403 }
     );
   }
   if (!verifiedCookieSession && isHighEntropySessionId(requestedSessionId)) {
     return Response.json(
-      { error: 'Missing session ownership cookie for existing session.' },
+      {
+        error: 'Missing session ownership cookie for existing session.',
+        code: 'session_cookie_missing',
+      },
       { status: 403 }
     );
   }
@@ -378,7 +384,7 @@ export async function POST(request: Request) {
     // In production, never trust an unverified caller-supplied sessionId without a cookie.
     sessionId = generateSecureSessionId();
   }
-  const sessionCookieHeader = buildSessionSetCookieHeader(sessionId);
+  const sessionCookieHeader = buildSessionSetCookieHeader(sessionId, request);
 
   if (reqData.messages.length > CHATBOT_BUILD_CONFIG.MAX_CLIENT_MESSAGES_WINDOW) {
     const limitMsg =
@@ -876,14 +882,22 @@ export async function POST(request: Request) {
     domainCheck.filteredPromptForGemini,
     sessionState.draft
   );
+  const isHowToOrderQuestion =
+    /(how\s+to\s+(?:order|buy|place)|kivabe|kibhabe|kemne|kmne|কীভাবে|কিভাবে).*(order|অর্ডার|কিনব|কিনতে|নিব)/i.test(
+      domainCheck.filteredPromptForGemini
+    ) ||
+    /(order|অর্ডার).*(kivabe|kibhabe|kemne|kmne|নিয়ম|নিয়ম|process|কীভাবে|কিভাবে)/i.test(
+      domainCheck.filteredPromptForGemini
+    );
   const startsOrContinuesOrder =
     Boolean(sessionState.draft) ||
     Boolean(extractedSlots.cancelOrderRequested) ||
     Boolean(extractedSlots.phone || extractedSlots.address || extractedSlots.txnId) ||
-    (/(\border\b|অর্ডার|কিনব|কিনতে|নিব|নিবো|lagbe|লাগবে|buy|purchase|checkout)/i.test(
-      domainCheck.filteredPromptForGemini
-    ) &&
-      !/(দাম|কত|price|dam|daam|koto|taka|cost|how\s+much|how to place|কীভাবে অর্ডার)/i.test(
+    (!isHowToOrderQuestion &&
+      /(\b(?:order|nibo|nebo|kinbo|kinte|lagbe|buy|purchase|checkout|pathao|pathan)\b|\bnite\s*chai\b|অর্ডার|কিনব|কিনতে|নিব|নিবো|নেব|নেবো|নিতে\s*চাই|লাগবে)/i.test(
+        domainCheck.filteredPromptForGemini
+      ) &&
+      !/(দাম|কত|price|dam|daam|koto|taka|cost|how\s+much)/i.test(
         domainCheck.filteredPromptForGemini
       ));
 
@@ -990,9 +1004,129 @@ export async function POST(request: Request) {
     });
   }
 
-  function runValidatedFallback(fallbackErrorCode: string, logAsError: boolean) {
+  async function runValidatedFallback(fallbackErrorCode: string, logAsError: boolean) {
+    const promptForFallback = domainCheck.filteredPromptForGemini || lastUserMessage;
+
+    // A. Live Order Tracking via real PostgreSQL tool when BOTH Order ID (DG-...) and phone are provided
+    const orderIdMatch = promptForFallback.match(/\b(DG-\d{3,10})\b/i);
+    if (orderIdMatch && extractedSlots.phone) {
+      const trackRes = await executeChatbotTool(
+        'get_order_status',
+        { order_id: orderIdMatch[1].toUpperCase(), phone: extractedSlots.phone },
+        runtimeCtx
+      );
+      if (trackRes.found && runtimeCtx.collectedTrackingCard) {
+        const card = runtimeCtx.collectedTrackingCard;
+        const replyText =
+          replyLang === 'bn'
+            ? `আপনার অর্ডার **${card.orderNumber}**-এর বর্তমান অবস্থা: **${card.status}** (${card.itemsSummary}, মোট ৳${card.totalBdt})। নিচের কার্ডে বিস্তারিত দেখুন।`
+            : `Order **${card.orderNumber}** is currently **${card.status}** (${card.itemsSummary}, total ৳${card.totalBdt}). See the live tracking card below.`;
+        return {
+          replyText,
+          intent: 'tracking',
+          guardCategory: '',
+          errorCode: fallbackErrorCode,
+          isError: logAsError,
+          isUnanswered: false,
+          suggestedReplies: buildContextualSuggestedReplies('tracking', replyLang, activeDraft),
+        };
+      }
+      if (trackRes.message) {
+        return {
+          replyText: String(trackRes.message),
+          intent: 'tracking',
+          guardCategory: '',
+          errorCode: fallbackErrorCode,
+          isError: logAsError,
+          isUnanswered: false,
+          suggestedReplies: buildContextualSuggestedReplies('tracking', replyLang, activeDraft),
+        };
+      }
+    }
+
+    // B. Live Order Summary preparation when all draft fields are collected & valid (quote_ready)
+    if (activeDraft && activeDraft.state === 'quote_ready') {
+      const prepArgs: Record<string, unknown> = {
+        weight: activeDraft.weight || '500g',
+        quantity: activeDraft.qty || 1,
+        qty_500g: activeDraft.qty500g || 0,
+        qty_1kg: activeDraft.qty1kg || 0,
+        customer_name: activeDraft.customerName || '',
+        phone: activeDraft.phone || '',
+        district: activeDraft.district || '',
+        area: activeDraft.area || '',
+        address: activeDraft.address || '',
+        payment_method: activeDraft.paymentMethod || 'cod',
+        ...(activeDraft.txnId ? { txn_id: activeDraft.txnId } : {}),
+        ...(activeDraft.couponCode ? { coupon_code: activeDraft.couponCode } : {}),
+      };
+      const prepRes = await executeChatbotTool('prepare_order_summary', prepArgs, runtimeCtx);
+      if (prepRes.ready && runtimeCtx.collectedOrderSummary) {
+        activeDraft = {
+          ...activeDraft,
+          state: 'awaiting_confirmation',
+          lastSummary: runtimeCtx.collectedOrderSummary,
+        };
+        const sum = runtimeCtx.collectedOrderSummary;
+        const replyText =
+          replyLang === 'bn'
+            ? `আপনার অর্ডারের সব তথ্য প্রস্তুত! (${sum.itemsSummary}, মোট **৳${sum.totalBdt}**, ডেলিভারি: ${sum.district})। অনুগ্রহ করে নিচের Order Summary কার্ডটি যাচাই করে **"অর্ডার কনফার্ম করুন"** বাটনে ক্লিক করুন।`
+            : `Your order summary is ready! (${sum.itemsSummary}, total **৳${sum.totalBdt}**, delivery to ${sum.district}). Please review the summary card below and click **"Confirm Order"** to place it.`;
+        return {
+          replyText,
+          intent: 'order',
+          guardCategory: '',
+          errorCode: fallbackErrorCode,
+          isError: logAsError,
+          isUnanswered: false,
+          suggestedReplies:
+            replyLang === 'bn'
+              ? ['ডেলিভারি ঠিকানা পরিবর্তন করব', 'অর্ডার বাতিল করুন']
+              : ['Edit delivery address', 'Cancel draft'],
+        };
+      }
+      if (prepRes.message) {
+        return {
+          replyText: String(prepRes.message),
+          intent: 'order',
+          guardCategory: '',
+          errorCode: fallbackErrorCode,
+          isError: logAsError,
+          isUnanswered: false,
+          suggestedReplies: buildContextualSuggestedReplies('order', replyLang, activeDraft),
+        };
+      }
+    }
+
+    // C. Live Coupon Validation when customer submits a coupon code directly
+    if (
+      extractedSlots.couponCode &&
+      /(coupon|promo|code|কুপন|ছাড়|ছাড়|ডিসকাউন্ট|discount)/i.test(promptForFallback)
+    ) {
+      const couponRes = await executeChatbotTool(
+        'validate_coupon',
+        { code: extractedSlots.couponCode },
+        runtimeCtx
+      );
+      if (couponRes.message) {
+        const couponText = String(couponRes.message);
+        const couponGuard = validateUnifiedReply(couponText);
+        if (couponGuard.passed) {
+          return {
+            replyText: couponText,
+            intent: 'offers',
+            guardCategory: '',
+            errorCode: fallbackErrorCode,
+            isError: logAsError,
+            isUnanswered: false,
+            suggestedReplies: buildContextualSuggestedReplies('pricing', replyLang, activeDraft),
+          };
+        }
+      }
+    }
+
     const fallbackResult = generateLiveFallbackReply({
-      userMessage: domainCheck.filteredPromptForGemini || lastUserMessage,
+      userMessage: promptForFallback,
       replyLang,
       settings,
       batch,
@@ -1069,7 +1203,7 @@ export async function POST(request: Request) {
     const fallbackErrorCode = !hasSupportedModel
       ? 'no_supported_model_configured'
       : 'gemini_api_key_missing';
-    const safeFallback = runValidatedFallback(fallbackErrorCode, !hasSupportedModel);
+    const safeFallback = await runValidatedFallback(fallbackErrorCode, !hasSupportedModel);
     const totalMs = Date.now() - startedAt;
 
     const sessionToSave = buildInitialSessionDoc(sessionId, sessionState.session, {
@@ -1181,6 +1315,8 @@ export async function POST(request: Request) {
       {
         text: safeFallback.replyText,
         actions: runtimeCtx.collectedActions,
+        orderSummary: runtimeCtx.collectedOrderSummary,
+        trackingCard: runtimeCtx.collectedTrackingCard,
         productCards: runtimeCtx.collectedProductCards,
         suggestedReplies: safeFallback.suggestedReplies,
         sources: ragResult.sources,
@@ -1721,7 +1857,7 @@ export async function POST(request: Request) {
                   ? 'দুঃখিত, নিরাপত্তার কারণে এই অনুরোধটির উত্তর দেওয়া যাচ্ছে না। Deshi Gee সম্পর্কে জানতে অনুগ্রহ করে সরাসরি ফোন বা WhatsApp-এ যোগাযোগ করুন।'
                   : 'Sorry, I cannot answer that request due to safety policies. Please contact our support team via Phone or WhatsApp for Deshi Gee help.';
             } else if (!passRes.text) {
-              const safeFallback = runValidatedFallback('empty_stream_fallback', false);
+              const safeFallback = await runValidatedFallback('empty_stream_fallback', false);
               activePath = 'fallback';
               activeModelUsed = 'live-fallback-engine';
               finalReply = safeFallback.replyText;
@@ -1850,9 +1986,9 @@ export async function POST(request: Request) {
           if (!recoveredByFailover && flushedLen === 0) {
             activePath = 'fallback';
             activeModelUsed = 'live-fallback-engine';
-            isError = true;
-            isUnanswered = true;
-            const safeFallback = runValidatedFallback(classified.code, true);
+            const safeFallback = await runValidatedFallback(classified.code, true);
+            isError = safeFallback.isError;
+            isUnanswered = safeFallback.isUnanswered;
             finalReply = safeFallback.replyText;
             errorCode = safeFallback.errorCode || classified.code;
             guardCategory = safeFallback.guardCategory || '';
@@ -2146,10 +2282,10 @@ export async function POST(request: Request) {
   } catch (err) {
     activePath = 'fallback';
     activeModelUsed = 'live-fallback-engine';
-    isError = true;
-    isUnanswered = true;
     const classified = classifyGeminiError(err);
-    const safeFallback = runValidatedFallback(classified.code, true);
+    const safeFallback = await runValidatedFallback(classified.code, true);
+    isError = safeFallback.isError;
+    isUnanswered = safeFallback.isUnanswered;
     finalReply = safeFallback.replyText;
     errorCode = safeFallback.errorCode || classified.code;
     if (safeFallback.guardCategory) {

@@ -7,6 +7,7 @@ import {
   verifySameOriginIfPresent,
 } from '../../../../src/lib/server/requestSecurity';
 import {
+  getGeminiModelName,
   isGeminiApiKeyConfigured,
   isOrderTokenSecretConfigured,
 } from '../../../../src/lib/gemini/client';
@@ -45,7 +46,7 @@ function getAiReadiness() {
   return {
     configured: hasGeminiKey,
     provider: 'Google Gemini',
-    model: process.env.GEMINI_CHAT_MODEL || 'gemini-2.5-flash',
+    model: getGeminiModelName(),
     hasApiKey: hasGeminiKey,
   };
 }
@@ -158,7 +159,7 @@ export async function GET(request: Request) {
     if (err instanceof AdminSdkUnavailableError) {
       storageReady = false;
       storageNotice =
-        'Firestore Admin SDK (ADC/IAM) is unavailable in this runtime; showing safe defaults.';
+        'PostgreSQL database (DATABASE_URL) is unavailable in this runtime; showing safe defaults.';
     } else {
       return NextResponse.json(
         { ok: false, error: 'Failed to load integration settings.' },
@@ -477,7 +478,7 @@ export async function POST(request: Request) {
           ok: false,
           code: 'admin_sdk_unavailable',
           error:
-            'Firestore Admin SDK (ADC/IAM) is unavailable; cannot persist integration settings.',
+            'PostgreSQL database (DATABASE_URL) is unavailable; cannot persist integration settings.',
         },
         { status: 503, headers: { 'Cache-Control': 'no-store' } }
       );

@@ -9,7 +9,15 @@ import {
   sendDirectSms,
 } from './messagingGateway';
 import { publishBusinessEventSafe } from '../notifications/engine';
-import { fetchNotificationRules } from '../notifications/store';
+import {
+  fetchNotificationRules,
+  isNotificationStoreMemoryModeActive,
+} from '../notifications/store';
+import {
+  AdminSdkUnavailableError,
+  isAdminSdkCredentialOrIamError,
+  isAdminSdkKnownUnavailable,
+} from '../firebaseAdmin';
 import { scheduleAfterResponse } from '../server/afterResponse';
 
 export interface ServerOrderNotifyPayload {
@@ -95,7 +103,11 @@ export async function dispatchOrderNotificationsServerSide(
       adminPath: '/admin',
     });
 
-    if (typeof payload.remainingStock === 'number' && Number.isFinite(payload.remainingStock)) {
+    if (
+      typeof payload.remainingStock === 'number' &&
+      Number.isFinite(payload.remainingStock) &&
+      (isNotificationStoreMemoryModeActive() || !isAdminSdkKnownUnavailable())
+    ) {
       const remaining = Math.max(0, Math.round(payload.remainingStock));
       const variantWeight =
         typeof payload.variantWeight === 'string' && payload.variantWeight.trim()
@@ -116,6 +128,9 @@ export async function dispatchOrderNotificationsServerSide(
           });
         }
       } catch (err) {
+        if (err instanceof AdminSdkUnavailableError || isAdminSdkCredentialOrIamError(err)) {
+          return;
+        }
         console.error('[orderNotify] low stock check failed:', err instanceof Error ? err.message : err);
       }
     }

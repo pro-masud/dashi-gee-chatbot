@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { AdminDashboardView } from '../../src/components/AdminDashboardView';
+import { AdminAuthGate } from '../../src/components/admin/AdminAuthGate';
 import { useStorefront } from '../../src/components/StorefrontProvider';
 
 export default function AdminPage() {
@@ -9,7 +9,7 @@ export default function AdminPage() {
   const router = useRouter();
 
   return (
-    <AdminDashboardView
+    <AdminAuthGate
       settings={settings}
       onSettingsUpdated={(next) => setSettings(next)}
       onBackHome={() => router.push('/')}

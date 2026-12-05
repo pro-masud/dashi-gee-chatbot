@@ -584,7 +584,7 @@ export function AdminEcosystemPanel({
             <HelpInfoButton section="integrations_overview" />
           </div>
           <p className="mt-1 text-xs text-[#635647]">
-            Server-side secrets only · Custom per-event templates · Durable Firestore job queue ·
+            Server-side secrets only · Custom per-event templates · Durable PostgreSQL job queue ·
             Live verification checks
           </p>
         </div>
@@ -641,10 +641,10 @@ export function AdminEcosystemPanel({
         <div className="flex items-start gap-3 rounded-xl border border-amber-300 bg-amber-50/80 px-4 py-3 text-xs text-amber-950">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
           <div>
-            <p className="font-semibold">Firestore Admin SDK Unavailable in Current Runtime</p>
+            <p className="font-semibold">PostgreSQL Database Unavailable in Current Runtime</p>
             <p className="mt-0.5 text-amber-900">
               {storageNotice ||
-                'Set FIREBASE_CLIENT_EMAIL + FIREBASE_PRIVATE_KEY on Vercel (or grant roles/datastore.user on GCP / App Hosting) before saving rules or viewing persistent notification logs.'}
+                'Add your Neon or Supabase PostgreSQL DATABASE_URL in Settings -> Secrets before saving rules or viewing persistent notification logs.'}
             </p>
           </div>
         </div>

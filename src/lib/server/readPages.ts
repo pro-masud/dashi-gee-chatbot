@@ -1,7 +1,8 @@
 // Reading a whole report query in pages, so a total is never cut short without saying so.
 
 interface PageableQuery<Doc> {
-  startAfter(cursor: Doc): PageableQuery<Doc>;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  startAfter(cursor: any): PageableQuery<Doc>;
   limit(count: number): { get(): Promise<{ docs: Doc[] }> };
 }
 

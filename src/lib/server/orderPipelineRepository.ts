@@ -1,4 +1,4 @@
-import { FieldValue, Timestamp } from 'firebase-admin/firestore';
+import { FieldValue, Timestamp } from '../db/pgDocDb';
 import { clearServerStoreSettingsCache } from '../chatbot/firestoreRest';
 import { runAdminDbTask } from '../firebaseAdmin';
 import {

@@ -44,8 +44,8 @@ interface DiagnosticTarget {
 const DIAGNOSTIC_TARGETS: DiagnosticTarget[] = [
   {
     key: 'firestore',
-    title: 'Firestore Admin SDK & Named DB',
-    description: 'Verifies live ADC/IAM connectivity against the named Firestore database.',
+    title: 'PostgreSQL Database (Neon / Supabase)',
+    description: 'Verifies live PostgreSQL connectivity and schema readiness via DATABASE_URL.',
     provider: 'firestore',
     safeForBatch: true,
     icon: Database,

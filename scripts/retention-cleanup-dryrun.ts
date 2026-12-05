@@ -20,6 +20,7 @@
 
 import { assertNoTestModeInProduction, isTestProcessRuntime } from '../src/lib/server/runtimeGuards';
 import { getAdminDb, ADMIN_PROJECT_ID, ADMIN_DATABASE_ID } from '../src/lib/firebaseAdmin';
+import type { PgDocRef } from '../src/lib/db/pgDocDb';
 
 assertNoTestModeInProduction();
 
@@ -66,7 +67,7 @@ export async function runRetentionCleanup(options: {
     const cutoffIso = new Date(cutoffMs).toISOString();
     const snap = await db.collection(target.collection).limit(limit).get();
 
-    const expiredRefs: FirebaseFirestore.DocumentReference[] = [];
+    const expiredRefs: PgDocRef[] = [];
     for (const doc of snap.docs) {
       const data = doc.data() || {};
       const rawVal = data[target.timestampField] ?? data.createdAtMs ?? data.updatedAt ?? data.createdAt;

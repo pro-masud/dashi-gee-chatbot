@@ -1,45 +1,25 @@
 'use client';
 
-import { getApp, getApps, initializeApp } from 'firebase/app';
-import {
-  GoogleAuthProvider,
-  User,
-  getAuth,
-  onAuthStateChanged,
-  signInWithPopup,
-  signOut,
-} from 'firebase/auth';
-import {
-  collection,
-  deleteDoc,
-  doc,
-  getDoc,
-  getDocFromServer,
-  getDocs,
-  getFirestore,
-  limit,
-  orderBy,
-  query,
-  QueryConstraint,
-  startAfter,
-  serverTimestamp,
-  setDoc,
-  updateDoc,
-  where,
-  writeBatch,
-  runTransaction,
-} from 'firebase/firestore';
-import { mergeSettingsForSave, type StockConflict } from './inventory/staleSave';
-import { resolveFreeZones } from './orders/deliveryFees';
-import firebaseConfig from '../../firebase-applet-config.json';
+import type { StockConflict } from './inventory/staleSave';
 import { normalizeBangladeshPhone } from './phone';
+import {
+  authedAdminFetch,
+  clearAdminSession,
+  getAdminSessionUser,
+  subscribeToAdminSession,
+  type AdminSessionUser,
+} from './clientAuth';
 
-const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
-export const auth = getAuth(app);
-const googleProvider = new GoogleAuthProvider();
+export type { AdminSessionUser };
 
-export const BOOTSTRAPPED_ADMIN_EMAIL = 'kinboni.bd@gmail.com';
+export const BOOTSTRAPPED_ADMIN_EMAIL = '';
+
+/** Compatibility shim exposing `auth.currentUser` from in-memory custom session state. */
+export const auth = {
+  get currentUser(): AdminSessionUser | null {
+    return getAdminSessionUser();
+  },
+};
 
 export enum OperationType {
   CREATE = 'create',
@@ -72,73 +52,39 @@ export function handleFirestoreError(
   operationType: OperationType,
   path: string | null
 ): never {
-  const rawEmail = auth.currentUser?.email || '';
-  const maskedEmail = rawEmail.includes('@')
-    ? `${rawEmail.slice(0, 2)}***@${rawEmail.split('@')[1]}`
-    : undefined;
-  const errInfo = {
-    error: error instanceof Error ? error.message : String(error),
-    authenticated: Boolean(auth.currentUser?.uid),
-    emailVerified: Boolean(auth.currentUser?.emailVerified),
-    isAnonymous: Boolean(auth.currentUser?.isAnonymous),
-    maskedEmail,
-    operationType,
-    path,
-  };
-  console.error('Firestore Error:', errInfo.operationType, errInfo.path, errInfo.error);
-  throw new Error(JSON.stringify(errInfo));
+  const message = error instanceof Error ? error.message : String(error);
+  console.error('API Data Error:', operationType, path, message);
+  throw new Error(message);
 }
 
-// Validate live connection to Firestore on startup
 export async function testFirestoreConnection(): Promise<boolean> {
   try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
-    return true;
-  } catch (error) {
-    if (
-      error instanceof Error &&
-      error.message.includes('the client is offline')
-    ) {
-      console.error('Firebase client is offline. Please verify configuration.');
-    }
-    return false;
-  }
-}
-
-export function subscribeToAuth(cb: (user: User | null) => void) {
-  return onAuthStateChanged(auth, cb);
-}
-
-export async function signInAdminWithGoogle(): Promise<User> {
-  const cred = await signInWithPopup(auth, googleProvider);
-  return cred.user;
-}
-
-export async function signOutAdmin(): Promise<void> {
-  await signOut(auth);
-}
-
-export async function checkIsAdminUser(user: User | null): Promise<boolean> {
-  if (!user || !user.emailVerified) return false;
-  if (user.email === BOOTSTRAPPED_ADMIN_EMAIL) return true;
-  try {
-    const snap = await getDoc(doc(db, 'admins', user.uid));
-    return snap.exists();
+    const res = await fetch('/api/health', { cache: 'no-store' });
+    const data = (await res.json().catch(() => ({}))) as { ok?: boolean };
+    return res.ok && data.ok === true;
   } catch {
     return false;
   }
 }
 
+export function subscribeToAuth(cb: (user: AdminSessionUser | null) => void) {
+  return subscribeToAdminSession(cb);
+}
+
+export async function signOutAdmin(): Promise<void> {
+  clearAdminSession();
+}
+
+export async function checkIsAdminUser(user: AdminSessionUser | null): Promise<boolean> {
+  return Boolean(user && user.uid && user.email);
+}
+
 export * from './storeTypes';
 import {
-  DEFAULT_ACTIVE_BATCH,
   DEFAULT_STORE_SETTINGS,
   type BatchRecord,
   type CouponRecord,
   type OrderRecord,
-  type OrderStatus,
-  type PaymentMethod,
-  type PaymentStatus,
   type ReviewRecord,
   type StoreSettingsDoc,
   type SubscriberRecord,
@@ -147,42 +93,21 @@ import {
 
 export async function fetchStoreSettings(): Promise<StoreSettingsDoc> {
   try {
-    const snap = await getDoc(doc(db, 'store_settings', 'main'));
-    if (snap.exists()) {
-      const data = { ...DEFAULT_STORE_SETTINGS, ...(snap.data() as Partial<StoreSettingsDoc>) };
-      try {
-        if (typeof window !== 'undefined') {
-          localStorage.setItem('deshi_gee_cached_store_settings', JSON.stringify(data));
-        }
-      } catch {}
-      return data;
-    }
-  } catch (error) {
-    if (typeof window !== 'undefined') {
-      try {
-        const cached = localStorage.getItem('deshi_gee_cached_store_settings');
-        if (cached) {
-          return { ...DEFAULT_STORE_SETTINGS, ...(JSON.parse(cached) as Partial<StoreSettingsDoc>) };
-        }
-      } catch {}
-    }
-    handleFirestoreError(error, OperationType.GET, 'store_settings/main');
-  }
-  if (typeof window !== 'undefined') {
-    try {
-      const cached = localStorage.getItem('deshi_gee_cached_store_settings');
-      if (cached) {
-        return { ...DEFAULT_STORE_SETTINGS, ...(JSON.parse(cached) as Partial<StoreSettingsDoc>) };
+    const res = await fetch('/api/store/public', { cache: 'no-store' });
+    if (res.ok) {
+      const data = (await res.json().catch(() => ({}))) as {
+        settings?: Partial<StoreSettingsDoc>;
+      };
+      if (data.settings) {
+        return { ...DEFAULT_STORE_SETTINGS, ...data.settings };
       }
-    } catch {}
+    }
+  } catch {
+    // fall back to default settings
   }
   return DEFAULT_STORE_SETTINGS;
 }
 
-/**
- * Recursively strips undefined fields from plain JavaScript objects before Firestore writes.
- * Preserves custom class instances and Firestore Sentinels (e.g. serverTimestamp()).
- */
 export function stripUndefinedDeep<T>(val: T): T {
   if (val === undefined) return undefined as unknown as T;
   if (val === null || typeof val !== 'object') return val;
@@ -203,47 +128,8 @@ export function stripUndefinedDeep<T>(val: T): T {
   return result as T;
 }
 
-const FIRESTORE_STORE_SETTINGS_ALLOWED_KEYS = new Set([
-  'productNameEn',
-  'productNameBn',
-  'taglineEn',
-  'taglineBn',
-  'originLocation',
-  'price500g',
-  'price1kg',
-  'stock500g',
-  'stock1kg',
-  'insideDhakaFee',
-  'dhakaSuburbanFee',
-  'outsideDhakaFee',
-  'remoteDistrictFee',
-  'freeDeliveryThreshold',
-  'estimatedDhakaDays',
-  'estimatedSuburbanDays',
-  'estimatedOutsideDays',
-  'estimatedRemoteDays',
-  'dispatchCutoffHourBst',
-  'cutoffNoticeEn',
-  'cutoffNoticeBn',
-  'codConfirmEnabled',
-  'codHighValueThresholdBdt',
-  'lastOrderNumber',
-  'bkashNumber',
-  'nagadNumber',
-  'advanceDiscountPct',
-  'whatsappNumber',
-  'supportPhone',
-  'supportEmail',
-  'businessAddress',
-  'facebookUrl',
-  'instagramUrl',
-  'activeBatchCode',
-]);
-
-/** Thrown when stock moved while the settings form was open; nothing was written. */
 export class StoreSettingsConflictError extends Error {
   readonly conflicts: StockConflict[];
-  /** The settings as they are in the database now. */
   readonly latest: StoreSettingsDoc;
 
   constructor(conflicts: StockConflict[], latest: StoreSettingsDoc) {
@@ -254,115 +140,43 @@ export class StoreSettingsConflictError extends Error {
   }
 }
 
-/** Adds the string fields firestore.rules requires (hasAll) when they are missing. */
-function withRequiredSettingsDefaults(values: Record<string, unknown>): Record<string, unknown> {
-  const firestorePayload: Record<string, unknown> = { ...values };
-
-  // Ensure required default string fields to satisfy firestore.rules hasAll
-  if (typeof firestorePayload.productNameEn !== 'string' || !firestorePayload.productNameEn) {
-    firestorePayload.productNameEn = DEFAULT_STORE_SETTINGS.productNameEn;
-  }
-  if (typeof firestorePayload.productNameBn !== 'string' || !firestorePayload.productNameBn) {
-    firestorePayload.productNameBn = DEFAULT_STORE_SETTINGS.productNameBn;
-  }
-  if (typeof firestorePayload.taglineEn !== 'string') firestorePayload.taglineEn = DEFAULT_STORE_SETTINGS.taglineEn || '';
-  if (typeof firestorePayload.taglineBn !== 'string') firestorePayload.taglineBn = DEFAULT_STORE_SETTINGS.taglineBn || '';
-  if (typeof firestorePayload.originLocation !== 'string') firestorePayload.originLocation = DEFAULT_STORE_SETTINGS.originLocation || '';
-  if (typeof firestorePayload.estimatedDhakaDays !== 'string') firestorePayload.estimatedDhakaDays = '';
-  if (typeof firestorePayload.estimatedOutsideDays !== 'string') firestorePayload.estimatedOutsideDays = '';
-  if (typeof firestorePayload.bkashNumber !== 'string') firestorePayload.bkashNumber = '';
-  if (typeof firestorePayload.nagadNumber !== 'string') firestorePayload.nagadNumber = '';
-  if (typeof firestorePayload.whatsappNumber !== 'string') firestorePayload.whatsappNumber = '';
-  if (typeof firestorePayload.supportPhone !== 'string') firestorePayload.supportPhone = '';
-  if (typeof firestorePayload.supportEmail !== 'string') firestorePayload.supportEmail = '';
-  if (typeof firestorePayload.businessAddress !== 'string') firestorePayload.businessAddress = '';
-  if (typeof firestorePayload.facebookUrl !== 'string') firestorePayload.facebookUrl = '';
-  if (typeof firestorePayload.instagramUrl !== 'string') firestorePayload.instagramUrl = '';
-  if (typeof firestorePayload.activeBatchCode !== 'string') firestorePayload.activeBatchCode = '';
-
-  return firestorePayload;
-}
-
-/**
- * Saves only what the owner changed since the form was loaded (`openedWith`), inside a transaction,
- * so stock sold in the meantime is never written back. Returns the settings as saved.
- */
 export async function saveStoreSettings(
   settings: StoreSettingsDoc,
   openedWith: StoreSettingsDoc
 ): Promise<StoreSettingsDoc> {
-  const path = 'store_settings/main';
-  const entered = stripUndefinedDeep(settings) as unknown as Record<string, unknown>;
-  const opened = openedWith as unknown as Record<string, unknown>;
-  const ref = doc(db, 'store_settings', 'main');
-  let saved: StoreSettingsDoc = settings;
-  let savesFreeZone = false;
-
-  try {
-    await runTransaction(db, async (tx) => {
-      const snap = await tx.get(ref);
-      const live = snap.exists() ? (snap.data() as Record<string, unknown>) : null;
-      // Only fields allowed by firestore.rules (hasOnly rule) are merged and written.
-      const merged = mergeSettingsForSave(FIRESTORE_STORE_SETTINGS_ALLOWED_KEYS, entered, opened, live);
-      if (!merged.ok) {
-        const latest: Record<string, unknown> = { ...opened };
-        for (const key of FIRESTORE_STORE_SETTINGS_ALLOWED_KEYS) {
-          if (live?.[key] !== undefined) latest[key] = live[key];
-        }
-        throw new StoreSettingsConflictError(merged.conflicts, latest as unknown as StoreSettingsDoc);
-      }
-      const freeZones = resolveFreeZones({
-        entered: settings,
-        opened: openedWith,
-        live,
-        saved: merged.values,
-      });
-      savesFreeZone = Object.keys(freeZones).length > 0;
-      saved = {
-        ...settings,
-        ...(merged.values as Partial<StoreSettingsDoc>),
-        // Zones with a charge are confirmed by their value, so only free zones carry a mark.
-        ownerConfirmedFields: freeZones,
-      };
-      // Written only when needed, so ordinary saves work with the previously deployed rules.
-      tx.set(ref, {
-        ...withRequiredSettingsDefaults(merged.values),
-        ...(savesFreeZone ? { ownerConfirmedFields: freeZones } : {}),
-        updatedAt: serverTimestamp(),
-      });
-    });
-  } catch (error) {
-    if (error instanceof StoreSettingsConflictError) throw error;
-    if (savesFreeZone && (error as { code?: string })?.code === 'permission-denied') {
-      throw new Error(
-        'Nothing was saved. Free delivery for a zone needs the updated firestore.rules to be deployed first. Deploy the rules, or untick the free delivery box and save again.'
-      );
-    }
-    handleFirestoreError(error, OperationType.WRITE, path);
+  const res = await authedAdminFetch('/api/admin/store-settings', {
+    method: 'PUT',
+    body: JSON.stringify({
+      settings: stripUndefinedDeep(settings),
+      openedWith: stripUndefinedDeep(openedWith),
+    }),
+  });
+  const data = (await res.json().catch(() => ({}))) as {
+    ok?: boolean;
+    error?: string;
+    code?: string;
+    settings?: StoreSettingsDoc;
+    conflicts?: StockConflict[];
+    latest?: StoreSettingsDoc;
+  };
+  if (res.status === 409 && data.code === 'stock_conflict') {
+    throw new StoreSettingsConflictError(data.conflicts || [], data.latest || openedWith);
   }
-
-  if (typeof window !== 'undefined') {
-    try {
-      localStorage.setItem('deshi_gee_cached_store_settings', JSON.stringify(saved));
-    } catch {}
+  if (!res.ok || !data.ok || !data.settings) {
+    throw new Error(data.error || 'Could not save store settings.');
   }
-  return saved;
+  return data.settings;
 }
 
-/**
- * Stage 2.3: Direct browser Firestore order writes are permanently disabled.
- * Storefront orders MUST go through POST /api/orders/storefront (Admin SDK atomic transaction).
- */
 export async function createOrderAtomically(
   _order: Omit<OrderRecord, 'createdAt' | 'updatedAt'>
 ): Promise<void> {
   void _order;
   throw new Error(
-    'Direct client Firestore order writes are disabled. Use POST /api/orders/storefront.'
+    'Direct client order writes are disabled. Use POST /api/orders/storefront.'
   );
 }
 
-/** The lookup itself failed (offline, rate limit, server trouble); the order may well exist. */
 export class TrackingLookupError extends Error {
   readonly reason: 'network' | 'rate_limited' | 'unavailable';
 
@@ -373,11 +187,6 @@ export class TrackingLookupError extends Error {
   }
 }
 
-/**
- * Decision D14 (Stage 2.4): Order tracking goes through POST /api/orders/track
- * (supports 192-bit CSPRNG token or rate-limited orderNumber + phone with uniform 404).
- * Returns null only when the server says there is no matching order; throws TrackingLookupError otherwise.
- */
 export async function trackOrderLookup(
   orderNumber: string,
   phone: string,
@@ -403,65 +212,61 @@ export async function trackOrderLookup(
   if (res.status === 404) return null;
   if (res.status === 429) throw new TrackingLookupError('rate_limited');
   if (!res.ok) throw new TrackingLookupError('unavailable');
-  const data = (await res.json().catch(() => null)) as { ok?: boolean; tracking?: TrackingRecord } | null;
+  const data = (await res.json().catch(() => null)) as {
+    ok?: boolean;
+    tracking?: TrackingRecord;
+  } | null;
   if (!data) throw new TrackingLookupError('unavailable');
   return data.ok && data.tracking ? data.tracking : null;
 }
 
 export async function fetchBatchRecord(batchCode: string): Promise<BatchRecord | null> {
   const clean = batchCode.trim().toUpperCase();
-  // firestore.rules refuses other ids, so such a code is simply unknown, not a failed lookup.
   if (!/^[A-Z0-9_-]{2,128}$/.test(clean)) return null;
   try {
-    const snap = await getDoc(doc(db, 'batches', clean));
-    if (snap.exists()) return snap.data() as BatchRecord;
+    const res = await fetch(`/api/batches/public?code=${encodeURIComponent(clean)}`, {
+      cache: 'no-store',
+    });
+    if (!res.ok) return null;
+    const data = (await res.json().catch(() => ({}))) as { batch?: BatchRecord | null };
+    return data.batch || null;
+  } catch {
     return null;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.GET, `batches/${clean}`);
   }
 }
 
 export async function fetchAllBatches(): Promise<BatchRecord[]> {
-  try {
-    const snap = await getDocs(collection(db, 'batches'));
-    return snap.docs.map((d) => d.data() as BatchRecord);
-  } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, 'batches');
+  const res = await authedAdminFetch('/api/admin/batches');
+  const data = (await res.json().catch(() => ({}))) as {
+    ok?: boolean;
+    batches?: BatchRecord[];
+    error?: string;
+  };
+  if (!res.ok || !data.ok) {
+    throw new Error(data.error || 'Could not load batches.');
   }
+  return Array.isArray(data.batches) ? data.batches : [];
 }
 
 export async function saveBatchRecord(batch: BatchRecord): Promise<void> {
-  const id = batch.batchCode.trim().toUpperCase();
-  const cleanBatch = stripUndefinedDeep(batch);
-  try {
-    await setDoc(doc(db, 'batches', id), {
-      ...cleanBatch,
-      batchCode: id,
-      updatedAt: serverTimestamp(),
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `batches/${id}`);
+  const res = await authedAdminFetch('/api/admin/batches', {
+    method: 'POST',
+    body: JSON.stringify({ batch: stripUndefinedDeep(batch) }),
+  });
+  const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+  if (!res.ok || !data.ok) {
+    throw new Error(data.error || 'Could not save batch record.');
   }
 }
 
 export async function fetchApprovedReviews(): Promise<ReviewRecord[]> {
   try {
-    const q = query(
-      collection(db, 'reviews'),
-      where('status', '==', 'approved'),
-      orderBy('createdAt', 'desc')
-    );
-    const snap = await getDocs(q);
-    return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ReviewRecord, 'id'>) }));
-  } catch (error) {
-    // Fallback query without composite index if index is not yet built
-    try {
-      const qSimple = query(collection(db, 'reviews'), where('status', '==', 'approved'));
-      const snap = await getDocs(qSimple);
-      return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ReviewRecord, 'id'>) }));
-    } catch (innerErr) {
-      handleFirestoreError(innerErr, OperationType.LIST, 'reviews');
-    }
+    const res = await fetch('/api/store/public', { cache: 'no-store' });
+    if (!res.ok) return [];
+    const data = (await res.json().catch(() => ({}))) as { reviews?: ReviewRecord[] };
+    return Array.isArray(data.reviews) ? data.reviews : [];
+  } catch {
+    return [];
   }
 }
 
@@ -481,14 +286,21 @@ export async function submitCustomerReview(input: {
     },
     body: JSON.stringify(input),
   });
-  const data = (await res.json().catch(() => ({}))) as { ok?: boolean; id?: string; error?: string };
+  const data = (await res.json().catch(() => ({}))) as {
+    ok?: boolean;
+    id?: string;
+    error?: string;
+  };
   if (!res.ok || !data.ok || !data.id) {
     throw new Error(data.error || 'Could not submit review right now.');
   }
   return data.id;
 }
 
-export async function incrementReviewHelpful(reviewId: string, _currentCount?: number): Promise<void> {
+export async function incrementReviewHelpful(
+  reviewId: string,
+  _currentCount?: number
+): Promise<void> {
   void _currentCount;
   const res = await fetch('/api/reviews/helpful', {
     method: 'POST',
@@ -507,10 +319,19 @@ export async function fetchCouponByCode(code: string): Promise<CouponRecord | nu
   const clean = code.trim().toUpperCase();
   if (!/^[A-Z0-9_-]{3,32}$/.test(clean)) return null;
   try {
-    const snap = await getDoc(doc(db, 'coupons', clean));
-    return snap.exists() ? (snap.data() as CouponRecord) : null;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.GET, `coupons/${clean}`);
+    const res = await fetch('/api/coupons/validate', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-requested-with': 'DeshiGeeStorefront',
+      },
+      body: JSON.stringify({ code: clean, subtotalBdt: 100000 }),
+    });
+    if (!res.ok) return null;
+    const data = (await res.json().catch(() => ({}))) as { coupon?: CouponRecord | null };
+    return data.coupon || null;
+  } catch {
+    return null;
   }
 }
 
@@ -532,30 +353,32 @@ export async function subscribeNewsletterEmail(
   }
 }
 
-// --- ADMIN OPERATIONS ---
+// --- ADMIN OPERATIONS (all routed through authenticated Next.js APIs backed by PostgreSQL) ---
 export async function fetchAdminOrders(pageSize = 500, after = ''): Promise<OrderRecord[]> {
-  try {
-    const constraints: QueryConstraint[] = [orderBy('createdAt', 'desc')];
-    if (after) {
-      const cursor = await getDoc(doc(db, 'orders', after));
-      if (!cursor.exists()) return [];
-      constraints.push(startAfter(cursor));
-    }
-    const snap = await getDocs(query(collection(db, 'orders'), ...constraints, limit(pageSize)));
-    return snap.docs.map((d) => d.data() as OrderRecord);
-  } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, 'orders');
+  const cursor = after ? `&after=${encodeURIComponent(after)}` : '';
+  const res = await authedAdminFetch(`/api/admin/orders?limit=${pageSize}${cursor}`);
+  const data = (await res.json().catch(() => ({}))) as {
+    ok?: boolean;
+    orders?: OrderRecord[];
+    error?: string;
+  };
+  if (!res.ok || !data.ok) {
+    throw new Error(data.error || 'Could not load orders.');
   }
+  return Array.isArray(data.orders) ? data.orders : [];
 }
 
 export async function fetchAdminReviews(): Promise<ReviewRecord[]> {
-  try {
-    const q = query(collection(db, 'reviews'), orderBy('createdAt', 'desc'));
-    const snap = await getDocs(q);
-    return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ReviewRecord, 'id'>) }));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, 'reviews');
+  const res = await authedAdminFetch('/api/admin/reviews');
+  const data = (await res.json().catch(() => ({}))) as {
+    ok?: boolean;
+    reviews?: ReviewRecord[];
+    error?: string;
+  };
+  if (!res.ok || !data.ok) {
+    throw new Error(data.error || 'Could not load reviews.');
   }
+  return Array.isArray(data.reviews) ? data.reviews : [];
 }
 
 export async function moderateAdminReview(
@@ -563,55 +386,59 @@ export async function moderateAdminReview(
   status: 'approved' | 'rejected' | 'pending',
   verifiedPurchase: boolean
 ): Promise<void> {
-  try {
-    await updateDoc(doc(db, 'reviews', reviewId), {
-      status,
-      verifiedPurchase,
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `reviews/${reviewId}`);
+  const res = await authedAdminFetch('/api/admin/reviews', {
+    method: 'PATCH',
+    body: JSON.stringify({ reviewId, status, verifiedPurchase }),
+  });
+  const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+  if (!res.ok || !data.ok) {
+    throw new Error(data.error || 'Could not moderate review.');
   }
 }
 
 export async function deleteAdminReview(reviewId: string): Promise<void> {
-  try {
-    await deleteDoc(doc(db, 'reviews', reviewId));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, `reviews/${reviewId}`);
+  const res = await authedAdminFetch(`/api/admin/reviews?id=${encodeURIComponent(reviewId)}`, {
+    method: 'DELETE',
+  });
+  const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+  if (!res.ok || !data.ok) {
+    throw new Error(data.error || 'Could not delete review.');
   }
 }
 
 export async function fetchAdminCoupons(): Promise<CouponRecord[]> {
-  try {
-    const snap = await getDocs(collection(db, 'coupons'));
-    return snap.docs.map((d) => d.data() as CouponRecord);
-  } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, 'coupons');
+  const res = await authedAdminFetch('/api/admin/coupons');
+  const data = (await res.json().catch(() => ({}))) as {
+    ok?: boolean;
+    coupons?: CouponRecord[];
+    error?: string;
+  };
+  if (!res.ok || !data.ok) {
+    throw new Error(data.error || 'Could not load coupons.');
   }
+  return Array.isArray(data.coupons) ? data.coupons : [];
 }
 
 export async function saveAdminCoupon(coupon: CouponRecord): Promise<void> {
-  const code = coupon.code.trim().toUpperCase();
-  const cleanCoupon = stripUndefinedDeep(coupon);
-  try {
-    await setDoc(doc(db, 'coupons', code), {
-      ...cleanCoupon,
-      code,
-      updatedAt: serverTimestamp(),
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `coupons/${code}`);
+  const res = await authedAdminFetch('/api/admin/coupons', {
+    method: 'PUT',
+    body: JSON.stringify(stripUndefinedDeep(coupon)),
+  });
+  const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+  if (!res.ok || !data.ok) {
+    throw new Error(data.error || 'Could not save coupon.');
   }
 }
 
 export async function fetchAdminSubscribers(max = 500): Promise<SubscriberRecord[]> {
-  try {
-    const snap = await getDocs(query(collection(db, 'subscribers'), limit(max)));
-    return snap.docs.map((d) => ({
-      id: d.id,
-      ...(d.data() as Omit<SubscriberRecord, 'id'>),
-    }));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, 'subscribers');
+  const res = await authedAdminFetch(`/api/admin/subscribers?limit=${max}`);
+  const data = (await res.json().catch(() => ({}))) as {
+    ok?: boolean;
+    subscribers?: SubscriberRecord[];
+    error?: string;
+  };
+  if (!res.ok || !data.ok) {
+    throw new Error(data.error || 'Could not load subscribers.');
   }
+  return Array.isArray(data.subscribers) ? data.subscribers : [];
 }

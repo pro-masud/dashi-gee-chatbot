@@ -1,3 +1,4 @@
+import type { PgDocDb } from '../db/pgDocDb';
 import {
   ensureAdminSdkAdcReady,
   getAdminDb,
@@ -16,7 +17,7 @@ import { isTestProcessRuntime } from './runtimeGuards';
 
 type Actor = { email: string; uid: string };
 
-function wrap<T>(fn: (db: FirebaseFirestore.Firestore) => Promise<T>): Promise<T> {
+function wrap<T>(fn: (db: PgDocDb) => Promise<T>): Promise<T> {
   return runAdminDbTask(fn);
 }
 

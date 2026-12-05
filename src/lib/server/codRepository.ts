@@ -1,4 +1,4 @@
-import { FieldValue, Timestamp } from 'firebase-admin/firestore';
+import { FieldValue, Timestamp, type PgDocDb } from '../db/pgDocDb';
 import { runAdminDbTask } from '../firebaseAdmin';
 import {
   evaluateSettlement,
@@ -29,17 +29,19 @@ export interface SettlementRecord {
 
 type Actor = { email: string; uid: string };
 
-function wrap<T>(fn: (db: FirebaseFirestore.Firestore) => Promise<T>): Promise<T> {
+function wrap<T>(fn: (db: PgDocDb) => Promise<T>): Promise<T> {
   return runAdminDbTask(fn);
 }
 
 function tsToIso(v: unknown): string {
+  if (typeof v === 'string') return v;
   return v && typeof (v as { toDate?: () => Date }).toDate === 'function'
     ? (v as { toDate: () => Date }).toDate().toISOString()
     : '';
 }
 
-export function docToCodOrder(id: string, d: FirebaseFirestore.DocumentData): CodOrderInput {
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function docToCodOrder(id: string, d: Record<string, any>): CodOrderInput {
   return {
     orderNumber: String(d.orderNumber || id),
     customerName: String(d.customerName || ''),

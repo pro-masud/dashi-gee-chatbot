@@ -377,7 +377,9 @@ describe('Priority 2 Backend Hardening Regressions', () => {
     // Production verifySameOriginAndCsrf must NOT blindly trust localhost or x-forwarded-host
     const envObj = process.env as Record<string, string | undefined>;
     const prevNodeEnv = envObj.NODE_ENV;
+    const prevKService = envObj.K_SERVICE;
     envObj.NODE_ENV = 'production';
+    envObj.K_SERVICE = 'ais-pre-sample123';
     try {
       const localhostSpoof = verifySameOriginAndCsrf(
         new Request('https://deshigee.com/api/orders/track', {
@@ -401,6 +403,50 @@ describe('Priority 2 Backend Hardening Regressions', () => {
         })
       );
       assert.equal(xfhSpoof.ok, false);
+
+      const cloudRunAllowed = verifySameOriginAndCsrf(
+        new Request('http://localhost:3000/api/orders/storefront', {
+          method: 'POST',
+          headers: {
+            'x-requested-with': 'DeshiGeeStorefront',
+            Origin: 'https://ais-pre-sample123-852078909534.asia-northeast1.run.app',
+            'x-forwarded-host': 'ais-pre-sample123-852078909534.asia-northeast1.run.app',
+          },
+        })
+      );
+      assert.equal(cloudRunAllowed.ok, true);
+
+      const cloudRunOtherServiceRejected = verifySameOriginAndCsrf(
+        new Request('http://localhost:3000/api/orders/storefront', {
+          method: 'POST',
+          headers: {
+            'x-requested-with': 'DeshiGeeStorefront',
+            Origin: 'https://other-service-852078909534.asia-northeast1.run.app',
+            'x-forwarded-host': 'other-service-852078909534.asia-northeast1.run.app',
+          },
+        })
+      );
+      assert.equal(cloudRunOtherServiceRejected.ok, false);
+    } finally {
+      envObj.NODE_ENV = prevNodeEnv;
+      if (prevKService === undefined) delete envObj.K_SERVICE;
+      else envObj.K_SERVICE = prevKService;
+    }
+
+    // Development loopback reverse proxy (e.g., nginx -> localhost:3000 or 0.0.0.0:3000) allows matching X-Forwarded-Host
+    envObj.NODE_ENV = 'development';
+    try {
+      const devProxyAllowed = verifySameOriginAndCsrf(
+        new Request('http://0.0.0.0:3000/api/orders/storefront', {
+          method: 'POST',
+          headers: {
+            'x-requested-with': 'DeshiGeeStorefront',
+            Origin: 'https://ais-dev-demo-123.asia-northeast1.run.app',
+            'x-forwarded-host': 'ais-dev-demo-123.asia-northeast1.run.app',
+          },
+        })
+      );
+      assert.equal(devProxyAllowed.ok, true);
     } finally {
       envObj.NODE_ENV = prevNodeEnv;
     }

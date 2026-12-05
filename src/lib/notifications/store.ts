@@ -1,4 +1,4 @@
-import { FieldValue } from 'firebase-admin/firestore';
+import { FieldValue } from '../db/pgDocDb';
 import {
   AdminSdkUnavailableError,
   ensureAdminSdkAdcReady,
@@ -91,10 +91,10 @@ export function getNotificationMemoryStateForTests(): NotificationMemoryStore {
 
 function ensureAdminAvailable(): void {
   if (getAdminSdkTestAvailabilityOverride() === false) {
-    throw new AdminSdkUnavailableError('Admin SDK unavailable (fail-closed test override).');
+    throw new AdminSdkUnavailableError('PostgreSQL database unavailable (fail-closed test override).');
   }
   if (isAdminSdkKnownUnavailable()) {
-    throw new AdminSdkUnavailableError('Admin SDK unavailable (cached ADC status).');
+    throw new AdminSdkUnavailableError('PostgreSQL database unavailable (DATABASE_URL not configured).');
   }
 }
 
@@ -140,7 +140,7 @@ async function runNotificationAdminTask<T>(
 ): Promise<T> {
   ensureAdminAvailable();
   if (!(await ensureAdminSdkAdcReady())) {
-    throw new AdminSdkUnavailableError('Admin SDK credentials unavailable (ADC preflight).');
+    throw new AdminSdkUnavailableError('PostgreSQL database unavailable (DATABASE_URL not configured).');
   }
   try {
     const result = await withAdminSdkTimeout(fn(getAdminDb()), timeoutMs);

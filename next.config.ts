@@ -2,7 +2,7 @@ import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
   output: process.env.VERCEL ? undefined : 'standalone',
-  serverExternalPackages: ['firebase-admin'],
+  serverExternalPackages: ['pg'],
   compress: true,
   poweredByHeader: false,
   allowedDevOrigins: [

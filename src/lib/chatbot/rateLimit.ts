@@ -71,16 +71,30 @@ function verifyDeviceCookieValue(token: string): string | null {
   return id;
 }
 
-function mintDeviceCookieValue(): { id: string; setCookieHeader: string } {
+function isHttpsRateLimitRequest(request?: Request): boolean {
+  if (process.env.NODE_ENV === 'production') return true;
+  if (!request) return false;
+  const forwardedProto = (request.headers.get('x-forwarded-proto') || '')
+    .split(',')[0]
+    .trim()
+    .toLowerCase();
+  if (forwardedProto === 'https') return true;
+  const origin = (request.headers.get('origin') || '').trim().toLowerCase();
+  if (origin.startsWith('https://')) return true;
+  return request.url.toLowerCase().startsWith('https://');
+}
+
+function mintDeviceCookieValue(request?: Request): { id: string; setCookieHeader: string } {
   const id = randomBytes(12).toString('hex');
   const sig = createHmac('sha256', getDeviceCookieSecret())
     .update(id)
     .digest('base64url')
     .slice(0, 22);
   const value = `${id}.${sig}`;
-  const isProd = process.env.NODE_ENV === 'production';
-  const secureFlag = isProd ? '; Secure' : '';
-  const setCookieHeader = `${DEVICE_COOKIE_NAME}=${encodeURIComponent(value)}; Path=/; Max-Age=${DEVICE_COOKIE_MAX_AGE_SEC}; HttpOnly; SameSite=Lax${secureFlag}`;
+  const sameSiteAndSecure = isHttpsRateLimitRequest(request)
+    ? 'SameSite=None; Secure; Partitioned'
+    : 'SameSite=Lax';
+  const setCookieHeader = `${DEVICE_COOKIE_NAME}=${encodeURIComponent(value)}; Path=/; Max-Age=${DEVICE_COOKIE_MAX_AGE_SEC}; HttpOnly; ${sameSiteAndSecure}`;
   return { id, setCookieHeader };
 }
 
@@ -115,7 +129,7 @@ export async function checkCompositeChatRateLimit(params: {
   if (existingDeviceId) {
     deviceKeySeed = `dev:${existingDeviceId}`;
   } else {
-    const minted = mintDeviceCookieValue();
+    const minted = mintDeviceCookieValue(request);
     setCookieHeader = minted.setCookieHeader;
     // Key first-request limit by client session hash so cookie-less burst callers can't bypass per-session throttling
     deviceKeySeed = `sess:${sessionId}`;
@@ -203,7 +217,7 @@ export async function checkCompositeOrderRateLimit(params: {
   if (existingDeviceId) {
     deviceSeed = `dev:${existingDeviceId}`;
   } else {
-    const minted = mintDeviceCookieValue();
+    const minted = mintDeviceCookieValue(request);
     setCookieHeader = minted.setCookieHeader;
   }
 
