@@ -6,8 +6,21 @@ import {
   type AssistantAnimationsConfig,
   type AssistantOnlineStatus,
 } from '../../lib/chatbot/assistantConfig';
+import { SurmiSvgCharacter } from './SurmiSvgCharacter';
 
-export type SurmiAvatarState = 'idle' | 'greeting' | 'thinking' | 'speaking' | 'notify';
+export type SurmiAvatarState =
+  | 'idle'
+  | 'greeting'
+  | 'headtilt'
+  | 'peek'
+  | 'thinking'
+  | 'speaking'
+  | 'sparkle'
+  | 'cheer'
+  | 'notify'
+  | 'wink'
+  | 'listening'
+  | 'celebrate';
 
 export interface SurmiAvatarProps {
   src?: string;
@@ -41,7 +54,9 @@ export function SurmiAvatar({
   className = '',
 }: SurmiAvatarProps) {
   const [imgFailed, setImgFailed] = useState(false);
-  const resolvedSrc = !imgFailed && src ? src : DEFAULT_SURMI_AVATAR_URL;
+  const cleanSrc = String(src || '').trim();
+  const useCustomImage =
+    !imgFailed && Boolean(cleanSrc) && cleanSrc !== DEFAULT_SURMI_AVATAR_URL;
 
   const animEnabled = animations ? animations.enabled : true;
   const isNormal = animations?.intensity === 'normal';
@@ -63,6 +78,24 @@ export function SurmiAvatar({
     showRing = true;
   } else if (state === 'greeting' && canGreet) {
     animClass = 'surmi-anim-greet';
+  } else if (state === 'headtilt' && canGreet) {
+    animClass = 'surmi-anim-headtilt';
+  } else if (state === 'peek' && canGreet) {
+    animClass = 'surmi-anim-peek';
+  } else if (state === 'sparkle' && canNotify) {
+    animClass = 'surmi-anim-sparkle';
+    showRing = true;
+  } else if (state === 'cheer' && canGreet) {
+    animClass = 'surmi-anim-cheer';
+  } else if (state === 'wink' && canGreet) {
+    animClass = 'surmi-anim-wink';
+    showRing = true;
+  } else if (state === 'listening' && canThink) {
+    animClass = 'surmi-anim-listening';
+    showRing = true;
+  } else if (state === 'celebrate' && canNotify) {
+    animClass = 'surmi-anim-celebrate';
+    showRing = true;
   } else if (state === 'notify' && canNotify) {
     animClass = 'surmi-anim-notify';
   } else if (state === 'idle' && canIdle) {
@@ -72,9 +105,17 @@ export function SurmiAvatar({
   const showWaveBadge = state === 'greeting' && canGreet && size >= 42;
   const showThinkingBadge = state === 'thinking' && canThink;
   const showSpeakingBadge = state === 'speaking' && canSpeak;
+  const showSparkleBadge =
+    (state === 'sparkle' || state === 'celebrate') && canNotify && size >= 42;
 
   const dotSize = Math.max(9, Math.round(size * 0.22));
-  const ringBorderColor = state === 'speaking' ? accentColor : primaryColor;
+  const ringBorderColor =
+    state === 'speaking' ||
+    state === 'sparkle' ||
+    state === 'wink' ||
+    state === 'celebrate'
+      ? accentColor
+      : primaryColor;
 
   return (
     <span
@@ -96,9 +137,9 @@ export function SurmiAvatar({
           border: `2px solid ${accentColor}`,
         }}
       >
-        {!imgFailed ? (
+        {useCustomImage ? (
           <img
-            src={resolvedSrc}
+            src={cleanSrc}
             alt={alt}
             width={size}
             height={size}
@@ -111,13 +152,12 @@ export function SurmiAvatar({
             className="h-full w-full object-cover object-top"
           />
         ) : (
-          <span
-            aria-hidden="true"
-            className="flex h-full w-full items-center justify-center font-display text-sm font-bold text-[#FAF7F2]"
-            style={{ backgroundColor: primaryColor }}
-          >
-            সু
-          </span>
+          <SurmiSvgCharacter
+            state={state}
+            animationsEnabled={animEnabled}
+            primaryColor={primaryColor}
+            accentColor={accentColor}
+          />
         )}
       </span>
 
@@ -189,6 +229,24 @@ export function SurmiAvatar({
         </span>
       )}
 
+      {/* Expressive Sparkle Badge */}
+      {showSparkleBadge && (
+        <span
+          aria-hidden="true"
+          data-testid="surmi-sparkle-badge"
+          className="pointer-events-none absolute -top-1 -left-1 inline-flex h-[20px] w-[20px] items-center justify-center rounded-full border border-[#E5DCCB] bg-[#FAF7F2] shadow-[0_3px_10px_rgba(30,23,16,0.16)]"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            className="h-3 w-3"
+            fill={accentColor}
+            aria-hidden="true"
+          >
+            <path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z" />
+          </svg>
+        </span>
+      )}
+
       {showOnlineIndicator && (
         <span
           aria-hidden="true"
@@ -199,6 +257,33 @@ export function SurmiAvatar({
             backgroundColor: STATUS_DOT_COLOR[onlineStatus] || STATUS_DOT_COLOR.online,
           }}
         />
+      )}
+
+      {/* Subtle golden ghee droplets dripping from the circular avatar rim */}
+      {animEnabled && size >= 44 && (
+        <span
+          aria-hidden="true"
+          data-testid="surmi-circle-ghee-drips"
+          className="pointer-events-none absolute -bottom-3.5 left-[18%] right-[34%] flex items-start justify-between"
+        >
+          {[
+            { cls: 'surmi-circle-ghee-1', size: 'h-3 w-2', fill: '#D99B26' },
+            { cls: 'surmi-circle-ghee-2', size: 'h-2.5 w-1.5', fill: '#C9881E' },
+            { cls: 'surmi-circle-ghee-3', size: 'h-3 w-2', fill: '#E0A532' },
+          ].map((drop, i) => (
+            <svg
+              key={i}
+              viewBox="0 0 12 18"
+              className={`${drop.cls} ${drop.size} drop-shadow-[0_1px_2px_rgba(180,123,43,0.4)]`}
+            >
+              <path
+                d="M6 1 C6 1, 11 8.5, 11 12.2 A5 5 0 0 1 1 12.2 C1 8.5, 6 1, 6 1 Z"
+                fill={drop.fill}
+              />
+              <circle cx="4.4" cy="12" r="1.15" fill="#FFF3C4" opacity="0.88" />
+            </svg>
+          ))}
+        </span>
       )}
     </span>
   );

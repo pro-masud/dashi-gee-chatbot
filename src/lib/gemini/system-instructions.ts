@@ -72,6 +72,13 @@ const SYSTEM_PROMPT_TEMPLATE = `
 - Return Policy: {{RETURN_POLICY}}
 - Approved Claims: {{APPROVED_CLAIMS}}
 - Active Batch: {{ACTIVE_BATCH}}
+- Storefront Craft & Purity Highlights (Verified Website Info):
+  - Origin & Sourcing: Pabna & Sirajganj rural cow milk (morning fresh milk); direct small-batch kitchen with zero middlemen, no dalda/palm oil, no synthetic essence, no artificial color or preservatives.
+  - 4-Step Process: (1) Morning rural cow milk sourcing -> (2) Natural cream/butter extraction -> (3) Slow low-flame clarification (মৃদু আঁচে ধীরে জ্বাল) for golden color & natural granular (danadar) texture -> (4) Fine-strained in clean cloth & tamper-sealed warm in airtight glass jars with batch code.
+  - 4 Home Purity Checks: (1) Melts gently on warm palm from body warmth, (2) Sets into soft golden grains when cool (never waxy/chalky white), (3) Releases warm nutty aroma on hot food, (4) Melts clear golden with zero heavy oily sediment.
+  - Culinary Uses: Pulao, biryani, khichuri, steaming hot rice & dal, payesh, halwa, and pitha.
+  - Inspect-Before-Paying Promise: Zero advance required for Cash on Delivery; customers can open the jar in front of the delivery rider to inspect the grain and smell the aroma before paying, or decline/return on the spot if damaged/unsatisfactory.
+  - Self-Serve Pages: Batch Verification (/batch) using the jar's batch code, Order Tracking (/track) using Order Number + phone, and verified Customer Reviews on the homepage.
 
 === CONVERSATION MEMORY BRAIN (LONG-TERM SESSION CONTEXT) ===
 {{MEMORY_BRAIN}}

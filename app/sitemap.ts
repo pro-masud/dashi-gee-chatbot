@@ -1,7 +1,8 @@
 import type { MetadataRoute } from 'next';
+import { getSiteBaseUrl } from '../src/lib/seo';
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  const baseUrl = (process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000').replace(/\/$/, '');
+  const baseUrl = getSiteBaseUrl();
   const now = new Date();
   return [
     {
@@ -9,6 +10,12 @@ export default function sitemap(): MetadataRoute.Sitemap {
       lastModified: now,
       changeFrequency: 'daily',
       priority: 1.0,
+    },
+    {
+      url: `${baseUrl}/batch`,
+      lastModified: now,
+      changeFrequency: 'weekly',
+      priority: 0.7,
     },
   ];
 }

@@ -476,6 +476,213 @@ html[data-lang='en'] .font-display {
   }
 }
 
+@keyframes surmiHeadTilt {
+  0%,
+  100% {
+    transform: rotate(0deg) translateY(0px);
+  }
+  30% {
+    transform: rotate(-6deg) translateY(-2px);
+  }
+  65% {
+    transform: rotate(5deg) translateY(-3px);
+  }
+}
+
+@keyframes surmiPeekBounce {
+  0%,
+  100% {
+    transform: translateY(0px) scale(1);
+  }
+  25% {
+    transform: translateY(-6px) scale(1.045);
+  }
+  55% {
+    transform: translateY(1px) scale(0.985);
+  }
+  80% {
+    transform: translateY(-3px) scale(1.02);
+  }
+}
+
+@keyframes surmiSparkleGlow {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.055) rotate(2deg);
+  }
+  75% {
+    transform: scale(1.02) rotate(-2deg);
+  }
+}
+
+@keyframes surmiCheerNod {
+  0%,
+  100% {
+    transform: translateY(0px) scale(1);
+  }
+  25% {
+    transform: translateY(2px) scale(1.03);
+  }
+  50% {
+    transform: translateY(-4px) scale(1.05);
+  }
+  75% {
+    transform: translateY(1px) scale(1.02);
+  }
+}
+
+@keyframes surmiWinkGlow {
+  0%,
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+  30% {
+    transform: scale(1.05) rotate(-3deg);
+  }
+  65% {
+    transform: scale(1.03) rotate(2deg);
+  }
+}
+
+@keyframes surmiListenTilt {
+  0%,
+  100% {
+    transform: rotate(0deg) scale(1);
+  }
+  25%,
+  75% {
+    transform: rotate(6deg) translateY(-2px) scale(1.03);
+  }
+}
+
+@keyframes surmiCelebratePop {
+  0%,
+  100% {
+    transform: translateY(0px) scale(1);
+  }
+  20% {
+    transform: translateY(-6px) scale(1.07);
+  }
+  45% {
+    transform: translateY(-2px) scale(1.03);
+  }
+  70% {
+    transform: translateY(-5px) scale(1.06);
+  }
+}
+
+/* Internal SVG character part animations */
+@keyframes surmiEyeBlink {
+  0%,
+  90%,
+  100% {
+    transform: scaleY(1);
+  }
+  94% {
+    transform: scaleY(0.08);
+  }
+}
+
+@keyframes surmiEyeWinkRight {
+  0%,
+  22%,
+  68%,
+  100% {
+    transform: scaleY(1);
+  }
+  32%,
+  58% {
+    transform: scaleY(0.1);
+  }
+}
+
+@keyframes surmiSpeakMouth {
+  0%,
+  100% {
+    transform: scaleY(0.55) scaleX(0.95);
+  }
+  30% {
+    transform: scaleY(1.25) scaleX(1.04);
+  }
+  60% {
+    transform: scaleY(0.8) scaleX(0.98);
+  }
+  80% {
+    transform: scaleY(1.15) scaleX(1.02);
+  }
+}
+
+@keyframes surmiSvgHeadTilt {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  30%,
+  70% {
+    transform: rotate(-7deg);
+  }
+}
+
+@keyframes surmiSvgHeadListen {
+  0%,
+  100% {
+    transform: rotate(0deg) translateY(0px);
+  }
+  25%,
+  75% {
+    transform: rotate(7deg) translateY(-1px);
+  }
+}
+
+@keyframes surmiSvgHeadNod {
+  0%,
+  100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  25% {
+    transform: translateY(2px) rotate(1.5deg);
+  }
+  50% {
+    transform: translateY(-2px) rotate(-1deg);
+  }
+  75% {
+    transform: translateY(2px) rotate(1deg);
+  }
+}
+
+@keyframes surmiSvgArmWave {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  20% {
+    transform: rotate(-22deg);
+  }
+  42% {
+    transform: rotate(10deg);
+  }
+  64% {
+    transform: rotate(-20deg);
+  }
+  84% {
+    transform: rotate(8deg);
+  }
+}
+
+@keyframes surmiSvgBrowRaise {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  35%,
+  70% {
+    transform: translateY(-1.8px);
+  }
+}
+
 .surmi-anim-idle {
   animation: surmiIdleFloat 4.4s ease-in-out infinite;
   will-change: transform;
@@ -487,7 +694,7 @@ html[data-lang='en'] .font-display {
 }
 
 .surmi-anim-greet {
-  animation: surmiGreetWave 1.15s cubic-bezier(0.22, 1, 0.36, 1) 1;
+  animation: surmiGreetWave 1.6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
   will-change: transform;
 }
 
@@ -502,8 +709,169 @@ html[data-lang='en'] .font-display {
 }
 
 .surmi-anim-notify {
-  animation: surmiNotifyNudge 0.85s cubic-bezier(0.22, 1, 0.36, 1) 1;
+  animation: surmiNotifyNudge 1.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
   will-change: transform;
+}
+
+.surmi-anim-headtilt {
+  animation: surmiHeadTilt 2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  will-change: transform;
+}
+
+.surmi-anim-peek {
+  animation: surmiPeekBounce 1.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  will-change: transform;
+}
+
+.surmi-anim-sparkle {
+  animation: surmiSparkleGlow 1.9s ease-in-out infinite;
+  will-change: transform;
+}
+
+.surmi-anim-cheer {
+  animation: surmiCheerNod 1.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  will-change: transform;
+}
+
+.surmi-anim-wink {
+  animation: surmiWinkGlow 2.1s ease-in-out infinite;
+  will-change: transform;
+}
+
+.surmi-anim-listening {
+  animation: surmiListenTilt 2.4s ease-in-out infinite;
+  will-change: transform;
+}
+
+.surmi-anim-celebrate {
+  animation: surmiCelebratePop 1.7s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  will-change: transform;
+}
+
+.surmi-svg-eye {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: surmiEyeBlink 4.2s ease-in-out infinite;
+}
+
+.surmi-svg-eye-wink {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: surmiEyeWinkRight 2.1s ease-in-out infinite;
+}
+
+.surmi-svg-mouth-speak {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: surmiSpeakMouth 0.52s ease-in-out infinite;
+}
+
+.surmi-svg-head-tilt {
+  transform-box: fill-box;
+  transform-origin: 50% 80%;
+  animation: surmiSvgHeadTilt 2.2s ease-in-out infinite;
+}
+
+.surmi-svg-head-listen {
+  transform-box: fill-box;
+  transform-origin: 50% 80%;
+  animation: surmiSvgHeadListen 2.4s ease-in-out infinite;
+}
+
+.surmi-svg-head-nod {
+  transform-box: fill-box;
+  transform-origin: 50% 80%;
+  animation: surmiSvgHeadNod 1.8s ease-in-out infinite;
+}
+
+.surmi-svg-arm-wave {
+  transform-box: fill-box;
+  transform-origin: 80% 85%;
+  animation: surmiSvgArmWave 1.2s ease-in-out infinite;
+}
+
+.surmi-svg-brows-curious {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: surmiSvgBrowRaise 2s ease-in-out infinite;
+}
+
+@keyframes surmiGheeDrip {
+  0% {
+    opacity: 0;
+    transform: translateY(-2px) scaleY(0.6) scaleX(0.9);
+  }
+  20% {
+    opacity: 0.95;
+    transform: translateY(1px) scaleY(1) scaleX(1);
+  }
+  65% {
+    opacity: 0.85;
+    transform: translateY(14px) scaleY(1.12) scaleX(0.92);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(24px) scaleY(0.85) scaleX(0.85);
+  }
+}
+
+.surmi-ghee-drop-1 {
+  animation: surmiGheeDrip 1.4s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  will-change: transform, opacity;
+}
+
+.surmi-ghee-drop-2 {
+  animation: surmiGheeDrip 1.6s cubic-bezier(0.4, 0, 0.6, 1) 0.35s infinite;
+  will-change: transform, opacity;
+}
+
+.surmi-ghee-drop-3 {
+  animation: surmiGheeDrip 1.45s cubic-bezier(0.4, 0, 0.6, 1) 0.7s infinite;
+  will-change: transform, opacity;
+}
+
+.surmi-ghee-drop-4 {
+  animation: surmiGheeDrip 1.55s cubic-bezier(0.4, 0, 0.6, 1) 1.05s infinite;
+  will-change: transform, opacity;
+}
+
+.surmi-ghee-drop-5 {
+  animation: surmiGheeDrip 1.5s cubic-bezier(0.4, 0, 0.6, 1) 0.2s infinite;
+  will-change: transform, opacity;
+}
+
+@keyframes surmiCircleGheeDrip {
+  0% {
+    opacity: 0;
+    transform: translateY(-2px) scaleY(0.55) scaleX(0.9);
+  }
+  22% {
+    opacity: 0.95;
+    transform: translateY(1px) scaleY(1) scaleX(1);
+  }
+  70% {
+    opacity: 0.85;
+    transform: translateY(10px) scaleY(1.12) scaleX(0.92);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(17px) scaleY(0.85) scaleX(0.85);
+  }
+}
+
+.surmi-circle-ghee-1 {
+  animation: surmiCircleGheeDrip 1.55s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  will-change: transform, opacity;
+}
+
+.surmi-circle-ghee-2 {
+  animation: surmiCircleGheeDrip 1.75s cubic-bezier(0.4, 0, 0.6, 1) 0.55s infinite;
+  will-change: transform, opacity;
+}
+
+.surmi-circle-ghee-3 {
+  animation: surmiCircleGheeDrip 1.65s cubic-bezier(0.4, 0, 0.6, 1) 1.1s infinite;
+  will-change: transform, opacity;
 }
 
 .surmi-ring-pulse {

@@ -262,7 +262,7 @@ export function AdminAssistantStudioTab({
               {ui.mobileAvatarSize}px
             </p>
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
-              {(['idle', 'greeting', 'thinking', 'speaking'] as SurmiAvatarState[]).map((st) => (
+              {(['idle', 'greeting', 'headtilt', 'peek', 'wink', 'listening', 'sparkle', 'cheer', 'celebrate', 'thinking', 'speaking', 'notify'] as SurmiAvatarState[]).map((st) => (
                 <button
                   key={st}
                   type="button"
@@ -756,7 +756,7 @@ export function AdminAssistantStudioTab({
               className="mt-1 w-full rounded-lg border border-[rgba(30,23,16,0.18)] bg-white px-3 py-2 text-xs"
             />
             <p className="mt-1 text-[11px] text-[#635647]">
-              Wait time after page load before showing the first greeting (recommended: 4–7s).
+              Wait time after page load before showing the first greeting (default: 2s).
             </p>
           </div>
           <div>
@@ -772,7 +772,7 @@ export function AdminAssistantStudioTab({
               className="mt-1 w-full rounded-lg border border-[rgba(30,23,16,0.18)] bg-white px-3 py-2 text-xs"
             />
             <p className="mt-1 text-[11px] text-[#635647]">
-              Time between rotating messages while chat remains closed (recommended: 20–30s).
+              Time between rotating messages while chat remains closed (default: 10s).
             </p>
           </div>
         </div>

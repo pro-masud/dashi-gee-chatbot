@@ -7,7 +7,7 @@ import './globals.css';
 import { ErrorBoundary } from '../src/components/ErrorBoundary';
 import { StorefrontProvider } from '../src/components/StorefrontProvider';
 import { fetchServerStoreSettingsWithMeta } from '../src/lib/chatbot/firestoreRest';
-import { buildStorefrontStructuredData } from '../src/lib/seo';
+import { buildStorefrontStructuredData, getSiteBaseUrl } from '../src/lib/seo';
 import { SITE_TITLE, SITE_TITLE_BN } from '../src/lib/siteTitle';
 
 const hindSiliguri = Hind_Siliguri({
@@ -32,18 +32,29 @@ const ibmPlexMono = IBM_Plex_Mono({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL(
-    process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000'
-  ),
+  metadataBase: new URL(getSiteBaseUrl()),
   title: SITE_TITLE,
   description:
     'দেশি গরুর খাঁটি দুধের ক্রিম থেকে ধীরে জ্বাল দিয়ে তৈরি দানাদার ও সুঘ্রাণযুক্ত খাঁটি গাওয়া ঘি। সারা বাংলাদেশে হোম ডেলিভারি ও ক্যাশ অন ডেলিভারি।',
+  keywords: [
+    'Desi Ghee',
+    'খাঁটি গাওয়া ঘি',
+    'দেশি ঘি',
+    'দানাদার ঘি',
+    'Pabna Ghee',
+    'Bilona Cow Ghee Bangladesh',
+  ],
+  alternates: {
+    canonical: '/',
+  },
   icons: {
     icon: '/assets/images/fresh/desi-ghee-favicon.png',
     apple: '/assets/images/fresh/desi-ghee-favicon.png',
   },
   openGraph: {
     type: 'website',
+    locale: 'bn_BD',
+    alternateLocale: ['en_US'],
     siteName: 'Desi Ghee',
     title: SITE_TITLE_BN,
     description:
@@ -60,6 +71,7 @@ export const metadata: Metadata = {
     title: SITE_TITLE_BN,
     description:
       'দেশি গরুর দুধ থেকে ঐতিহ্যবাহী উপায়ে তৈরি দানাদার খাঁটি গাওয়া ঘি।',
+    images: ['/assets/images/fresh/fresh_hero_jar_1795855973640.jpg'],
   },
 };
 

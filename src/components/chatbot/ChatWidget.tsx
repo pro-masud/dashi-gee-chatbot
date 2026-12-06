@@ -15,7 +15,20 @@ import { SurmiAvatar, type SurmiAvatarState } from './SurmiAvatar';
 
 const WIDGET_STATE_KEY = 'deshi_gee_chat_widget_state_v1';
 const GREETING_DISMISSED_KEY = 'deshi_gee_chat_greeting_dismissed_v1';
-const GREETING_INTERACTED_KEY = 'deshi_gee_chat_interacted_v1';
+
+const FLOATING_AVATAR_BEHAVIOURS: SurmiAvatarState[] = [
+  'greeting',
+  'headtilt',
+  'peek',
+  'wink',
+  'listening',
+  'sparkle',
+  'cheer',
+  'celebrate',
+  'thinking',
+  'speaking',
+  'notify',
+];
 
 const PANEL_EXIT_MS = 260;
 const BUBBLE_EXIT_MS = 240;
@@ -65,7 +78,6 @@ export function ChatWidget({
   const [greetingExiting, setGreetingExiting] = useState(false);
   const [greetingIndex, setGreetingIndex] = useState(0);
   const [greetingDismissed, setGreetingDismissed] = useState(false);
-  const [hasInteracted, setHasInteracted] = useState(false);
   const [isTypingOnPage, setIsTypingOnPage] = useState(false);
   const [avatarAnimState, setAvatarAnimState] = useState<SurmiAvatarState>('idle');
   const [hasUnreadBadge, setHasUnreadBadge] = useState(false);
@@ -158,9 +170,6 @@ export function ChatWidget({
       if (dismissed && ui.greetingRememberDismissal) {
         setGreetingDismissed(true);
       }
-      if (sessionStorage.getItem(GREETING_INTERACTED_KEY) === '1') {
-        setHasInteracted(true);
-      }
       const savedState = sessionStorage.getItem(WIDGET_STATE_KEY);
       if (savedState === 'open') {
         setHasOpened(true);
@@ -200,18 +209,12 @@ export function ChatWidget({
       setMinimized(false);
       setGreetingVisible(false);
       setGreetingExiting(false);
-      setHasInteracted(true);
       setHasUnreadBadge(false);
-      try {
-        sessionStorage.setItem(GREETING_INTERACTED_KEY, '1');
-      } catch {
-        // ignore
-      }
     };
     window.addEventListener('deshi-gee-open-chat', onOpenEvent);
     const preloadTimer = window.setTimeout(() => {
       void import('./ChatPanel');
-    }, 600);
+    }, 1500);
 
     return () => {
       window.removeEventListener('deshi-gee-open-chat', onOpenEvent);
@@ -267,7 +270,7 @@ export function ChatWidget({
     };
   }, []);
 
-  // Smart rotating greeting timer — pauses while open, dismissed, interacting, typing in a form, or tab hidden
+  // Smart rotating greeting timer — runs every interval while chat is closed/minimized; pauses when open, dismissed, typing in a form, or tab hidden
   const isCollapsed = !open || minimized;
   const shouldRunGreetings =
     chatbotConfig.enabled &&
@@ -276,7 +279,6 @@ export function ChatWidget({
     isCollapsed &&
     ui.greetingEnabled &&
     !greetingDismissed &&
-    !hasInteracted &&
     !isTypingOnPage &&
     greetingMessages.length > 0;
 
@@ -302,10 +304,12 @@ export function ChatWidget({
       setGreetingIndex(idx);
       setGreetingExiting(false);
       setGreetingVisible(true);
-      pulseAvatarState('greeting', 1800);
+      const nextBehaviour =
+        FLOATING_AVATAR_BEHAVIOURS[idx % FLOATING_AVATAR_BEHAVIOURS.length] || 'greeting';
+      pulseAvatarState(nextBehaviour, 6000);
 
       // Keep each bubble visible for a calm reading window, then fade out softly before next rotation
-      const visibleMs = Math.min(10_500, Math.max(6_500, ui.greetingIntervalSec * 450));
+      const visibleMs = Math.min(8_000, Math.max(5_500, ui.greetingIntervalSec * 600));
       if (ui.greetingRotation && greetingMessages.length > 1) {
         hideTimer = window.setTimeout(() => {
           if (!cancelled) {
@@ -316,9 +320,9 @@ export function ChatWidget({
     };
 
     initialTimer = window.setTimeout(() => {
-      showBubble(0);
+      let currentIdx = greetingIndex % Math.max(1, greetingMessages.length);
+      showBubble(currentIdx);
       if (ui.greetingRotation && greetingMessages.length > 1) {
-        let currentIdx = 0;
         rotateTimer = window.setInterval(() => {
           if (cancelled || (typeof document !== 'undefined' && document.hidden)) return;
           currentIdx = pickNextGreetingIndex(currentIdx, greetingMessages.length, true);
@@ -376,13 +380,7 @@ export function ChatWidget({
     setMinimized(false);
     setGreetingVisible(false);
     setGreetingExiting(false);
-    setHasInteracted(true);
     setHasUnreadBadge(false);
-    try {
-      sessionStorage.setItem(GREETING_INTERACTED_KEY, '1');
-    } catch {
-      // ignore
-    }
   };
 
   const handleDismissGreeting = () => {
@@ -482,6 +480,35 @@ export function ChatWidget({
               >
                 <X className="h-3.5 w-3.5" />
               </button>
+
+              {/* Artisanal Golden Ghee Drops dripping gently under the popup */}
+              {ui.animations.enabled && !greetingExiting && (
+                <div
+                  aria-hidden="true"
+                  data-testid="surmi-ghee-drips"
+                  className="pointer-events-none absolute -bottom-5 left-4 right-5 flex items-start justify-between"
+                >
+                  {[
+                    { cls: 'surmi-ghee-drop-1', size: 'h-3.5 w-2.5', fill: '#D99B26' },
+                    { cls: 'surmi-ghee-drop-2', size: 'h-3 w-2', fill: '#C9881E' },
+                    { cls: 'surmi-ghee-drop-3', size: 'h-4 w-3', fill: '#E0A532' },
+                    { cls: 'surmi-ghee-drop-4', size: 'h-3 w-2', fill: '#D19122' },
+                    { cls: 'surmi-ghee-drop-5', size: 'h-3.5 w-2.5', fill: '#DDA02B' },
+                  ].map((drop, i) => (
+                    <svg
+                      key={i}
+                      viewBox="0 0 12 18"
+                      className={`${drop.cls} ${drop.size} drop-shadow-[0_2px_3px_rgba(180,123,43,0.4)]`}
+                    >
+                      <path
+                        d="M6 1 C6 1, 11 8.5, 11 12.2 A5 5 0 0 1 1 12.2 C1 8.5, 6 1, 6 1 Z"
+                        fill={drop.fill}
+                      />
+                      <circle cx="4.4" cy="12" r="1.15" fill="#FFF3C4" opacity="0.88" />
+                    </svg>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
@@ -493,6 +520,9 @@ export function ChatWidget({
               onClick={handleOpenChat}
               onMouseEnter={() => {
                 void import('./ChatPanel');
+                if (avatarAnimState === 'idle') {
+                  pulseAvatarState('wink', 2500);
+                }
               }}
               onFocus={() => {
                 void import('./ChatPanel');

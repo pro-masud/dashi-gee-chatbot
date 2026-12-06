@@ -1767,7 +1767,7 @@ export function ChatPanel({
 
   const displayName =
     bn && (!chatbotConfig.botName || chatbotConfig.botName.toLowerCase() === 'surmi')
-      ? 'সুরমী (Surmi)'
+      ? 'সুরমী'
       : chatbotConfig.botName || 'Surmi';
 
   const headerStatusText = awaitingReply
@@ -1822,7 +1822,7 @@ export function ChatPanel({
           <SurmiAvatar
             src={ui.avatarUrl}
             alt={displayName}
-            size={38}
+            size={44}
             onlineStatus={chatbotConfig.maintenanceMode ? 'away' : ui.onlineStatus}
             showOnlineIndicator={ui.showOnlineIndicator}
             state={headerAvatarState}
@@ -1832,12 +1832,12 @@ export function ChatPanel({
           />
           <div className="min-w-0">
             {ui.showAssistantName && (
-              <h2 className="truncate font-display text-[14.5px] font-semibold leading-tight text-[#FAF7F2]">
+              <h2 className="truncate font-display text-[15.5px] font-semibold leading-tight text-[#FAF7F2]">
                 {displayName}
               </h2>
             )}
             <p
-              className="mt-0.5 flex items-center gap-1.5 truncate text-[11px] text-[#FAF7F2]/85"
+              className="mt-0.5 flex items-center gap-1.5 truncate text-[11.5px] text-[#FAF7F2]/85"
               role="status"
               aria-live="polite"
             >
@@ -1965,7 +1965,7 @@ export function ChatPanel({
             key={msg.id}
             msg={msg}
             lang={lang}
-            botName={chatbotConfig.botName}
+            botName={displayName}
             avatarUrl={ui.avatarUrl}
             primaryColor={ui.primaryColor}
             accentColor={ui.accentColor}

@@ -5,6 +5,15 @@ export interface StorefrontStructuredData {
   '@graph': Array<Record<string, unknown>>;
 }
 
+/** Resolves canonical site origin cleanly across Vercel production and local dev. */
+export function getSiteBaseUrl(): string {
+  const explicit = String(process.env.NEXT_PUBLIC_SITE_URL || '').trim();
+  if (explicit) return explicit.replace(/\/$/, '');
+  const vercelProd = String(process.env.VERCEL_PROJECT_PRODUCTION_URL || '').trim();
+  if (vercelProd) return `https://${vercelProd.replace(/^https?:\/\//i, '').replace(/\/$/, '')}`;
+  return 'http://localhost:3000';
+}
+
 /**
  * S0-10 & Stage 4.10: Build dynamic Storefront JSON-LD grounded in owner-confirmed StoreSettings.
  * When `confirmedFromDb` is false or individual variant prices are not owner-confirmed,
@@ -15,9 +24,11 @@ export function buildStorefrontStructuredData(params: {
   confirmedFromDb: boolean;
 }): StorefrontStructuredData {
   const { settings, confirmedFromDb } = params;
+  const siteUrl = getSiteBaseUrl();
   const productNode: Record<string, unknown> = {
     '@type': 'Product',
     name: settings.productNameEn || 'Desi Ghee — Pabna Grass-Fed Bilona Cow Ghee',
+    image: `${siteUrl}/assets/images/fresh/fresh_hero_jar_1795855973640.jpg`,
     description:
       'Single-origin cultured cow milkfat churned using traditional wooden bilona and clarified slowly in earthen pots.',
     brand: {
@@ -81,6 +92,7 @@ export function buildStorefrontStructuredData(params: {
       {
         '@type': 'Organization',
         name: 'Desi Ghee',
+        url: siteUrl,
         description:
           'Bangladeshi artisanal single-product bilona cow ghee house sourcing from Pabna grass-fed farms.',
       },
@@ -102,6 +114,22 @@ export function buildStorefrontStructuredData(params: {
             acceptedAnswer: {
               '@type': 'Answer',
               text: 'Desi Ghee is offered in 500g and 1kg sealed jars.',
+            },
+          },
+          {
+            '@type': 'Question',
+            name: 'Is Cash on Delivery available across Bangladesh?',
+            acceptedAnswer: {
+              '@type': 'Answer',
+              text: 'Yes, Cash on Delivery is available nationwide with inspect-before-paying assurance at delivery.',
+            },
+          },
+          {
+            '@type': 'Question',
+            name: 'How can I verify batch authenticity?',
+            acceptedAnswer: {
+              '@type': 'Answer',
+              text: 'Every sealed jar carries a batch code that can be verified on our Batch Verification page.',
             },
           },
         ],

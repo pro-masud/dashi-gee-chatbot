@@ -19,7 +19,6 @@ import {
   Phone,
   RotateCcw,
   ShoppingBag,
-  Sparkles,
   Square,
   ThumbsDown,
   ThumbsUp,
@@ -27,7 +26,7 @@ import {
   Volume2,
 } from 'lucide-react';
 import { formatBdt } from '../../data/deshiGeeData';
-import { DEFAULT_SURMI_AVATAR_URL } from '../../lib/chatbot/assistantConfig';
+import { SurmiAvatar } from './SurmiAvatar';
 import type {
   ChatActionItem,
   ChatMessageItem,
@@ -182,7 +181,6 @@ export function ChatMessageBubble({
   loadingAudioMsgId?: string | null;
 }) {
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [avatarBroken, setAvatarBroken] = useState(false);
   const [showSources, setShowSources] = useState(false);
   const [showReasonPicker, setShowReasonPicker] = useState(false);
   const [nowMs, setNowMs] = useState<number>(0);
@@ -276,40 +274,32 @@ export function ChatMessageBubble({
       >
         {!isUser && (msg.isAgentReply || showAssistantName) && (
           <div
-            className={`mb-1.5 flex items-center gap-1.5 text-[10.5px] font-semibold tracking-wide ${
+            className={`mb-2 flex items-center gap-2 text-[12.5px] font-semibold tracking-wide ${
               msg.isAgentReply ? 'text-emerald-800' : 'text-[#85581A]'
             }`}
           >
             {msg.isAgentReply ? (
               <>
-                <Headset className="h-3.5 w-3.5" />
+                <Headset className="h-4 w-4" />
                 <span>
                   {msg.agentName || (bn ? 'হিউম্যান সাপোর্ট এজেন্ট' : 'Human Support Agent')}
                 </span>
               </>
             ) : (
               <>
-                {!avatarBroken ? (
-                  <img
-                    src={avatarUrl || DEFAULT_SURMI_AVATAR_URL}
-                    alt=""
-                    aria-hidden="true"
-                    width={20}
-                    height={20}
-                    loading="lazy"
-                    decoding="async"
-                    referrerPolicy="no-referrer"
-                    onError={() => setAvatarBroken(true)}
-                    className="h-5 w-5 rounded-full border object-cover object-top"
-                    style={{ borderColor: accentColor }}
-                  />
-                ) : (
-                  <Sparkles className="h-3 w-3" style={{ color: accentColor }} />
-                )}
+                <SurmiAvatar
+                  src={avatarUrl}
+                  alt=""
+                  size={28}
+                  showOnlineIndicator={false}
+                  state={isStreaming ? 'speaking' : 'idle'}
+                  primaryColor={primaryColor}
+                  accentColor={accentColor}
+                />
                 <span>
                   {bn
                     ? !botName || botName.toLowerCase() === 'surmi'
-                      ? 'সুরমী · Surmi'
+                      ? 'সুরমী'
                       : botName
                     : botName || 'Surmi'}
                 </span>
