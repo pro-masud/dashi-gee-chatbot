@@ -434,7 +434,7 @@ export interface CuratedStarterFaqEntry extends Omit<ChatbotFaqDoc, 'id'> {
 
 export const CURATED_PRODUCT_KNOWLEDGE_PACK: CuratedStarterFaqEntry[] = [
   {
-    question: 'Is Deshi Gee suitable for everyday cooking, halua, polao, or paratha?',
+    question: 'Is Desi Ghee suitable for everyday cooking, halua, polao, or paratha?',
     answer:
       'Clarified cow ghee is widely used for daily cooking, bhaat, khichuri, polao, halua, and shallow-frying paratha. Please store in a cool, dry place with a dry spoon.',
     lang: 'both',
@@ -445,7 +445,7 @@ export const CURATED_PRODUCT_KNOWLEDGE_PACK: CuratedStarterFaqEntry[] = [
     draftNotice: 'Draft starter pack – owner review required',
   },
   {
-    question: 'Why does Deshi Gee look granular (danadar) in winter or liquid in summer?',
+    question: 'Why does Desi Ghee look granular (danadar) in winter or liquid in summer?',
     answer:
       'Natural cow ghee crystallizes into granular (danadar) texture in cool weather and becomes clear golden liquid in warm weather. Both seasonal textures are normal.',
     lang: 'both',

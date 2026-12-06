@@ -201,7 +201,7 @@ export function AdminAuthGate({
             ? 'PostgreSQL Setup Required'
             : needsFirstSetup
               ? 'Create Owner Account'
-              : 'Deshi Gee Admin Login'}
+              : 'Desi Ghee Admin Login'}
         </h1>
 
         {dbMissing ? (
@@ -365,7 +365,7 @@ export function AdminAuthGate({
                   required
                   value={loginEmail}
                   onChange={(e) => setLoginEmail(e.target.value)}
-                  placeholder="admin@deshigee.com"
+                  placeholder="$1@desighee.com"
                   autoComplete="email"
                   className="mt-1 w-full rounded-lg border border-[rgba(30,23,16,0.18)] bg-white px-3.5 py-2.5 text-sm text-[#1E1710] outline-none focus:border-[#B47B2B]"
                 />

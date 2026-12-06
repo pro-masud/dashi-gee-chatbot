@@ -112,7 +112,7 @@ function getEmbedColor(type: BusinessEventType): number {
       return 0x2d6a4f; // forest emerald
     case 'ORDER_UPDATED':
     case 'DAILY_SUMMARY':
-      return 0xb47b2b; // deshi gee amber
+      return 0xb47b2b; // desi ghee amber
     case 'LOW_STOCK':
     case 'SUPPORT_REQUESTED':
     case 'CUSTOMER_MESSAGE_RECEIVED':
@@ -216,7 +216,7 @@ export function buildDiscordEmbedPayload(
     : '';
 
   return {
-    username: 'Deshi Gee Operations',
+    username: 'Desi Ghee Operations',
     embeds: [
       {
         title: (customTitle || event.title || event.type.replace(/_/g, ' ')).slice(0, 240),
@@ -225,7 +225,7 @@ export function buildDiscordEmbedPayload(
         color: getEmbedColor(event.type),
         url: validHttpUrl,
         fields: fields.slice(0, 12),
-        footer: { text: `Deshi Gee · ${CHANNEL_LABELS[channelKey]}` },
+        footer: { text: `Desi Ghee · ${CHANNEL_LABELS[channelKey]}` },
         timestamp: event.occurredAtIso || new Date().toISOString(),
       },
     ],
@@ -301,8 +301,8 @@ export async function testDiscordConnection(options?: {
   return sendDiscordEventNotification(
     {
       type: 'SYSTEM_ERROR',
-      title: `Deshi Gee Discord Test (${CHANNEL_LABELS[channelKey]})`,
-      summary: 'Discord webhook connection verified from the Deshi Gee Admin Console.',
+      title: `Desi Ghee Discord Test (${CHANNEL_LABELS[channelKey]})`,
+      summary: 'Discord webhook connection verified from the Desi Ghee Admin Console.',
       adminPath: '/admin',
     },
     { channelKeyOverride: channelKey, fetchImpl: options?.fetchImpl }

@@ -81,12 +81,12 @@ export const CHATBOT_FUNCTION_DECLARATIONS: FunctionDeclaration[] = [
   {
     name: 'get_product_information',
     description:
-      'Get verified details about Deshi Gee single product: description, ingredients, taste, aroma, texture, bilona production craft, shelf life, storage, origin, approved claims, and active batch traceability.',
+      'Get verified details about Desi Ghee single product: description, ingredients, taste, aroma, texture, bilona production craft, shelf life, storage, origin, approved claims, and active batch traceability.',
   },
   {
     name: 'get_current_price',
     description:
-      'Get live BDT (৳) prices for Deshi Gee 500g and 1kg sealed jars.',
+      'Get live BDT (৳) prices for Desi Ghee 500g and 1kg sealed jars.',
     parameters: {
       type: Type.OBJECT,
       properties: {
@@ -164,7 +164,7 @@ export const CHATBOT_FUNCTION_DECLARATIONS: FunctionDeclaration[] = [
   {
     name: 'get_faq_information',
     description:
-      'Search published FAQs and knowledge documents for a Deshi Gee customer question.',
+      'Search published FAQs and knowledge documents for a Desi Ghee customer question.',
     parameters: {
       type: Type.OBJECT,
       properties: {
@@ -268,7 +268,7 @@ export const CHATBOT_FUNCTION_DECLARATIONS: FunctionDeclaration[] = [
   {
     name: 'recommend_jar_variant',
     description:
-      'Recommend the best Deshi Gee jar size (500g or 1kg) based on household size, usage purpose, first-time trial, or gifting, verify live stock, suggest alternatives if out of stock, and check free-delivery qualification.',
+      'Recommend the best Desi Ghee jar size (500g or 1kg) based on household size, usage purpose, first-time trial, or gifting, verify live stock, suggest alternatives if out of stock, and check free-delivery qualification.',
     parameters: {
       type: Type.OBJECT,
       properties: {
@@ -382,7 +382,7 @@ export const CHATBOT_FUNCTION_DECLARATIONS: FunctionDeclaration[] = [
   {
     name: 'get_variant_options',
     description:
-      'List all Deshi Gee jar options (500g, 1kg) with live BDT price, per-100g value rate, remaining stock, and free-delivery status.',
+      'List all Desi Ghee jar options (500g, 1kg) with live BDT price, per-100g value rate, remaining stock, and free-delivery status.',
   },
   {
     name: 'calculate_cart_quote',
@@ -596,7 +596,7 @@ export async function executeChatbotTool(
           message:
             ctx.replyLang === 'bn'
               ? 'পাবনার খাঁটি দেশী গাওয়া ঘিয়ের বর্তমান ব্যাচের মূল্য ও ডেলিভারি চার্জ নির্ধারণের কাজ চলছে। চূড়ান্ত হওয়ার সাথে সাথেই জানানো হবে।'
-              : 'Prices and delivery fees for our pure Deshi Ghee are currently being finalized by the owner.',
+              : 'Prices and delivery fees for our pure Desi Ghee are currently being finalized by the owner.',
         };
       }
 

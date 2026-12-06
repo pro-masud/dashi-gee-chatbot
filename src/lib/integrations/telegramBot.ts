@@ -276,7 +276,7 @@ export async function testTelegramConnection(options?: {
       const sendRes = await sendTelegramEventNotification(
         {
           type: 'SYSTEM_ERROR',
-          title: 'Deshi Gee Telegram Connection Test',
+          title: 'Desi Ghee Telegram Connection Test',
           summary: 'Admin notification bot connection verified successfully.',
           adminPath: '/admin',
         },

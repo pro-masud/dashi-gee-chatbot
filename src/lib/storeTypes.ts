@@ -84,7 +84,7 @@ export interface StoreSettingsDoc {
  * Values reach customers/chatbot ONLY once entered and confirmed by the owner in Admin.
  */
 export const DEFAULT_STORE_SETTINGS: StoreSettingsDoc = {
-  productNameEn: 'Deshi Gee — Pabna Grass-Fed Cow Ghee',
+  productNameEn: 'Desi Ghee — Pabna Grass-Fed Cow Ghee',
   productNameBn: 'দেশী ঘি — পাবনার খাঁটি গাওয়া ঘি',
   taglineEn: 'Pure Pabna cow ghee, wooden-churned to golden danadar.',
   taglineBn: 'পাবনার চারণভূমির দুধে কাঠের বিলোনার সোনালী দানাদার ঘি।',
@@ -130,6 +130,8 @@ const PLACEHOLDER_PATTERNS = [
   /placeholder/i,
   /000000/,
   /hello@deshigee\.com/i,
+  /hello@desighe\.com/i,
+  /hello@desighee\.com/i,
   /example\.com/i,
   /house\s*&\s*road\s*address/i,
   /^coming\s*soon$/i,

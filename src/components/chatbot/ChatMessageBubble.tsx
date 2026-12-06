@@ -455,7 +455,7 @@ export function ChatMessageBubble({
           </div>
         )}
 
-        {/* Structured Deshi Gee Order Summary & Explicit Confirmation Card */}
+        {/* Structured Desi Ghee Order Summary & Explicit Confirmation Card */}
         {!isUser && summary && (
           <div className="mt-3 rounded-xl border border-[rgba(180,123,43,0.35)] bg-[var(--c-surface)]/75 p-3 text-xs text-[var(--c-ink)]">
             <div className="flex items-center justify-between gap-2 border-b border-[rgb(var(--c-tint)/0.1)] pb-1.5">
@@ -466,7 +466,7 @@ export function ChatMessageBubble({
                     : `Order Confirmed · ${summary.orderNumber}`
                   : bn
                     ? 'দেশী ঘি অর্ডার সারাংশ'
-                    : 'Deshi Gee Order Summary'}
+                    : 'Desi Ghee Order Summary'}
                 {summary.priceQuoteVersion && summary.priceQuoteVersion > 1
                   ? ` (v${summary.priceQuoteVersion})`
                   : ''}

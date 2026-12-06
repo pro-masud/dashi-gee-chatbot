@@ -18,7 +18,7 @@ export default function NotFoundPage() {
       <p className="mt-2 text-sm text-[#635647]">
         {bn
           ? 'আপনি যে ঠিকানাটি খুঁজছেন তা পাওয়া যায়নি।'
-          : 'The page you requested does not exist on Deshi Gee.'}
+          : 'The page you requested does not exist on Desi Ghee.'}
       </p>
       <Link
         href="/"

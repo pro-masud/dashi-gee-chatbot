@@ -250,7 +250,7 @@ export function validateChatbotResponse(input: ChatbotValidationInput): ChatbotV
             errorCategory: 'unapproved_claim',
             blockedClaim: check.label,
             reason: `Unapproved claim "${check.label}" is not listed in active Approved Claims.`,
-            correctiveHint: `Do NOT use "${check.label}" or health/medical/certification claims. Stick strictly to verified Approved Claims in Deshi Gee knowledge base.`,
+            correctiveHint: `Do NOT use "${check.label}" or health/medical/certification claims. Stick strictly to verified Approved Claims in Desi Ghee knowledge base.`,
           };
         }
       }
@@ -351,7 +351,7 @@ export function validateChatbotResponse(input: ChatbotValidationInput): ChatbotV
       errorCategory: 'unapproved_claim',
       reason: 'Mixed question response included off-topic code block.',
       correctiveHint:
-        'Politely state you only assist with Deshi Gee and answer ONLY the Deshi Gee part.',
+        'Politely state you only assist with Desi Ghee and answer ONLY the Desi Ghee part.',
     };
   }
 

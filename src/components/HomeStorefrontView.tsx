@@ -275,7 +275,7 @@ export function HomeStorefrontView() {
           {/* Left Hero Copy & Flagship 1kg Price Card */}
           <div className="space-y-6 text-center lg:col-span-7 lg:text-left">
             <div className="flex flex-wrap items-center justify-center gap-2 text-xs font-bold tracking-wider text-[#16673A] lg:justify-start">
-              <span className="tracking-[0.2em] uppercase">DESHI GEE</span>
+              <span className="tracking-[0.2em] uppercase">DESI GHEE</span>
               <span aria-hidden="true" className="text-[#855E00]">
                 ·
               </span>
@@ -405,10 +405,10 @@ export function HomeStorefrontView() {
                   src={FRESH_IMAGES.heroJar}
                   alt={
                     bn
-                      ? 'কাচের জারে খাঁটি দানাদার সোনালি Deshi Gee গাওয়া ঘি'
-                      : 'Clear glass jar of pure golden granular Deshi Gee cow ghee with wooden spoon'
+                      ? 'কাচের জারে খাঁটি দানাদার সোনালি Desi Ghee গাওয়া ঘি'
+                      : 'Clear glass jar of pure golden granular Desi Ghee cow ghee with wooden spoon'
                   }
-                  fallbackTitle="Deshi Gee"
+                  fallbackTitle="Desi Ghee"
                   className="aspect-square w-full object-cover"
                   priority
                 />
@@ -492,7 +492,7 @@ export function HomeStorefrontView() {
         </div>
       </section>
 
-      {/* 4. WHY DESHI GEE IS DIFFERENT (WARM CREAM 2-COL SPLIT) */}
+      {/* 4. WHY DESI GHEE IS DIFFERENT (WARM CREAM 2-COL SPLIT) */}
       <section className="bg-[#FFFAEB] py-16 sm:py-24">
         <div className="mx-auto grid max-w-[1140px] grid-cols-1 items-center gap-10 px-4 sm:px-6 lg:grid-cols-12 lg:gap-12 lg:px-8">
           <div className="lg:col-span-5">
@@ -504,7 +504,7 @@ export function HomeStorefrontView() {
                     ? 'ঐতিহ্যবাহী পিতলের পাত্রে মৃদু আঁচে জ্বাল দেওয়া সোনালি ঘি'
                     : 'Golden slow-simmered cow ghee poured from a traditional brass ladle'
                 }
-                fallbackTitle="Deshi Gee Craft"
+                fallbackTitle="Desi Ghee Craft"
                 className="aspect-[4/3] w-full object-cover"
               />
             </div>
@@ -1001,7 +1001,7 @@ export function HomeStorefrontView() {
             <strong className="block truncate text-sm font-extrabold text-white tabular-nums">
               {heroConfirmedPrice !== null
                 ? formatPrice(heroConfirmedPrice, lang)
-                : 'Deshi Gee'}
+                : 'Desi Ghee'}
             </strong>
           </div>
           <a

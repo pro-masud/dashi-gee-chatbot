@@ -104,7 +104,7 @@ type ChatbotSubTab =
 
 const ONE_CLICK_TESTS = [
   { label: 'All Jar Prices', prompt: 'What are the prices for all jar sizes?' },
-  { label: '500g Price', prompt: 'How much is 500g Deshi Gee?' },
+  { label: '500g Price', prompt: 'How much is 500g Desi Ghee?' },
   { label: 'Banglish Price', prompt: 'ghee er dam koto ar dhakay delivery charge koto?' },
   { label: 'Address & Map', prompt: 'What is your address and Google Maps location?' },
   { label: 'Phone & Hours', prompt: 'Are you open right now and what is your phone number?' },
@@ -180,7 +180,7 @@ export function AdminChatbotPanel({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `deshi-gee-support-tickets-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `desi-ghee-$1-${new Date().toISOString().slice(0, 10)}.csv`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -752,7 +752,7 @@ export function AdminChatbotPanel({
     }
     setSelectedTicketId(req.id);
     setTicketReplyDraft('');
-    setTicketAssigneeDraft(req.assignedTo || auth.currentUser?.email || 'Deshi Gee Support');
+    setTicketAssigneeDraft(req.assignedTo || auth.currentUser?.email || 'Desi Ghee Support');
     setTicketNoteDraft(req.internalNotes || '');
     setTicketTagsDraft(Array.isArray(req.tags) ? req.tags.join(', ') : '');
     setTicketResReasonDraft(req.resolutionReason || '');
@@ -767,7 +767,7 @@ export function AdminChatbotPanel({
         ticketId: req.id,
         sessionId: req.sessionId,
         assignedTo,
-        agentName: 'Deshi Gee Support',
+        agentName: 'Desi Ghee Support',
         status: req.status === 'open' || req.status === 'pending' ? 'contacted' : req.status,
       });
       if (data.ticket) {
@@ -799,7 +799,7 @@ export function AdminChatbotPanel({
         sessionId: req.sessionId,
         aiPaused: nextPaused,
         ticketId: req.id,
-        agentName: 'Deshi Gee Support',
+        agentName: 'Desi Ghee Support',
       });
       setPausedSessionIds((prev) => ({ ...prev, [req.sessionId]: nextPaused }));
       setStatusMsg(
@@ -876,7 +876,7 @@ export function AdminChatbotPanel({
         action: 'reply_chat',
         ticketId: req.id,
         sessionId: req.sessionId,
-        agentName: 'Deshi Gee Support',
+        agentName: 'Desi Ghee Support',
         text: cleanText,
       });
       setTicketReplyDraft('');
@@ -888,7 +888,7 @@ export function AdminChatbotPanel({
                 ...item,
                 status:
                   item.status === 'open' || item.status === 'pending' ? 'contacted' : item.status,
-                assignedTo: item.assignedTo || auth.currentUser?.email || 'Deshi Gee Support',
+                assignedTo: item.assignedTo || auth.currentUser?.email || 'Desi Ghee Support',
               }
             : item
         )
@@ -936,7 +936,7 @@ export function AdminChatbotPanel({
     if (savedClaimsFingerprint && currentFp === savedClaimsFingerprint) {
       return cfg;
     }
-    const actor = auth.currentUser?.email || 'admin@deshigee.com';
+    const actor = auth.currentUser?.email || '$1@desighee.com';
     const entry: ClaimAuditEntry = {
       timestamp: new Date().toISOString().slice(0, 19).replace('T', ' '),
       actor,
@@ -976,7 +976,7 @@ export function AdminChatbotPanel({
     setSaving(true);
     setStatusMsg('');
     try {
-      const adminEmail = auth.currentUser?.email || 'admin@deshigee.com';
+      const adminEmail = auth.currentUser?.email || '$1@desighee.com';
       const nextCfg = withClaimAuditIfChanged(draftConfig, 'publish_live');
       const nextVer = await publishChatbotChanges(nextCfg, adminEmail, summaryText);
       const updated = {
@@ -1353,7 +1353,7 @@ export function AdminChatbotPanel({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `deshi-gee-regression-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `desi-ghee-$1-${new Date().toISOString().slice(0, 10)}.json`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -1534,7 +1534,7 @@ export function AdminChatbotPanel({
           <div className="flex flex-wrap items-center gap-2">
             <Bot className="h-5 w-5 text-[#B47B2B]" />
             <h2 className="font-display text-lg font-semibold text-[#1E1710]">
-              Deshi Gee AI Chatbot Studio
+              Desi Ghee AI Chatbot Studio
             </h2>
             <HelpInfoButton section="chatbot_studio" />
             <span className="rounded-md bg-[#F2ECE1] px-2 py-0.5 font-mono text-[11px] font-medium text-[#8A5A17]">

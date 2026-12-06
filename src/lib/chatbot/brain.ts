@@ -437,7 +437,7 @@ export function buildDeterministicLearningDraft(params: {
   if (/(health|sugar|diabetes|cholest|heart|pregnant|baby|child|ডায়াবেটিস|ডায়াবেটিস|হৃদরোগ|বাচ্চা|শিশু|গর্ভবতী|স্বাস্থ্য)/i.test(clean)) {
     return {
       draftAnswerBn: `আমাদের দেশী ঘি প্রাকৃতিকভাবে খাঁটি দুধের ক্রিম থেকে তৈরি (কোনো চিকিৎসাজনিত দাবি ছাড়াই)। স্বাস্থ্য বা ডায়েট সংক্রান্ত নির্দিষ্ট পরামর্শের জন্য অনুগ্রহ করে আপনার চিকিৎসকের পরামর্শ নিন। ${supportNoteBn}`,
-      draftAnswerEn: `Deshi Gee is traditionally clarified pure cow milkfat ghee (without any medical claims). For specific health or dietary advice, please consult a qualified physician. ${supportNoteEn}`,
+      draftAnswerEn: `Desi Ghee is traditionally clarified pure cow milkfat ghee (without any medical claims). For specific health or dietary advice, please consult a qualified physician. ${supportNoteEn}`,
       confidence: 0.65,
     };
   }
@@ -463,7 +463,7 @@ export async function synthesizeBrainDraftWithGemini(params: {
 
   try {
     const prompt = [
-      'You are helping an e-commerce store owner train their Deshi Gee (Pabna Bilona Cow Ghee) chatbot brain.',
+      'You are helping an e-commerce store owner train their Desi Ghee (Pabna Bilona Cow Ghee) chatbot brain.',
       'A customer asked a question the bot could not answer with certainty:',
       `Question: ${maskSensitivePii(params.question).slice(0, 300)}`,
       `Verified Brand Context: Product=${params.facts.productNameEn}; 500g=৳${params.facts.pricesBdt['500g']}, 1kg=৳${params.facts.pricesBdt['1kg']}; Craft=${params.config.productionMethod}; Storage=${params.config.storageInstructions}; Return=${params.facts.policies.returnPolicy}`,

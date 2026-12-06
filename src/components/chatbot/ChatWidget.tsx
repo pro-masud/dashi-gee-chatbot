@@ -51,9 +51,13 @@ export function ChatWidget({
       setMinimized(false);
     };
     window.addEventListener('deshi-gee-open-chat', onOpenEvent);
+    const preloadTimer = window.setTimeout(() => {
+      void import('./ChatPanel');
+    }, 250);
 
     return () => {
       window.removeEventListener('deshi-gee-open-chat', onOpenEvent);
+      window.clearTimeout(preloadTimer);
     };
   }, []);
 

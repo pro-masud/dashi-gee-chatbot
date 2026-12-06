@@ -138,7 +138,7 @@ export function buildSystemPrompt(runtimeData: SystemPromptRuntimeData): string 
       ? 'NO EXTERNAL KB MATCH: Rely ONLY on Verified Live Business facts above. If the question asks something outside those verified facts, clearly say you do not have verified info and offer Phone/WhatsApp support.'
       : '',
     isMixedQuestion
-      ? 'MIXED QUESTION RULE: First explicitly state in one short sentence that you can only assist with Deshi Gee (not unrelated topics), then answer ONLY the Deshi Gee question using clean natural prose.'
+      ? 'MIXED QUESTION RULE: First explicitly state in one short sentence that you can only assist with Desi Ghee (not unrelated topics), then answer ONLY the Desi Ghee question using clean natural prose.'
       : '',
     correctiveHint ? `CORRECTION REQUIRED ON RETRY: ${correctiveHint}` : '',
   ]
@@ -148,7 +148,7 @@ export function buildSystemPrompt(runtimeData: SystemPromptRuntimeData): string 
   const placeholders: Record<string, string> = {
     '{{FACTS_VERSION}}': facts.factsVersion,
     '{{BOT_NAME}}': config.botName || 'Surmi',
-    '{{BRAND_NAME}}': facts.brandName || 'Deshi Gee',
+    '{{BRAND_NAME}}': facts.brandName || 'Desi Ghee',
     '{{PRODUCT_NAME}}': `${facts.productNameEn} (${facts.productNameBn})`,
     '{{PRODUCT_TABLE}}': productTable,
     '{{PHONE}}': facts.contact.supportPhone || 'Unavailable',

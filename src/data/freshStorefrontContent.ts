@@ -15,7 +15,7 @@ export interface BilingualText {
 }
 
 /**
- * 100% brand-new AI-generated photography for the recreated Deshi Gee storefront.
+ * 100% brand-new AI-generated photography for the recreated Desi Ghee storefront.
  * Zero previous storefront images are referenced here.
  */
 export const FRESH_IMAGES = {
@@ -78,7 +78,7 @@ export const HERO_CONTENT = {
   },
   headlineHighlight: {
     bn: 'খাঁটি দানাদার গাওয়া ঘি',
-    en: 'Pure Granular Deshi Ghee',
+    en: 'Pure Granular Desi Ghee',
   },
   subheadline: {
     bn: 'মৃদু আঁচে ধীরে জ্বাল দেওয়া, সোনালি দানাদার আর মনকাড়া সুঘ্রাণ। প্রতিদিনের গরম ভাত কিংবা উৎসবের রান্নায় ফিরিয়ে আনবে চিরচেনা ঘরের স্বাদ।',
@@ -171,13 +171,13 @@ export const PROBLEM_SECTION = {
     en: 'That is exactly why we prepare every batch ourselves —',
   },
   resolutionBrand: {
-    bn: 'Deshi Gee-এর খাঁটি গাওয়া ঘি',
-    en: 'Deshi Gee Pure Artisanal Cow Ghee',
+    bn: 'Desi Ghee-এর খাঁটি গাওয়া ঘি',
+    en: 'Desi Ghee Pure Artisanal Cow Ghee',
   },
 };
 
 export const WHY_SECTION = {
-  kicker: { bn: 'কেন Deshi Gee বেছে নেবেন', en: 'Why Families Choose Deshi Gee' },
+  kicker: { bn: 'কেন Desi Ghee বেছে নেবেন', en: 'Why Families Choose Desi Ghee' },
   heading: {
     bn: 'যে ৪টি কারণে আমাদের ঘির স্বাদ ও ঘ্রাণ অনন্য',
     en: 'Four Craft Standards That Set Our Ghee Apart',
@@ -321,8 +321,8 @@ export const REVIEWS_SECTION = {
     en: 'What Families Say After Opening Their Jar',
   },
   sub: {
-    bn: 'Deshi Gee-এর যাচাইকৃত গ্রাহকদের বাস্তব অভিজ্ঞতা ও মন্তব্য',
-    en: 'Real approved feedback shared directly by Deshi Gee customers',
+    bn: 'Desi Ghee-এর যাচাইকৃত গ্রাহকদের বাস্তব অভিজ্ঞতা ও মন্তব্য',
+    en: 'Real approved feedback shared directly by Desi Ghee customers',
   },
   emptyCards: [
     {
@@ -343,7 +343,7 @@ export const REVIEWS_SECTION = {
     },
     {
       tag: { bn: 'আপনার মতামত দিন', en: 'Share Your Review' },
-      title: { bn: 'আপনার অভিজ্ঞতা অন্যদের সাহায্য করে', en: 'Already Tried Deshi Gee?' },
+      title: { bn: 'আপনার অভিজ্ঞতা অন্যদের সাহায্য করে', en: 'Already Tried Desi Ghee?' },
       body: {
         bn: 'আমাদের ঘি ব্যবহার করে থাকলে নিচের বাটনে ক্লিক করে আপনার সত্যিকারের মতামত জমা দিন—অনুমোদনের পর এখানে প্রকাশিত হবে।',
         en: 'Submit your honest review below with your order number—approved reviews appear right here for other families.',
@@ -457,7 +457,7 @@ export const FRESH_FAQS: { q: BilingualText; a: BilingualText }[] = [
   {
     q: {
       bn: 'খাঁটি গাওয়া ঘি ঘরে কীভাবে সংরক্ষণ করলে দীর্ঘদিন ভালো থাকবে?',
-      en: 'How should I store Deshi Gee at home?',
+      en: 'How should I store Desi Ghee at home?',
     },
     a: {
       bn: 'ঘি সবসময় শুকনো ও পরিষ্কার চামচ দিয়ে তুলুন এবং ব্যবহারের পর ঢাকনা শক্ত করে বন্ধ করে ঠান্ডা ও শুকনো স্থানে রাখুন। পানি না লাগলে সাধারণ তাপমাত্রাতেই দীর্ঘদিন চমৎকার ঘ্রাণ অটুট থাকে।',

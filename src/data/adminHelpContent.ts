@@ -91,7 +91,7 @@ export const ADMIN_HELP_CONTENT: Record<AdminHelpSectionKey, AdminHelpEntry> = {
     subtitle: 'Search orders, verify COD/MFS payments, book couriers, export CSV, and print receipts.',
     howToUse: {
       whatItDoes:
-        'Central fulfillment workspace for every Deshi Gee order. Lets you filter by status or risk review, update lifecycle statuses, verify manual bKash/Nagad payments, book Steadfast/Pathao/RedX parcels, and print thermal/A4 packing slips.',
+        'Central fulfillment workspace for every Desi Ghee order. Lets you filter by status or risk review, update lifecycle statuses, verify manual bKash/Nagad payments, book Steadfast/Pathao/RedX parcels, and print thermal/A4 packing slips.',
       whenToUse:
         'Use continuously throughout the day to confirm incoming orders, review flagged COD risk orders, dispatch parcels, and handle customer cancellations.',
       steps: [
@@ -139,7 +139,7 @@ export const ADMIN_HELP_CONTENT: Record<AdminHelpSectionKey, AdminHelpEntry> = {
     subtitle: 'Controls live 500g and 1kg jar prices and real-time inventory counts.',
     howToUse: {
       whatItDoes:
-        'Sets the official BDT selling price and available jar inventory for each of Deshi Gee’s jar sizes (500g, 1kg).',
+        'Sets the official BDT selling price and available jar inventory for each of Desi Ghee’s jar sizes (500g, 1kg).',
       whenToUse:
         'Update whenever ghee harvest batch pricing changes, when new jars are bottled, or when a jar size sells out.',
       steps: [
@@ -149,7 +149,7 @@ export const ADMIN_HELP_CONTENT: Record<AdminHelpSectionKey, AdminHelpEntry> = {
         'Click Save Storefront Configuration to publish live.',
       ],
       notes: [
-        'Deshi Gee never invents fallback prices. If all jar prices are 0 or unset, customers safely see "Ordering is temporarily unavailable" instead of fake numbers.',
+        'Desi Ghee never invents fallback prices. If all jar prices are 0 or unset, customers safely see "Ordering is temporarily unavailable" instead of fake numbers.',
         'Stock automatically decrements when orders are placed, and Low Stock Alerts trigger once stock drops to or below your threshold in Notification Rules.',
       ],
     },
@@ -262,7 +262,7 @@ export const ADMIN_HELP_CONTENT: Record<AdminHelpSectionKey, AdminHelpEntry> = {
       commonIssues: [
         {
           symptom: 'WhatsApp button or email does not show on the site',
-          fix: 'Placeholder values (such as example.com, hello@deshigee.com, or 000000 numbers) are intentionally suppressed for safety. Enter your real business details.',
+          fix: 'Placeholder values (such as example.com, $1@desighee.com, or 000000 numbers) are intentionally suppressed for safety. Enter your real business details.',
         },
       ],
     },
@@ -448,7 +448,7 @@ export const ADMIN_HELP_CONTENT: Record<AdminHelpSectionKey, AdminHelpEntry> = {
   chatbot_studio: {
     key: 'chatbot_studio',
     title: 'AI Chatbot Studio, Knowledge Base & Inbox',
-    subtitle: 'Configure Deshi Gee’s bilingual AI assistant, FAQs, system policies, human takeover, and support tickets.',
+    subtitle: 'Configure Desi Ghee’s bilingual AI assistant, FAQs, system policies, human takeover, and support tickets.',
     howToUse: {
       whatItDoes:
         'Controls the entire customer-facing AI assistant shared across the Website Chat Widget and WhatsApp/Meta webhooks. Manage greetings, tone, FAQs, brand story, policies, live playground tests, human agent takeover, and escalation tickets.',
@@ -490,7 +490,7 @@ export const ADMIN_HELP_CONTENT: Record<AdminHelpSectionKey, AdminHelpEntry> = {
   chatbot_funnel: {
     key: 'chatbot_funnel',
     title: 'Chat-to-Order Funnel & Revenue Attribution',
-    subtitle: 'Tracks how website and social chat conversations convert into real Deshi Gee orders.',
+    subtitle: 'Tracks how website and social chat conversations convert into real Desi Ghee orders.',
     howToUse: {
       whatItDoes:
         'Measures the 6-stage conversion funnel from Chat Started through Product Info, Checkout Intent, and Verified Orders, along with attributed Average Order Value (AOV).',
@@ -554,7 +554,7 @@ export const ADMIN_HELP_CONTENT: Record<AdminHelpSectionKey, AdminHelpEntry> = {
     subtitle: 'Central readiness status for every messaging, AI, payment, and courier integration.',
     howToUse: {
       whatItDoes:
-        'Shows live server configuration status for every real Deshi Gee integration: Telegram Bot, Discord Webhooks, WhatsApp Cloud API, Meta Messenger/Instagram, Google Gemini AI, SSLCommerz & bKash Payment Gateways, Steadfast/Pathao/RedX Couriers, and BulkSMSBD/Twilio/Resend messaging.',
+        'Shows live server configuration status for every real Desi Ghee integration: Telegram Bot, Discord Webhooks, WhatsApp Cloud API, Meta Messenger/Instagram, Google Gemini AI, SSLCommerz & bKash Payment Gateways, Steadfast/Pathao/RedX Couriers, and BulkSMSBD/Twilio/Resend messaging.',
       whenToUse:
         'Use this overview to see which services are Ready vs Not Configured, copy exact webhook callback URLs, and launch live connection tests.',
       steps: [
@@ -617,7 +617,7 @@ export const ADMIN_HELP_CONTENT: Record<AdminHelpSectionKey, AdminHelpEntry> = {
     },
     testAndTroubleshoot: {
       howToVerify: [
-        'Click Send Test Ping and confirm a message titled "Deshi Gee Telegram Connection Test" arrives in your Telegram chat.',
+        'Click Send Test Ping and confirm a message titled "Desi Ghee Telegram Connection Test" arrives in your Telegram chat.',
       ],
       commonIssues: [
         {
@@ -672,7 +672,7 @@ export const ADMIN_HELP_CONTENT: Record<AdminHelpSectionKey, AdminHelpEntry> = {
     subtitle: 'Policy-compliant customer order updates and AI support via official Meta Cloud API.',
     howToUse: {
       whatItDoes:
-        'Connects Deshi Gee to Meta’s official WhatsApp Cloud API for two-way AI customer support and policy-compliant proactive order confirmations & status updates.',
+        'Connects Desi Ghee to Meta’s official WhatsApp Cloud API for two-way AI customer support and policy-compliant proactive order confirmations & status updates.',
       whenToUse:
         'Enable once your Meta Business App & WhatsApp Business Account (WABA) are approved and you have Meta-approved utility templates.',
       steps: [
@@ -683,7 +683,7 @@ export const ADMIN_HELP_CONTENT: Record<AdminHelpSectionKey, AdminHelpEntry> = {
         'Click Verify Meta Graph Connection to confirm live API authentication.',
       ],
       notes: [
-        'Meta WhatsApp Policy: Outside the 24-hour customer-initiated window, proactive messages require explicit customer opt-in AND an approved utility template. Deshi Gee enforces this automatically.',
+        'Meta WhatsApp Policy: Outside the 24-hour customer-initiated window, proactive messages require explicit customer opt-in AND an approved utility template. Desi Ghee enforces this automatically.',
       ],
     },
     frontendImpact: {
@@ -714,12 +714,12 @@ export const ADMIN_HELP_CONTENT: Record<AdminHelpSectionKey, AdminHelpEntry> = {
   meta_channels: {
     key: 'meta_channels',
     title: 'Meta Messenger & Instagram DM Webhook',
-    subtitle: 'Receive and answer Facebook Messenger and Instagram messages through Deshi Gee’s AI Support Engine.',
+    subtitle: 'Receive and answer Facebook Messenger and Instagram messages through Desi Ghee’s AI Support Engine.',
     howToUse: {
       whatItDoes:
         'Verifies signed Meta webhooks on /api/channels/webhook so inbound Messenger and Instagram DMs route into the shared AI Support Engine and Admin Inbox.',
       whenToUse:
-        'Configure when you want customers messaging your Facebook Page or Instagram account to receive grounded Deshi Gee answers.',
+        'Configure when you want customers messaging your Facebook Page or Instagram account to receive grounded Desi Ghee answers.',
       steps: [
         'Copy your Meta App Secret (META_APP_SECRET) and create a random Verify Token (META_VERIFY_TOKEN) on the server.',
         'Optional: add META_PAGE_ACCESS_TOKEN for automated outbound replies.',
@@ -843,7 +843,7 @@ export const ADMIN_HELP_CONTENT: Record<AdminHelpSectionKey, AdminHelpEntry> = {
     subtitle: 'Choose exactly which business events notify Telegram, Discord, and WhatsApp — and how retries behave.',
     howToUse: {
       whatItDoes:
-        'Controls per-event activation and channel routing for all 10 Deshi Gee events, plus retry limits, exponential backoff timing, low-stock threshold, and owner email override.',
+        'Controls per-event activation and channel routing for all 10 Desi Ghee events, plus retry limits, exponential backoff timing, low-stock threshold, and owner email override.',
       whenToUse:
         'Adjust whenever you want to reduce alert noise, route a specific event to a channel, or change when low-stock alerts fire.',
       steps: [
@@ -961,7 +961,7 @@ export const ADMIN_HELP_CONTENT: Record<AdminHelpSectionKey, AdminHelpEntry> = {
     subtitle: 'Verify database, AI, notifications, payments, couriers, and storefront health in one place.',
     howToUse: {
       whatItDoes:
-        'Runs safe, honest server-side verification checks across every real backend subsystem in Deshi Gee — clearly reporting Success, Failed, or Not Configured along with what was tested and step-by-step troubleshooting guidance.',
+        'Runs safe, honest server-side verification checks across every real backend subsystem in Desi Ghee — clearly reporting Success, Failed, or Not Configured along with what was tested and step-by-step troubleshooting guidance.',
       whenToUse:
         'Run after initial deployment, after rotating any API key/secret, or whenever a feature behaves unexpectedly.',
       steps: [

@@ -61,7 +61,7 @@ export function getOptionalDailyCostCapUsd(): number | null {
 }
 
 export const OWNER_NOTIFICATION_CONFIG_TODOS = [
-  'OWNER_WEBHOOK_URL — Server webhook URL for instant Deshi Gee order & support alerts',
+  'OWNER_WEBHOOK_URL — Server webhook URL for instant Desi Ghee order & support alerts',
   'WHATSAPP_WEBHOOK_URL — Optional WhatsApp Business gateway webhook URL',
   'EMAIL_WEBHOOK_URL — Optional Email notification relay webhook URL',
   'GOOGLE_SHEETS_WEBHOOK_URL — Optional Google Apps Script webhook URL for order row sync',

@@ -263,7 +263,7 @@ export function ChatPanel({
               text: r.text,
               timestamp: createTimeLabel(),
               isAgentReply: true,
-              agentName: r.agentName || 'Deshi Gee Support',
+              agentName: r.agentName || 'Desi Ghee Support',
             });
           }
         }
@@ -525,11 +525,11 @@ export function ChatPanel({
       }
       return;
     }
-    if (scrollEndRef.current) {
+    if (container) {
       try {
-        scrollEndRef.current.scrollIntoView({ behavior: 'smooth' });
+        container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' });
       } catch {
-        scrollEndRef.current.scrollIntoView();
+        container.scrollTop = container.scrollHeight;
       }
     }
   }, [messages, awaitingReply, confirmingOrderMsgId, open, minimized]);
@@ -1175,14 +1175,20 @@ export function ChatPanel({
         );
       };
       ctrl.streamEnded = true;
-      kickTypingLoop();
-      // Safety net so throttled/backgrounded iframe RAF can never stall reply completion
-      typingSafetyTimer = setTimeout(() => {
-        if (ctrl.activeId === assistantId) {
-          ctrl.displayedCount = ctrl.graphemes.length;
-          finishTypingLoop();
-        }
-      }, Math.min(4500, Math.max(1200, ctrl.graphemes.length * 16)));
+      if (!metaDiagnostics?.streamedRealTokens) {
+        // Complete non-streamed/instant server replies immediately so the customer never waits on fake typewriter lag
+        ctrl.displayedCount = ctrl.graphemes.length;
+        finishTypingLoop();
+      } else {
+        kickTypingLoop();
+        // Safety net so throttled/backgrounded iframe RAF can never stall reply completion
+        typingSafetyTimer = setTimeout(() => {
+          if (ctrl.activeId === assistantId) {
+            ctrl.displayedCount = ctrl.graphemes.length;
+            finishTypingLoop();
+          }
+        }, Math.min(1200, Math.max(300, ctrl.graphemes.length * 6)));
+      }
       await typingDonePromise;
       if (typingSafetyTimer) {
         clearTimeout(typingSafetyTimer);
@@ -1654,7 +1660,7 @@ export function ChatPanel({
       role="dialog"
       aria-modal="true"
       aria-label={chatbotConfig.botName}
-      className="no-print fixed inset-0 z-[48] flex h-dvh flex-col bg-[var(--c-bg)] text-[var(--c-ink)] shadow-2xl sm:inset-auto sm:right-6 sm:bottom-6 sm:h-[620px] sm:max-h-[85dvh] sm:w-[400px] sm:overflow-hidden sm:rounded-2xl sm:border sm:border-[rgb(var(--c-tint)/0.18)]"
+      className="no-print isolate fixed inset-0 z-[55] flex h-dvh flex-col bg-[#ffffff] text-[var(--c-ink)] shadow-2xl sm:inset-auto sm:right-6 sm:bottom-6 sm:h-[620px] sm:max-h-[85dvh] sm:w-[400px] sm:overflow-clip sm:rounded-2xl sm:border sm:border-[rgb(var(--c-tint)/0.18)]"
     >
       {/* Header */}
       <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[rgba(250,247,242,0.12)] bg-[#1E1710] px-4 py-3 text-[#FAF7F2]">
@@ -1680,8 +1686,8 @@ export function ChatPanel({
                     ? 'রক্ষণাবেক্ষণ চলছে'
                     : 'Maintenance Mode'
                   : bn
-                    ? 'অনলাইন · Deshi Gee সাপোর্ট'
-                    : 'Online · Deshi Gee Support'}
+                    ? 'অনলাইন · Desi Ghee সাপোর্ট'
+                    : 'Online · Desi Ghee Support'}
               </span>
             </p>
           </div>
@@ -1728,7 +1734,7 @@ export function ChatPanel({
       <div
         ref={scrollContainerRef}
         aria-live="polite"
-        className="flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4"
+        className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain bg-[#ffffff] px-4 py-4"
       >
         <div className="rounded-2xl border border-[rgb(var(--c-tint)/0.1)] bg-[var(--c-surface)]/70 p-3.5 text-xs leading-relaxed text-[var(--c-ink)]">
           <p>{welcomeMessage}</p>
@@ -1848,8 +1854,8 @@ export function ChatPanel({
             <Headset className="h-3.5 w-3.5 shrink-0 text-emerald-800" />
             <span className="truncate">
               {bn
-                ? `মানব প্রতিনিধি (${assignedAgentName || 'Deshi Gee Support'}) সাপোর্ট দিচ্ছেন · AI বিরতিতে`
-                : `Human agent (${assignedAgentName || 'Deshi Gee Support'}) active · AI paused`}
+                ? `মানব প্রতিনিধি (${assignedAgentName || 'Desi Ghee Support'}) সাপোর্ট দিচ্ছেন · AI বিরতিতে`
+                : `Human agent (${assignedAgentName || 'Desi Ghee Support'}) active · AI paused`}
             </span>
           </div>
           {activeTicketId && (

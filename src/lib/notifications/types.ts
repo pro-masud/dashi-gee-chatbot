@@ -313,32 +313,32 @@ export const DEFAULT_EVENT_TEMPLATES: Record<
     titleTemplate: 'New Order Received — {{order_id}}',
     bodyTemplate:
       '{{customer_name}} placed an order for {{items_summary}} ({{order_total}} · {{payment_method}}) to {{delivery_location}}.',
-    emailSubjectTemplate: '[Deshi Gee] New Order {{order_id}} — {{order_total}}',
+    emailSubjectTemplate: '[Desi Ghee] New Order {{order_id}} — {{order_total}}',
     whatsappMessageTemplate:
-      'Assalamu Alaikum {{customer_name}}, your Deshi Gee order {{order_id}} ({{items_summary}}, Total {{order_total}}) has been received. Status: {{order_status}}.',
+      'Assalamu Alaikum {{customer_name}}, your Desi Ghee order {{order_id}} ({{items_summary}}, Total {{order_total}}) has been received. Status: {{order_status}}.',
     recipientScope: 'both',
   },
   ORDER_UPDATED: {
     titleTemplate: 'Order {{order_id}} Updated — {{order_status}}',
     bodyTemplate: '{{customer_name}} · Order {{order_id}} is now {{order_status}}. {{summary}}',
-    emailSubjectTemplate: '[Deshi Gee] Order {{order_id}} is now {{order_status}}',
+    emailSubjectTemplate: '[Desi Ghee] Order {{order_id}} is now {{order_status}}',
     whatsappMessageTemplate:
-      'Deshi Gee Update: Hello {{customer_name}}, your order {{order_id}} status is now {{order_status}}. {{summary}}',
+      'Desi Ghee Update: Hello {{customer_name}}, your order {{order_id}} status is now {{order_status}}. {{summary}}',
     recipientScope: 'both',
   },
   ORDER_CANCELLED: {
     titleTemplate: 'Order Cancelled — {{order_id}}',
     bodyTemplate: 'Order {{order_id}} ({{customer_name}}, {{order_total}}) was cancelled. {{summary}}',
-    emailSubjectTemplate: '[Deshi Gee] Order {{order_id}} Cancelled',
+    emailSubjectTemplate: '[Desi Ghee] Order {{order_id}} Cancelled',
     whatsappMessageTemplate:
-      'Deshi Gee Update: Your order {{order_id}} has been cancelled. {{summary}}',
+      'Desi Ghee Update: Your order {{order_id}} has been cancelled. {{summary}}',
     recipientScope: 'both',
   },
   PAYMENT_SUCCESS: {
     titleTemplate: 'Payment Verified — {{order_id}} ({{order_total}})',
     bodyTemplate:
       '{{payment_method}} payment of {{order_total}} verified for {{customer_name}} (Order {{order_id}}). {{summary}}',
-    emailSubjectTemplate: '[Deshi Gee] Payment Verified for {{order_id}}',
+    emailSubjectTemplate: '[Desi Ghee] Payment Verified for {{order_id}}',
     whatsappMessageTemplate:
       'Payment received! Your {{payment_method}} payment of {{order_total}} for order {{order_id}} is verified.',
     recipientScope: 'admin',
@@ -347,7 +347,7 @@ export const DEFAULT_EVENT_TEMPLATES: Record<
     titleTemplate: 'Payment Failed — {{order_id}}',
     bodyTemplate:
       '{{payment_method}} payment ({{order_total}}) failed for {{customer_name}} (Order {{order_id}}). {{summary}}',
-    emailSubjectTemplate: '[Deshi Gee] Payment Failed — Order {{order_id}}',
+    emailSubjectTemplate: '[Desi Ghee] Payment Failed — Order {{order_id}}',
     whatsappMessageTemplate:
       'Payment could not be completed for order {{order_id}}. Please reply if you need assistance.',
     recipientScope: 'admin',
@@ -355,36 +355,36 @@ export const DEFAULT_EVENT_TEMPLATES: Record<
   SUPPORT_REQUESTED: {
     titleTemplate: 'Support Escalation — {{ticket_id}} ({{priority}})',
     bodyTemplate: '{{customer_name}} needs human support. {{summary}}',
-    emailSubjectTemplate: '[Deshi Gee Support] Ticket {{ticket_id}} ({{priority}})',
+    emailSubjectTemplate: '[Desi Ghee Support] Ticket {{ticket_id}} ({{priority}})',
     whatsappMessageTemplate:
-      'Your Deshi Gee support request {{ticket_id}} has been assigned to a team member.',
+      'Your Desi Ghee support request {{ticket_id}} has been assigned to a team member.',
     recipientScope: 'admin',
   },
   CUSTOMER_MESSAGE_RECEIVED: {
     titleTemplate: 'Inbound Customer Message — {{customer_name}}',
     bodyTemplate: '{{summary}}',
-    emailSubjectTemplate: '[Deshi Gee] New Customer Message from {{customer_name}}',
+    emailSubjectTemplate: '[Desi Ghee] New Customer Message from {{customer_name}}',
     whatsappMessageTemplate: '{{summary}}',
     recipientScope: 'admin',
   },
   LOW_STOCK: {
     titleTemplate: 'Low Inventory Alert — {{variant_weight}} ({{remaining_stock}} left)',
     bodyTemplate: 'Jar size {{variant_weight}} has only {{remaining_stock}} unit(s) remaining. {{summary}}',
-    emailSubjectTemplate: '[Deshi Gee Inventory] Low Stock on {{variant_weight}}',
+    emailSubjectTemplate: '[Desi Ghee Inventory] Low Stock on {{variant_weight}}',
     whatsappMessageTemplate: 'Low stock alert: {{variant_weight}} has {{remaining_stock}} jar(s) left.',
     recipientScope: 'admin',
   },
   DAILY_SUMMARY: {
-    titleTemplate: 'Deshi Gee Daily Operations Summary',
+    titleTemplate: 'Desi Ghee Daily Operations Summary',
     bodyTemplate: '{{summary}}',
-    emailSubjectTemplate: '[Deshi Gee] Daily Operations Summary',
+    emailSubjectTemplate: '[Desi Ghee] Daily Operations Summary',
     whatsappMessageTemplate: 'Daily Summary: {{summary}}',
     recipientScope: 'admin',
   },
   SYSTEM_ERROR: {
     titleTemplate: 'System Alert — {{error_code}}',
     bodyTemplate: '{{summary}}',
-    emailSubjectTemplate: '[Deshi Gee System Alert] {{error_code}}',
+    emailSubjectTemplate: '[Desi Ghee System Alert] {{error_code}}',
     whatsappMessageTemplate: 'System Alert: {{summary}}',
     recipientScope: 'admin',
   },
@@ -473,7 +473,7 @@ export const SAMPLE_EVENT_PAYLOADS: Record<BusinessEventType, BusinessEventPaylo
   SYSTEM_ERROR: {
     type: 'SYSTEM_ERROR',
     errorCode: 'DIAGNOSTIC_TEST',
-    summary: 'Test alert triggered from Deshi Gee Admin Dashboard.',
+    summary: 'Test alert triggered from Desi Ghee Admin Dashboard.',
   },
 };
 

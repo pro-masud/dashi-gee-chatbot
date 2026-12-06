@@ -64,6 +64,22 @@ export function clearChatbotBrainMemoryForTests(): void {
   }
 }
 
+export function seedEmptyBrainMemoryCache(sessionId: string): void {
+  if (isTestProcessRuntime()) return;
+  const cleanId = String(sessionId || '').trim().slice(0, 64);
+  if (!/^[a-zA-Z0-9_-]{4,64}$/.test(cleanId)) return;
+  if (!memoryMap.has(cleanId)) {
+    if (memoryMap.size > 1500) {
+      const oldest = memoryMap.keys().next().value;
+      if (oldest) memoryMap.delete(oldest);
+    }
+    memoryMap.set(cleanId, {
+      value: createEmptyBrainMemory(cleanId),
+      expiresAt: Date.now() + MEMORY_CACHE_TTL_MS,
+    });
+  }
+}
+
 export async function getSessionBrainMemory(sessionId: string): Promise<ChatBrainMemory | null> {
   const cleanId = String(sessionId || '').trim().slice(0, 64);
   if (!/^[a-zA-Z0-9_-]{4,64}$/.test(cleanId)) return null;

@@ -38,7 +38,7 @@ export async function POST(request: Request) {
   const orderNumber = String(body.orderNumber || '').trim().toUpperCase();
   if (!/^DG-[0-9]{4,8}$/.test(orderNumber)) {
     return NextResponse.json(
-      { ok: false, error: 'Valid Deshi Gee orderNumber (e.g. DG-10421) is required.' },
+      { ok: false, error: 'Valid Desi Ghee orderNumber (e.g. DG-10421) is required.' },
       { status: 400, headers: NO_STORE }
     );
   }

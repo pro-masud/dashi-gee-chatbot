@@ -67,7 +67,7 @@ export async function dispatchOrderNotificationsServerSide(
   const customerName = String(payload.customerName || 'Customer').trim();
   const phone = String(payload.phone || '').trim();
   const totalBdt = Number(payload.totalBdt || 0);
-  const itemsSummary = String(payload.itemsSummary || 'Deshi Gee Pure Cow Ghee').trim();
+  const itemsSummary = String(payload.itemsSummary || 'Desi Ghee Pure Cow Ghee').trim();
 
   const webhookTargets = [
     { channel: 'owner_webhook', url: process.env.OWNER_WEBHOOK_URL },
@@ -159,7 +159,7 @@ export async function dispatchOrderNotificationsServerSide(
   );
 
   if (canDirectSms) {
-    const smsBody = `Deshi Gee: Dhonnobad ${customerName}! Apnar order ${orderNumber} (${itemsSummary}, Total ৳${totalBdt}) receive kora hoyeche. Track: ${(process.env.NEXT_PUBLIC_SITE_URL || '').replace(/\/+$/, '')}/track?order=${encodeURIComponent(orderNumber)}`;
+    const smsBody = `Desi Ghee: Dhonnobad ${customerName}! Apnar order ${orderNumber} (${itemsSummary}, Total ৳${totalBdt}) receive kora hoyeche. Track: ${(process.env.NEXT_PUBLIC_SITE_URL || '').replace(/\/+$/, '')}/track?order=${encodeURIComponent(orderNumber)}`;
     tasks.push(sendDirectSms({ toPhone: phone, message: smsBody, orderNumber }));
   }
 
@@ -167,7 +167,7 @@ export async function dispatchOrderNotificationsServerSide(
     tasks.push(
       sendDirectEmail({
         toEmail: ownerEmail,
-        subject: `New Deshi Gee Order ${orderNumber} — ৳${totalBdt}`,
+        subject: `New Desi Ghee Order ${orderNumber} — ৳${totalBdt}`,
         text: [
           `Order Number: ${orderNumber}`,
           `Customer: ${customerName}`,

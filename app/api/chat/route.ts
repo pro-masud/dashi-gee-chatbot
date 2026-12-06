@@ -55,6 +55,7 @@ import {
   isTypedConfirmationOnly,
   loadSessionAndDraft,
   saveSessionAndDraft,
+  setHotSessionCache,
 } from '../../../src/lib/chatbot/sessionStore';
 import {
   buildStoreFactsSnapshot,
@@ -149,7 +150,7 @@ function buildContactActions(
     const msg = encodeURIComponent(
       replyLang === 'bn'
         ? 'আসসালামু আলাইকুম, দেশী ঘি সম্পর্কে সহায়তা চাই।'
-        : 'Hello, I would like assistance with Deshi Gee.'
+        : 'Hello, I would like assistance with Desi Ghee.'
     );
     actions.push({
       type: 'whatsapp',
@@ -527,7 +528,7 @@ export async function POST(request: Request) {
   } = langResolution;
 
   if (mode === 'published' && sessionState.session?.aiPaused) {
-    const agentLabel = sessionState.session.assignedAgentName || 'Deshi Gee Support';
+    const agentLabel = sessionState.session.assignedAgentName || 'Desi Ghee Support';
     const ticketRef = sessionState.session.activeTicketId
       ? ` (${sessionState.session.activeTicketId})`
       : '';
@@ -659,7 +660,7 @@ export async function POST(request: Request) {
         ? 'নিরাপত্তার স্বার্থে কখনোই আপনার bKash/Nagad PIN, OTP, কার্ড নম্বর বা পাসওয়ার্ড এখানে শেয়ার করবেন না। পেমেন্ট যাচাইয়ের জন্য শুধু Transaction ID দিন অথবা সাপোর্টে যোগাযোগ করুন।'
         : 'For your security, please never share your bKash/Nagad PIN, OTP, card number, or password here. Only a Transaction ID (TxnID) is needed for bKash/Nagad orders.';
 
-    const logId = await createServerChatLog({
+    const shieldLogTask = createServerChatLog({
       sessionId,
       channel,
       lang: detectedInputLang,
@@ -680,6 +681,14 @@ export async function POST(request: Request) {
       model: 'security-guard',
       confidence: 1,
     });
+    let logId = `log_${Date.now()}`;
+    if (isTestMode) {
+      logId = await shieldLogTask;
+    } else {
+      await scheduleAfterResponse(async () => {
+        await shieldLogTask.catch(() => {});
+      });
+    }
     return ndjsonReply(
       {
         text: shieldReply,
@@ -698,10 +707,10 @@ export async function POST(request: Request) {
   if (detectPromptInjection(lastUserMessage)) {
     const injectionReply =
       replyLang === 'bn'
-        ? 'দুঃখিত, আমি শুধু Deshi Gee এবং আমাদের খাঁটি পাবনার ঘি নিয়ে সাহায্য করতে পারি। দাম, সাইজ অথবা অর্ডার নিয়ে কিছু জানতে চান?'
-        : 'Sorry, I can only assist with Deshi Gee — our Pabna cow ghee, prices, delivery, and customer support. How can I help you today?';
+        ? 'দুঃখিত, আমি শুধু Desi Ghee এবং আমাদের খাঁটি পাবনার ঘি নিয়ে সাহায্য করতে পারি। দাম, সাইজ অথবা অর্ডার নিয়ে কিছু জানতে চান?'
+        : 'Sorry, I can only assist with Desi Ghee — our Pabna cow ghee, prices, delivery, and customer support. How can I help you today?';
 
-    const logId = await createServerChatLog({
+    const injLogTask = createServerChatLog({
       sessionId,
       channel,
       lang: detectedInputLang,
@@ -722,6 +731,14 @@ export async function POST(request: Request) {
       model: 'security-guard',
       confidence: 1,
     });
+    let logId = `log_${Date.now()}`;
+    if (isTestMode) {
+      logId = await injLogTask;
+    } else {
+      await scheduleAfterResponse(async () => {
+        await injLogTask.catch(() => {});
+      });
+    }
     return ndjsonReply(
       {
         text: injectionReply,
@@ -755,7 +772,8 @@ export async function POST(request: Request) {
       channel,
     });
 
-    const [logId] = await Promise.all([
+    setHotSessionCache(sessionToSave.sessionId, sessionToSave, sessionState.draft);
+    const guardTasks = Promise.all([
       createServerChatLog({
         sessionId,
         channel,
@@ -779,6 +797,15 @@ export async function POST(request: Request) {
       }),
       saveSessionAndDraft({ session: sessionToSave, draft: sessionState.draft }),
     ]);
+    let logId = `log_${Date.now()}`;
+    if (isTestMode) {
+      const [savedLogId] = await guardTasks;
+      logId = savedLogId;
+    } else {
+      await scheduleAfterResponse(async () => {
+        await guardTasks.catch(() => {});
+      });
+    }
 
     return ndjsonReply(
       {
@@ -819,8 +846,8 @@ export async function POST(request: Request) {
   if (domainCheck.category === 'disallowed_off_topic') {
     const domainReply =
       replyLang === 'bn'
-        ? 'দুঃখিত, আমি শুধু Deshi Gee এবং আমাদের পণ্য নিয়ে সাহায্য করতে পারি। দাম, সাইজ অথবা অর্ডার নিয়ে কিছু জানতে চান?'
-        : 'Sorry, I can only help with Deshi Gee, our product, and customer support. Would you like to know about our ghee or ordering process?';
+        ? 'দুঃখিত, আমি শুধু Desi Ghee এবং আমাদের পণ্য নিয়ে সাহায্য করতে পারি। দাম, সাইজ অথবা অর্ডার নিয়ে কিছু জানতে চান?'
+        : 'Sorry, I can only help with Desi Ghee, our product, and customer support. Would you like to know about our ghee or ordering process?';
 
     const sessionToSave = buildInitialSessionDoc(sessionId, sessionState.session, {
       replyLang,
@@ -831,7 +858,8 @@ export async function POST(request: Request) {
       channel,
     });
 
-    const [logId] = await Promise.all([
+    setHotSessionCache(sessionToSave.sessionId, sessionToSave, sessionState.draft);
+    const domainTasks = Promise.all([
       createServerChatLog({
         sessionId,
         channel,
@@ -855,6 +883,15 @@ export async function POST(request: Request) {
       }),
       saveSessionAndDraft({ session: sessionToSave, draft: sessionState.draft }),
     ]);
+    let logId = `log_${Date.now()}`;
+    if (isTestMode) {
+      const [savedLogId] = await domainTasks;
+      logId = savedLogId;
+    } else {
+      await scheduleAfterResponse(async () => {
+        await domainTasks.catch(() => {});
+      });
+    }
 
     return ndjsonReply(
       {
@@ -870,7 +907,7 @@ export async function POST(request: Request) {
     );
   }
 
-  // Prepare sanitized last user prompt (if mixed_question, ONLY Deshi Gee clauses go to Gemini/RAG)
+  // Prepare sanitized last user prompt (if mixed_question, ONLY Desi Ghee clauses go to Gemini/RAG)
   const effectiveMessages = messages.map((m, idx) =>
     idx === messages.length - 1 && m.role === 'user'
       ? { ...m, text: domainCheck.filteredPromptForGemini }
@@ -1854,8 +1891,8 @@ export async function POST(request: Request) {
               await executeToolIdempotently('get_business_contact', {});
               finalReply =
                 replyLang === 'bn'
-                  ? 'দুঃখিত, নিরাপত্তার কারণে এই অনুরোধটির উত্তর দেওয়া যাচ্ছে না। Deshi Gee সম্পর্কে জানতে অনুগ্রহ করে সরাসরি ফোন বা WhatsApp-এ যোগাযোগ করুন।'
-                  : 'Sorry, I cannot answer that request due to safety policies. Please contact our support team via Phone or WhatsApp for Deshi Gee help.';
+                  ? 'দুঃখিত, নিরাপত্তার কারণে এই অনুরোধটির উত্তর দেওয়া যাচ্ছে না। Desi Ghee সম্পর্কে জানতে অনুগ্রহ করে সরাসরি ফোন বা WhatsApp-এ যোগাযোগ করুন।'
+                  : 'Sorry, I cannot answer that request due to safety policies. Please contact our support team via Phone or WhatsApp for Desi Ghee help.';
             } else if (!passRes.text) {
               const safeFallback = await runValidatedFallback('empty_stream_fallback', false);
               activePath = 'fallback';
@@ -2209,7 +2246,7 @@ export async function POST(request: Request) {
         maxOutputTokens: CHATBOT_BUILD_CONFIG.GEMINI_RETRY_MAX_OUTPUT_TOKENS,
         lowThinkingMode: true,
         correctiveHint:
-          'Provide a concise, complete final answer to the customer right now using only verified Deshi Gee facts.',
+          'Provide a concise, complete final answer to the customer right now using only verified Desi Ghee facts.',
       });
     }
 
@@ -2220,8 +2257,8 @@ export async function POST(request: Request) {
       await executeToolIdempotently('get_business_contact', {});
       finalReply =
         replyLang === 'bn'
-          ? 'দুঃখিত, নিরাপত্তার কারণে এই অনুরোধটির উত্তর দেওয়া যাচ্ছে না। Deshi Gee সম্পর্কে জানতে অনুগ্রহ করে সরাসরি ফোন বা WhatsApp-এ যোগাযোগ করুন।'
-          : 'Sorry, I cannot answer that request due to safety policies. Please contact our support team via Phone or WhatsApp for Deshi Gee help.';
+          ? 'দুঃখিত, নিরাপত্তার কারণে এই অনুরোধটির উত্তর দেওয়া যাচ্ছে না। Desi Ghee সম্পর্কে জানতে অনুগ্রহ করে সরাসরি ফোন বা WhatsApp-এ যোগাযোগ করুন।'
+          : 'Sorry, I cannot answer that request due to safety policies. Please contact our support team via Phone or WhatsApp for Desi Ghee help.';
     } else if (!passResult.text) {
       isError = true;
       isUnanswered = true;

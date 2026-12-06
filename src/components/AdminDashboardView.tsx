@@ -1007,7 +1007,7 @@ export function AdminDashboardView({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `deshi-gee-orders-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `desi-ghee-$1-${new Date().toISOString().slice(0, 10)}.csv`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -1178,7 +1178,7 @@ export function AdminDashboardView({
               ? 'PostgreSQL Setup Required'
               : needsFirstSetup
                 ? 'Create Owner Account'
-                : 'Deshi Gee Admin Login'}
+                : 'Desi Ghee Admin Login'}
           </h1>
 
           {dbMissing ? (
@@ -1322,7 +1322,7 @@ export function AdminDashboardView({
                     required
                     value={loginEmail}
                     onChange={(e) => setLoginEmail(e.target.value)}
-                    placeholder="admin@deshigee.com"
+                    placeholder="$1@desighee.com"
                     autoComplete="email"
                     className="mt-1 w-full rounded-lg border border-[rgba(30,23,16,0.18)] bg-white px-3.5 py-2.5 text-sm text-[#1E1710] outline-none focus:border-[#B47B2B]"
                   />
@@ -1508,7 +1508,7 @@ export function AdminDashboardView({
           </span>
           <div className="min-w-0">
             <p className="font-display truncate text-[15px] font-semibold leading-tight">
-              Deshi Gee
+              Desi Ghee
             </p>
             <p className="text-[10px] uppercase tracking-[0.14em] text-[#E5B25D]/80">
               Operations console
@@ -1538,7 +1538,7 @@ export function AdminDashboardView({
                 <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#B47B2B] font-display text-sm font-semibold text-[#FFFDF9]">
                   DG
                 </span>
-                <p className="font-display text-[15px] font-semibold">Deshi Gee Admin</p>
+                <p className="font-display text-[15px] font-semibold">Desi Ghee Admin</p>
               </div>
               <button
                 type="button"
@@ -2040,7 +2040,7 @@ export function AdminDashboardView({
                       type="button"
                       onClick={() => {
                         const html = buildOrderDocument(kind, selectedOrder, {
-                          name: 'Deshi Gee',
+                          name: 'Desi Ghee',
                           phone: settings.supportPhone || '',
                           address: settings.businessAddress || '',
                         });

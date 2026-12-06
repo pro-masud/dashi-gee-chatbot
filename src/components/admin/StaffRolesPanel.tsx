@@ -229,7 +229,7 @@ export function StaffRolesPanel({ getIdToken }: { getIdToken: () => Promise<stri
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 autoComplete="off"
-                placeholder="staff@deshigee.com"
+                placeholder="$1@desighee.com"
                 className="mt-1 w-full rounded-lg border border-[rgba(30,23,16,0.16)] bg-white px-3 py-2 text-base sm:text-sm"
               />
             </label>

@@ -241,7 +241,7 @@ export async function POST(request: Request) {
                 'Webhook URL was not a valid https://discord.com/api/webhooks/... URL.',
               ],
         troubleshootingSteps: res.ok
-          ? [`Confirm the formatted Deshi Gee embed card appeared in #${channelKey}.`]
+          ? [`Confirm the formatted Desi Ghee embed card appeared in #${channelKey}.`]
           : [
               'Open Discord Channel Settings → Integrations → Webhooks → Copy Webhook URL.',
               'Save the URL in server env DISCORD_WEBHOOK_* or DISCORD_WEBHOOK_URL and redeploy.',
@@ -714,8 +714,8 @@ export async function POST(request: Request) {
         admin.email;
       const sendRes = await sendDirectEmail({
         toEmail: targetEmail,
-        subject: '[Deshi Gee] Admin Diagnostic Test Email',
-        text: `This is a live diagnostic email triggered from the Deshi Gee Admin Console at ${nowIso}. Resend email delivery is working properly.`,
+        subject: '[Desi Ghee] Admin Diagnostic Test Email',
+        text: `This is a live diagnostic email triggered from the Desi Ghee Admin Console at ${nowIso}. Resend email delivery is working properly.`,
       });
       const ok = sendRes.status === 'sent';
       return NextResponse.json(

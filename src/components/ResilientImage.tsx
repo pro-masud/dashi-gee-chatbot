@@ -15,7 +15,7 @@ export function ResilientImage({
   src,
   alt,
   className = '',
-  fallbackTitle = 'Deshi Gee',
+  fallbackTitle = 'Desi Ghee',
   priority = false,
 }: ResilientImageProps) {
   const [failed, setFailed] = useState(false);

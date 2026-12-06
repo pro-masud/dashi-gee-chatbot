@@ -102,7 +102,7 @@ export function CustomersPanel({ getIdToken }: { getIdToken: () => Promise<strin
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `deshi-gee-customers-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `desi-ghee-$1-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };

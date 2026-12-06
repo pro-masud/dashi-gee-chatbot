@@ -561,7 +561,7 @@ export async function POST(request: Request) {
     district: zoneCheck.canonicalDistrict,
     area: payload.area,
     address: payload.address,
-    note: (payload.note || 'Confirmed via Deshi Gee AI Assistant').slice(0, 240),
+    note: (payload.note || 'Confirmed via Desi Ghee AI Assistant').slice(0, 240),
     deliveryZone: zoneCheck.deliveryZone,
     weight: livePricing.primaryWeight,
     qty: livePricing.totalQty,

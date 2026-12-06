@@ -42,6 +42,15 @@ export async function GET() {
       const settings: StoreSettingsDoc = settingsSnap.exists
         ? { ...DEFAULT_STORE_SETTINGS, ...(settingsSnap.data() as Partial<StoreSettingsDoc>) }
         : DEFAULT_STORE_SETTINGS;
+      if (
+        typeof settings.productNameEn === 'string' &&
+        /\b(?:deshi\s+gee|desi\s+ghe)\b/i.test(settings.productNameEn)
+      ) {
+        settings.productNameEn = settings.productNameEn.replace(
+          /\b(?:Deshi\s+Gee|Desi\s+Ghe)\b/gi,
+          'Desi Ghee'
+        );
+      }
 
       const reviews: ReviewRecord[] = reviewsSnap.docs.map((d) => ({
         id: d.id,

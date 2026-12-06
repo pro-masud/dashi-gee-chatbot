@@ -321,7 +321,7 @@ export function identifyAbandonedDraftCandidates(params: {
     ]
       .filter(Boolean)
       .join(', ');
-    const weightLabel = qtySummary || (d.weight ? `${d.qty || 1}x ${d.weight}` : 'Deshi Gee Jar');
+    const weightLabel = qtySummary || (d.weight ? `${d.qty || 1}x ${d.weight}` : 'Desi Ghee Jar');
     const name = (d.customerName || '').trim() || 'Customer';
 
     out.push({
@@ -332,7 +332,7 @@ export function identifyAbandonedDraftCandidates(params: {
       weightLabel,
       idleMinutes: Math.max(1, Math.round(idleMs / 60000)),
       recoveryMessageBn: `আসসালামু আলাইকুম ${name}, আপনার ${weightLabel} পাবনার বিলোনার খাঁটি দেশী ঘি-এর অর্ডার ড্রাফটটি এখনো অপেক্ষমাণ আছে। চাইলে ওয়েবসাইটে ফিরে এসে অর্ডার কনফার্ম করতে পারেন।`,
-      recoveryMessageEn: `Hello ${name}, your Deshi Gee (${weightLabel}) jar order draft is still saved if you would like to complete checkout whenever convenient.`,
+      recoveryMessageEn: `Hello ${name}, your Desi Ghee (${weightLabel}) jar order draft is still saved if you would like to complete checkout whenever convenient.`,
     });
   }
   return out;
@@ -366,7 +366,7 @@ export function generateAgentAssistSuggestion(params: {
       case 'refund_return':
         return `আসসালামু আলাইকুম ${name}, আপনার অর্ডার${orderRef}-এর রিটার্ন/রিফান্ড অনুরোধটি সাপোর্ট টিম পর্যালোচনা করছে। যাচাই সম্পন্ন হওয়ার পর ${slaLabel} আপনাকে নিশ্চিত করা হবে।`;
       default:
-        return `আসসালামু আলাইকুম ${name}, আমি Deshi Gee সাপোর্ট টিম থেকে বলছি। আপনার অনুরোধ${orderRef} আমরা গুরুত্বসহকারে দেখছি এবং ${slaLabel} সহায়তা করব। প্রয়োজনে সরাসরি ${settings.supportPhone}-এও কল করতে পারেন।`;
+        return `আসসালামু আলাইকুম ${name}, আমি Desi Ghee সাপোর্ট টিম থেকে বলছি। আপনার অনুরোধ${orderRef} আমরা গুরুত্বসহকারে দেখছি এবং ${slaLabel} সহায়তা করব। প্রয়োজনে সরাসরি ${settings.supportPhone}-এও কল করতে পারেন।`;
     }
   }
 
@@ -380,7 +380,7 @@ export function generateAgentAssistSuggestion(params: {
     case 'refund_return':
       return `Hello ${name}, our support team is reviewing your return request for order${orderRef} against our store policy and will follow up ${slaLabel}.`;
     default:
-      return `Hello ${name}, thank you for contacting Deshi Gee Support regarding your request${orderRef}. A team member is reviewing your details and will assist you ${slaLabel}.`;
+      return `Hello ${name}, thank you for contacting Desi Ghee Support regarding your request${orderRef}. A team member is reviewing your details and will assist you ${slaLabel}.`;
   }
 }
 
@@ -436,6 +436,8 @@ export function computePhase5AttributionAnalytics(params: {
     (o) =>
       o.status !== 'cancelled' &&
       (Boolean(o.attributedSessionId) ||
+        String(o.note || '').toLowerCase().includes('desi ghee ai assistant') ||
+        String(o.note || '').toLowerCase().includes('desi ghe ai assistant') ||
         String(o.note || '').toLowerCase().includes('deshi gee ai assistant') ||
         Boolean(o.sourceChannel))
   );

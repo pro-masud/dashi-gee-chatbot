@@ -362,10 +362,10 @@ export function EmbeddedOrderSection({
                 src={FRESH_IMAGES.checkoutJar}
                 alt={
                   bn
-                    ? 'Deshi Gee সিল করা খাঁটি গাওয়া ঘির কাচের জার'
-                    : 'Sealed glass jar of Deshi Gee pure golden cow ghee'
+                    ? 'Desi Ghee সিল করা খাঁটি গাওয়া ঘির কাচের জার'
+                    : 'Sealed glass jar of Desi Ghee pure golden cow ghee'
                 }
-                fallbackTitle="Deshi Gee"
+                fallbackTitle="Desi Ghee"
                 className="aspect-[4/3] w-full object-cover"
               />
             </div>
@@ -374,7 +374,7 @@ export function EmbeddedOrderSection({
               <div className="space-y-3 text-[15px]">
                 <div className="flex items-center justify-between gap-4 border-b border-dashed border-[#E7E3D3] pb-3">
                   <span className="text-[#56645A]">
-                    {bn ? 'Deshi Gee খাঁটি গাওয়া ঘি' : 'Deshi Gee Pure Cow Ghee'} (
+                    {bn ? 'Desi Ghee খাঁটি গাওয়া ঘি' : 'Desi Ghee Pure Cow Ghee'} (
                     {bn ? selectedOption.labelBn : selectedOption.labelEn}) × {formatNum(qty)}
                   </span>
                   <span className="shrink-0 font-mono font-bold whitespace-nowrap text-[#14231A] tabular-nums">

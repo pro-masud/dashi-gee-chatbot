@@ -175,7 +175,7 @@ export function generateLiveFallbackReply(params: {
     const waText = encodeURIComponent(
       isBn
         ? 'আসসালামু আলাইকুম, দেশী ঘি সম্পর্কে সাহায্য চাই।'
-        : 'Hello, I would like assistance with Deshi Gee.'
+        : 'Hello, I would like assistance with Desi Ghee.'
     );
     pushAction(actions, {
       type: 'whatsapp',
@@ -313,7 +313,7 @@ export function generateLiveFallbackReply(params: {
       return {
         replyText: isBn
           ? `পাবনার খাঁটি দেশী গাওয়া ঘিয়ের বর্তমান ব্যাচের মূল্য ও ডেলিভারি চার্জ নির্ধারণের কাজ চলছে। চূড়ান্ত হওয়ার সাথে সাথেই অর্ডার গ্রহণ শুরু হবে। যেকোনো তথ্যের জন্য সরাসরি আমাদের সাথে যোগাযোগ করতে পারেন।`
-          : `Prices and availability for our authentic Pabna Deshi Ghee are currently being finalized. Please contact us via WhatsApp for any queries.`,
+          : `Prices and availability for our authentic Pabna Desi Ghee are currently being finalized. Please contact us via WhatsApp for any queries.`,
         intent: 'recommendation',
         actions,
         suggestedReplies: buildContextualSuggestedReplies('recommendation', replyLang, params.activeDraft),
@@ -343,7 +343,7 @@ export function generateLiveFallbackReply(params: {
     return {
       replyText: isBn
         ? `আপনার জন্য **${rec.recommendedWeight}** দেশী ঘিয়ের জার (৳${rec.priceBdt}, স্টকে ${rec.stockJars}টি) সবচেয়ে উপযুক্ত হবে। ${rec.reasonBn} ${freeNoteBn}`
-        : `I recommend the **${rec.recommendedWeight}** Deshi Gee jar (৳${rec.priceBdt}, ${rec.stockJars} in stock). ${rec.reasonEn} ${freeNoteEn}`,
+        : `I recommend the **${rec.recommendedWeight}** Desi Ghee jar (৳${rec.priceBdt}, ${rec.stockJars} in stock). ${rec.reasonEn} ${freeNoteEn}`,
       intent: 'recommendation',
       actions,
       productCards: cards,
@@ -369,8 +369,8 @@ export function generateLiveFallbackReply(params: {
     addWhatsAppAction();
     return {
       replyText: isBn
-        ? `আমার নাম **${botDisplayBn}**—আমি Deshi Gee-এর ভার্চুয়াল সাপোর্ট সহকারী। আমাদের পাবনার খাঁটি গাওয়া ঘিয়ের দাম, সাইজ, ডেলিভারি, ট্র্যাকিং বা অর্ডার নিয়ে আপনাকে সাহায্য করতে সবসময় আছি। কীভাবে সাহায্য করতে পারি?`
-        : `My name is **${rawBotName}**—I'm the Deshi Gee virtual support assistant. I can help you with our Pabna cow ghee prices, jar sizes, delivery charges, order tracking, or placing an order. How can I help you today?`,
+        ? `আমার নাম **${botDisplayBn}**—আমি Desi Ghee-এর ভার্চুয়াল সাপোর্ট সহকারী। আমাদের পাবনার খাঁটি গাওয়া ঘিয়ের দাম, সাইজ, ডেলিভারি, ট্র্যাকিং বা অর্ডার নিয়ে আপনাকে সাহায্য করতে সবসময় আছি। কীভাবে সাহায্য করতে পারি?`
+        : `My name is **${rawBotName}**—I'm the Desi Ghee virtual support assistant. I can help you with our Pabna cow ghee prices, jar sizes, delivery charges, order tracking, or placing an order. How can I help you today?`,
       intent: 'greeting',
       actions,
       suggestedReplies: buildContextualSuggestedReplies('greeting', replyLang, params.activeDraft),
@@ -394,8 +394,8 @@ export function generateLiveFallbackReply(params: {
       : 'Hello!';
     return {
       replyText: isBn
-        ? `${bnGreeting} আমি **${botDisplayBn}**, Deshi Gee-তে আপনাকে স্বাগতম। আমাদের পাবনার ঐতিহ্যবাহী কাঠের বিলোনার খাঁটি গাওয়া ঘিয়ের দাম, সাইজ, ডেলিভারি বা অর্ডার নিয়ে যেকোনো প্রশ্ন করতে পারেন। কীভাবে সাহায্য করতে পারি?`
-        : `${enGreeting} I'm **${rawBotName}**, welcome to Deshi Gee. I can help you with our Pabna bilona cow ghee prices, jar sizes, delivery charges, or placing an order. How can I assist you today?`,
+        ? `${bnGreeting} আমি **${botDisplayBn}**, Desi Ghee-তে আপনাকে স্বাগতম। আমাদের পাবনার ঐতিহ্যবাহী কাঠের বিলোনার খাঁটি গাওয়া ঘিয়ের দাম, সাইজ, ডেলিভারি বা অর্ডার নিয়ে যেকোনো প্রশ্ন করতে পারেন। কীভাবে সাহায্য করতে পারি?`
+        : `${enGreeting} I'm **${rawBotName}**, welcome to Desi Ghee. I can help you with our Pabna bilona cow ghee prices, jar sizes, delivery charges, or placing an order. How can I assist you today?`,
       intent: 'greeting',
       actions,
       suggestedReplies: buildContextualSuggestedReplies('greeting', replyLang, params.activeDraft),
@@ -413,8 +413,8 @@ export function generateLiveFallbackReply(params: {
     addWhatsAppAction();
     return {
       replyText: isBn
-        ? 'আপনাকেও অসংখ্য ধন্যবাদ! Deshi Gee-এর সাথে থাকার জন্য কৃতজ্ঞতা। যেকোনো সময় ঘি অর্ডার বা তথ্যের প্রয়োজনে এখানে মেসেজ দিন।'
-        : 'You are very welcome! Thank you for choosing Deshi Gee. Feel free to message anytime if you need help or want to place an order.',
+        ? 'আপনাকেও অসংখ্য ধন্যবাদ! Desi Ghee-এর সাথে থাকার জন্য কৃতজ্ঞতা। যেকোনো সময় ঘি অর্ডার বা তথ্যের প্রয়োজনে এখানে মেসেজ দিন।'
+        : 'You are very welcome! Thank you for choosing Desi Ghee. Feel free to message anytime if you need help or want to place an order.',
       intent: 'greeting',
       actions,
       suggestedReplies: buildContextualSuggestedReplies('default', replyLang, params.activeDraft),
@@ -605,7 +605,7 @@ export function generateLiveFallbackReply(params: {
       return {
         replyText: isBn
           ? `পাবনার ঐতিহ্যবাহী কাঠের বিলোনার খাঁটি গাওয়া ঘিয়ের বর্তমান ব্যাচের মূল্য ও ডেলিভারি চার্জ নির্ধারণের কাজ চলছে। চূড়ান্ত হওয়ার সাথে সাথেই ওয়েবসাইটে ও চ্যাটে প্রকাশ করা হবে। কোনো প্রশ্ন থাকলে সরাসরি আমাদের সাথে যোগাযোগ করতে পারেন।`
-          : `Prices and delivery charges for our authentic Pabna Deshi Ghee are currently being finalized by the owner. They will be updated shortly.`,
+          : `Prices and delivery charges for our authentic Pabna Desi Ghee are currently being finalized by the owner. They will be updated shortly.`,
         intent: 'pricing',
         actions,
         suggestedReplies: buildContextualSuggestedReplies('pricing', replyLang, params.activeDraft),
@@ -656,7 +656,7 @@ export function generateLiveFallbackReply(params: {
       return {
         replyText: isBn
           ? `আমাদের ৫০০ গ্রাম (500g) পারিবারিক সাইজের দেশী ঘিয়ের জারটির মূল্য ৳${facts.pricesBdt['500g']}। বর্তমান স্টকে ${facts.stockJars['500g']}টি জার উপলব্ধ আছে।${freeDeliveryLine(facts, true)}`
-          : `Our 500g Family Kitchen Deshi Gee jar is priced at ৳${facts.pricesBdt['500g']} (${facts.stockJars['500g']} jars in stock).${freeDeliveryLine(facts, false)}`,
+          : `Our 500g Family Kitchen Desi Ghee jar is priced at ৳${facts.pricesBdt['500g']} (${facts.stockJars['500g']} jars in stock).${freeDeliveryLine(facts, false)}`,
         intent: 'pricing',
         actions,
         productCards: cards,
@@ -668,7 +668,7 @@ export function generateLiveFallbackReply(params: {
       return {
         replyText: isBn
           ? `আমাদের ১ কেজি (1kg) দেশী ঘিয়ের জারটির মূল্য ৳${facts.pricesBdt['1kg']}। বর্তমান স্টকে ${facts.stockJars['1kg']}টি জার উপলব্ধ আছে।${freeDeliveryLine(facts, true)}`
-          : `Our 1kg Deshi Gee jar is priced at ৳${facts.pricesBdt['1kg']} (${facts.stockJars['1kg']} jars in stock).${freeDeliveryLine(facts, false)}`,
+          : `Our 1kg Desi Ghee jar is priced at ৳${facts.pricesBdt['1kg']} (${facts.stockJars['1kg']} jars in stock).${freeDeliveryLine(facts, false)}`,
         intent: 'pricing',
         actions,
         productCards: cards,
@@ -735,8 +735,8 @@ export function generateLiveFallbackReply(params: {
     const p1kgEn = facts.pricesBdt['1kg'] > 0 ? ` (৳${facts.pricesBdt['1kg']})` : '';
     return {
       replyText: isBn
-        ? `Deshi Gee ২টি এয়ারটাইট সিলযুক্ত জারে পাওয়া যায়:\n১. ৫০০ গ্রাম — নিয়মিত পারিবারিক সাইজ${p500Bn}\n২. ১ কেজি — বড় সাশ্রয়ী সাইজ${p1kgBn}\n\nসবগুলো জার পরিষ্কার অ্যাপোথেকারি বয়ামে সিল করা হয়। আপনি কোন সাইজটি নিতে চান?`
-        : `Deshi Gee is available in 2 sealed apothecary jar sizes:\n1. 500g — Family Kitchen Jar${p500En}\n2. 1kg — Household Reserve Jar${p1kgEn}\n\nEach jar is poured warm and sealed with an airtight tamper-evident closure.`,
+        ? `Desi Ghee ২টি এয়ারটাইট সিলযুক্ত জারে পাওয়া যায়:\n১. ৫০০ গ্রাম — নিয়মিত পারিবারিক সাইজ${p500Bn}\n২. ১ কেজি — বড় সাশ্রয়ী সাইজ${p1kgBn}\n\nসবগুলো জার পরিষ্কার অ্যাপোথেকারি বয়ামে সিল করা হয়। আপনি কোন সাইজটি নিতে চান?`
+        : `Desi Ghee is available in 2 sealed apothecary jar sizes:\n1. 500g — Family Kitchen Jar${p500En}\n2. 1kg — Household Reserve Jar${p1kgEn}\n\nEach jar is poured warm and sealed with an airtight tamper-evident closure.`,
       intent: 'pricing',
       actions,
       productCards: buildProductComparisonCards(settings, '500g'),
@@ -782,8 +782,8 @@ export function generateLiveFallbackReply(params: {
     const craftBatchEn = facts.activeBatch.batchCode ? ` (Batch ${facts.activeBatch.batchCode})` : '';
     return {
       replyText: isBn
-        ? `Deshi Gee তৈরি ও উপাদান সংক্রান্ত তথ্য${craftBatchBn}:\n• পাবনার গ্রাস-ফেড দেশী গরুর দুধ মাটির হাঁড়িতে দই পেতে কাঠের বিলোনায় মন্থন করে মাখন তোলা হয়।\n• মৃদু আঁচে জ্বাল দিয়ে তৈরি হয় প্রাকৃতিক দানাদার টেক্সচার ও ঐতিহ্যবাহী সুবাস।\n• ${noPreservativeClauseBn}`
-        : `Deshi Gee Craft & Ingredients${craftBatchEn}:\n• Single-origin Pabna grass-fed cow milk cultured overnight into whole curd in earthen clay pots and churned by traditional wooden bilona to separate cultured makkhan.\n• Slow-simmered for coarse granular (danadar) texture and rich aroma.\n• ${noPreservativeClauseEn}`,
+        ? `Desi Ghee তৈরি ও উপাদান সংক্রান্ত তথ্য${craftBatchBn}:\n• পাবনার গ্রাস-ফেড দেশী গরুর দুধ মাটির হাঁড়িতে দই পেতে কাঠের বিলোনায় মন্থন করে মাখন তোলা হয়।\n• মৃদু আঁচে জ্বাল দিয়ে তৈরি হয় প্রাকৃতিক দানাদার টেক্সচার ও ঐতিহ্যবাহী সুবাস।\n• ${noPreservativeClauseBn}`
+        : `Desi Ghee Craft & Ingredients${craftBatchEn}:\n• Single-origin Pabna grass-fed cow milk cultured overnight into whole curd in earthen clay pots and churned by traditional wooden bilona to separate cultured makkhan.\n• Slow-simmered for coarse granular (danadar) texture and rich aroma.\n• ${noPreservativeClauseEn}`,
       intent: 'product_question',
       actions,
       suggestedReplies: buildContextualSuggestedReplies('product_question', replyLang, params.activeDraft),
@@ -823,8 +823,8 @@ export function generateLiveFallbackReply(params: {
     }
     return {
       replyText: isBn
-        ? `Deshi Gee গরম ভাত, খিচুড়ি, পোলাও, হালুয়া, পরোটা ও দৈনন্দিন রান্নায় দারুণ সুবাস ও সমৃদ্ধ স্বাদ যোগ করে। ঐতিহ্যবাহী কাঠের বিলোনায় তৈরি হওয়ায় এর প্রাকৃতিক সোনালি রঙ ও দানাদার টেক্সচার পাওয়া যায়।`
-        : `Deshi Gee is ideal for warm rice, khichuri, polao, halua, paratha, and everyday cooking. Churned from cultured curd via traditional wooden bilona, it offers a rich natural aroma and granular texture.`,
+        ? `Desi Ghee গরম ভাত, খিচুড়ি, পোলাও, হালুয়া, পরোটা ও দৈনন্দিন রান্নায় দারুণ সুবাস ও সমৃদ্ধ স্বাদ যোগ করে। ঐতিহ্যবাহী কাঠের বিলোনায় তৈরি হওয়ায় এর প্রাকৃতিক সোনালি রঙ ও দানাদার টেক্সচার পাওয়া যায়।`
+        : `Desi Ghee is ideal for warm rice, khichuri, polao, halua, paratha, and everyday cooking. Churned from cultured curd via traditional wooden bilona, it offers a rich natural aroma and granular texture.`,
       intent: 'product_question',
       actions,
       suggestedReplies: buildContextualSuggestedReplies('product_question', replyLang, params.activeDraft),
@@ -1007,8 +1007,8 @@ export function generateLiveFallbackReply(params: {
     const emailLineEn = displayEmail ? `\nEmail: ${displayEmail}` : '';
     return {
       replyText: isBn
-        ? `দেশী ঘি (Deshi Gee) কাস্টমার সাপোর্ট:${phoneLine}${waLine}${emailLine}\nঅবস্থান: ${displayAddress}\n\nসরাসরি কথা বলতে নিচের বাটন ব্যবহার করুন।`
-        : `Deshi Gee Customer Support:${phoneLineEn}${waLineEn}${emailLineEn}\nLocation: ${displayAddress}`,
+        ? `দেশী ঘি (Desi Ghee) কাস্টমার সাপোর্ট:${phoneLine}${waLine}${emailLine}\nঅবস্থান: ${displayAddress}\n\nসরাসরি কথা বলতে নিচের বাটন ব্যবহার করুন।`
+        : `Desi Ghee Customer Support:${phoneLineEn}${waLineEn}${emailLineEn}\nLocation: ${displayAddress}`,
       intent: 'human_help',
       actions,
       suggestedReplies: buildContextualSuggestedReplies('default', replyLang, params.activeDraft),
@@ -1030,8 +1030,8 @@ export function generateLiveFallbackReply(params: {
         : '';
     return {
       replyText: isBn
-        ? `Deshi Gee-তে আমরা পাবনার চারণভূমির দেশী গরুর দুধে ঐতিহ্যবাহী কাঠের বিলোনার খাঁটি গাওয়া ঘি সরবরাহ করি:${priceInfoBn}\n\nসারা বাংলাদেশে ক্যাশ অন ডেলিভারিতে অর্ডার করতে পারবেন। কোন সাইজটি দেখতে বা অর্ডার করতে চান?`
-        : `Deshi Gee crafts single-origin Pabna grass-fed bilona cow ghee in sealed apothecary jars:${priceInfoEn}\n\nCash on Delivery is available across all 64 districts in Bangladesh. Which size would you like to explore or order?`,
+        ? `Desi Ghee-তে আমরা পাবনার চারণভূমির দেশী গরুর দুধে ঐতিহ্যবাহী কাঠের বিলোনার খাঁটি গাওয়া ঘি সরবরাহ করি:${priceInfoBn}\n\nসারা বাংলাদেশে ক্যাশ অন ডেলিভারিতে অর্ডার করতে পারবেন। কোন সাইজটি দেখতে বা অর্ডার করতে চান?`
+        : `Desi Ghee crafts single-origin Pabna grass-fed bilona cow ghee in sealed apothecary jars:${priceInfoEn}\n\nCash on Delivery is available across all 64 districts in Bangladesh. Which size would you like to explore or order?`,
       intent: 'pricing',
       actions,
       productCards: buildProductComparisonCards(settings, '500g'),

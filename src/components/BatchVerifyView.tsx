@@ -96,7 +96,7 @@ export function BatchVerifyView({
         className="inline-flex min-h-[44px] items-center gap-2 text-sm font-medium text-[var(--c-muted)] hover:text-[var(--c-ink)]"
       >
         <ArrowLeft className="h-4 w-4" />
-        <span>{bn ? 'স্টোরফ্রন্টে ফিরে যান' : 'Back to Deshi Gee'}</span>
+        <span>{bn ? 'স্টোরফ্রন্টে ফিরে যান' : 'Back to Desi Ghee'}</span>
       </button>
 
       <div className="mt-6">

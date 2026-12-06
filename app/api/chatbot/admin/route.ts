@@ -84,7 +84,7 @@ async function handleInboxAction(request: Request) {
     const ticketId = String(body.ticketId || '').trim();
     const assignedTo = String(body.assignedTo || adminCheck.email || 'Admin').trim();
     const sessionId = String(body.sessionId || '').trim();
-    const agentName = String(body.agentName || 'Deshi Gee Support').trim();
+    const agentName = String(body.agentName || 'Desi Ghee Support').trim();
 
     const updated = await updateAdminSupportTicket({
       ticketId,
@@ -140,7 +140,7 @@ async function handleInboxAction(request: Request) {
       ticketId: String(body.ticketId || ''),
       sessionId: String(body.sessionId || ''),
       agentEmail: adminCheck.email,
-      agentName: String(body.agentName || 'Deshi Gee Support'),
+      agentName: String(body.agentName || 'Desi Ghee Support'),
       text: String(body.text || ''),
       adminIdToken: idToken,
     });

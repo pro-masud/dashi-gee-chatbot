@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 
 export const metadata: Metadata = {
-  title: 'Restricted Access | Deshi Gee',
+  title: 'Restricted Access | Desi Ghee',
   description: 'Authorized staff portal.',
   robots: {
     index: false,

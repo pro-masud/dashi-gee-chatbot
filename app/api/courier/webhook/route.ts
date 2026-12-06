@@ -75,7 +75,7 @@ export async function POST(request: Request) {
   const event = normalizeCourierWebhookPayload(partnerHint, payload);
   if (!event || !/^DG-\d{4,8}$/.test(event.orderNumber)) {
     return NextResponse.json(
-      { ok: false, error: 'Valid Deshi Gee invoice/orderNumber and status are required.' },
+      { ok: false, error: 'Valid Desi Ghee invoice/orderNumber and status are required.' },
       { status: 400, headers: NO_STORE }
     );
   }

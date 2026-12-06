@@ -95,7 +95,7 @@ export async function POST(request: Request) {
     customerName: String(payload.customerName || 'Customer').trim().slice(0, 120),
     phone: String(payload.phone || '').trim(),
     totalBdt,
-    itemsSummary: String(payload.itemsSummary || 'Deshi Gee Pure Cow Ghee').trim().slice(0, 300),
+    itemsSummary: String(payload.itemsSummary || 'Desi Ghee Pure Cow Ghee').trim().slice(0, 300),
     paymentMethod: String(payload.paymentMethod || 'cod'),
   });
 

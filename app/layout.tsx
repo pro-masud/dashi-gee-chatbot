@@ -39,19 +39,19 @@ export const metadata: Metadata = {
   description:
     'দেশি গরুর খাঁটি দুধের ক্রিম থেকে ধীরে জ্বাল দিয়ে তৈরি দানাদার ও সুঘ্রাণযুক্ত খাঁটি গাওয়া ঘি। সারা বাংলাদেশে হোম ডেলিভারি ও ক্যাশ অন ডেলিভারি।',
   icons: {
-    icon: '/assets/images/fresh/deshi-gee-favicon.png',
-    apple: '/assets/images/fresh/deshi-gee-favicon.png',
+    icon: '/assets/images/fresh/desi-ghee-favicon.png',
+    apple: '/assets/images/fresh/desi-ghee-favicon.png',
   },
   openGraph: {
     type: 'website',
-    siteName: 'Deshi Gee',
+    siteName: 'Desi Ghee',
     title: SITE_TITLE_BN,
     description:
-      'ধীরে জ্বাল দেওয়া, দানাদার আর খাঁটি সুঘ্রাণে ভরা Deshi Gee গাওয়া ঘি। পণ্য হাতে পেয়ে দেখে, ঘ্রাণ নিয়ে তারপর পরিশোধ করুন।',
+      'ধীরে জ্বাল দেওয়া, দানাদার আর খাঁটি সুঘ্রাণে ভরা Desi Ghee গাওয়া ঘি। পণ্য হাতে পেয়ে দেখে, ঘ্রাণ নিয়ে তারপর পরিশোধ করুন।',
     images: [
       {
         url: '/assets/images/fresh/fresh_hero_jar_1795855973640.jpg',
-        alt: 'Deshi Gee pure golden granular cow ghee jar',
+        alt: 'Desi Ghee pure golden granular cow ghee jar',
       },
     ],
   },

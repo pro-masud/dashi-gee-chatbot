@@ -1,4 +1,4 @@
-export const TYPING_FRAME_INTERVAL_MS = 26;
+export const TYPING_FRAME_INTERVAL_MS = 12;
 
 type GraphemeSegmenterLike = {
   segment(input: string): Iterable<{ segment: string }>;
@@ -47,8 +47,8 @@ export function splitGraphemes(text: string): string[] {
 
 /**
  * Computes how many grapheme clusters to reveal on the next animation tick.
- * Keeps pacing smooth and readable while streaming, and catches up smoothly
- * on larger bursts or once the server stream has completed.
+ * Keeps pacing smooth and responsive while streaming, and finishes almost instantly
+ * once the server stream has completed.
  */
 export function computeTypingStepChars(
   backlogGraphemes: number,
@@ -59,14 +59,13 @@ export function computeTypingStepChars(
   if (!streamEnded) {
     if (backlogGraphemes <= 14) return 1;
     if (backlogGraphemes <= 36) return 2;
-    if (backlogGraphemes <= 80) return 4;
-    if (backlogGraphemes <= 160) return 6;
-    return Math.min(18, Math.ceil(backlogGraphemes / 16));
+    if (backlogGraphemes <= 80) return 6;
+    if (backlogGraphemes <= 160) return 12;
+    return Math.min(36, Math.ceil(backlogGraphemes / 8));
   }
 
-  if (backlogGraphemes <= 12) return 2;
-  if (backlogGraphemes <= 40) return 3;
-  if (backlogGraphemes <= 100) return 5;
-  if (backlogGraphemes <= 200) return 8;
-  return Math.min(24, Math.ceil(backlogGraphemes / 14));
+  if (backlogGraphemes <= 16) return backlogGraphemes;
+  if (backlogGraphemes <= 60) return 24;
+  if (backlogGraphemes <= 160) return 48;
+  return Math.min(96, Math.ceil(backlogGraphemes / 3));
 }

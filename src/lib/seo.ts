@@ -17,12 +17,12 @@ export function buildStorefrontStructuredData(params: {
   const { settings, confirmedFromDb } = params;
   const productNode: Record<string, unknown> = {
     '@type': 'Product',
-    name: settings.productNameEn || 'Deshi Gee — Pabna Grass-Fed Bilona Cow Ghee',
+    name: settings.productNameEn || 'Desi Ghee — Pabna Grass-Fed Bilona Cow Ghee',
     description:
       'Single-origin cultured cow milkfat churned using traditional wooden bilona and clarified slowly in earthen pots.',
     brand: {
       '@type': 'Brand',
-      name: 'Deshi Gee',
+      name: 'Desi Ghee',
     },
   };
 
@@ -35,14 +35,14 @@ export function buildStorefrontStructuredData(params: {
       confirmed: boolean;
     }> = [
       {
-        name: 'Deshi Gee 500g Sealed Jar',
+        name: 'Desi Ghee 500g Sealed Jar',
         sku: 'DG-500G',
         price: Math.round(settings.price500g),
         stock: Math.round(settings.stock500g),
         confirmed: isStoreFieldConfirmed(settings, 'price500g'),
       },
       {
-        name: 'Deshi Gee 1kg Sealed Jar',
+        name: 'Desi Ghee 1kg Sealed Jar',
         sku: 'DG-1KG',
         price: Math.round(settings.price1kg),
         stock: Math.round(settings.stock1kg),
@@ -80,7 +80,7 @@ export function buildStorefrontStructuredData(params: {
     '@graph': [
       {
         '@type': 'Organization',
-        name: 'Deshi Gee',
+        name: 'Desi Ghee',
         description:
           'Bangladeshi artisanal single-product bilona cow ghee house sourcing from Pabna grass-fed farms.',
       },
@@ -90,7 +90,7 @@ export function buildStorefrontStructuredData(params: {
         mainEntity: [
           {
             '@type': 'Question',
-            name: 'Is this authentic Deshi Ghee?',
+            name: 'Is this authentic Desi Ghee?',
             acceptedAnswer: {
               '@type': 'Answer',
               text: 'Yes. Each batch is prepared exclusively from cultured whole cow milk sourced in Pabna, churned by wooden bilona, and sealed in jars with batch traceability.',
@@ -101,7 +101,7 @@ export function buildStorefrontStructuredData(params: {
             name: 'What weight options are available?',
             acceptedAnswer: {
               '@type': 'Answer',
-              text: 'Deshi Gee is offered in 500g and 1kg sealed jars.',
+              text: 'Desi Ghee is offered in 500g and 1kg sealed jars.',
             },
           },
         ],

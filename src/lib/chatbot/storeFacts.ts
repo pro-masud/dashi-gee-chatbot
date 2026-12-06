@@ -197,7 +197,7 @@ export function buildStoreFactsSnapshot(params: {
     factsVersion: `v${canonical.configVersion}-${hash}`,
     generatedAt: new Date().toISOString(),
     orderingReady: isStorefrontOrderingReady(settings),
-    brandName: config.brandName || 'Deshi Gee',
+    brandName: config.brandName || 'Desi Ghee',
     productNameEn: settings.productNameEn,
     productNameBn: settings.productNameBn,
     originLocation: settings.originLocation,

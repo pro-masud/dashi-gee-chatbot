@@ -379,34 +379,70 @@ export async function verifyServerAdminToken(
   return verifyAdminIdTokenStrict(authHeader);
 }
 
-const SERVER_STORE_SETTINGS_CACHE_TTL_MS = 30_000;
-let cachedServerStoreSettings: {
+const SERVER_STORE_SETTINGS_CACHE_TTL_MS = 45_000;
+const CHATBOT_READ_CACHE_TTL_MS = 60_000;
+const CHATBOT_CONFIG_CACHE_TTL_MS = 45_000;
+const SWR_STALE_WINDOW_MS = 10 * 60_000;
+
+type StoreSettingsMetaResult = {
+  settings: StoreSettingsDoc;
+  confirmedFromDb: boolean;
+  source: 'firestore' | 'test_memory' | 'default_fallback';
+};
+
+type SwrEntry<T> = {
   expiresAt: number;
-  value: {
-    settings: StoreSettingsDoc;
-    confirmedFromDb: boolean;
-    source: 'firestore' | 'test_memory' | 'default_fallback';
-  };
-} | null = null;
+  staleUntil: number;
+  value: T;
+};
+
+const globalReadCaches = globalThis as unknown as {
+  __dgStoreSettingsCache?: SwrEntry<StoreSettingsMetaResult> | null;
+  __dgBatchRecordsCache?: Map<string, SwrEntry<BatchRecord>>;
+  __dgPublishedChatbotConfigCache?: SwrEntry<ChatbotConfigDoc> | null;
+  __dgPublishedFaqsCache?: SwrEntry<ChatbotFaqDoc[]> | null;
+  __dgPublishedKbDocsCache?: SwrEntry<ChatbotKbDocRecord[]> | null;
+  __dgPublishedChunksCache?: SwrEntry<KnowledgeChunkRecord[]> | null;
+  __dgSwrInFlight?: Set<string>;
+};
+
+const cachedBatchRecords: Map<string, SwrEntry<BatchRecord>> =
+  globalReadCaches.__dgBatchRecordsCache ??
+  (globalReadCaches.__dgBatchRecordsCache = new Map());
+const swrInFlight: Set<string> =
+  globalReadCaches.__dgSwrInFlight ??
+  (globalReadCaches.__dgSwrInFlight = new Set());
+
+function triggerBackgroundSwrRefresh(key: string, fn: () => Promise<unknown>): void {
+  if (swrInFlight.has(key)) return;
+  swrInFlight.add(key);
+  void fn()
+    .catch(() => {})
+    .finally(() => {
+      swrInFlight.delete(key);
+    });
+}
 
 export function clearServerStoreSettingsCache(): void {
-  cachedServerStoreSettings = null;
+  globalReadCaches.__dgStoreSettingsCache = null;
 }
 
 export function updateCachedServerStoreSettingsStock(
   nextStock?: { stock500g: number; stock1kg: number }
 ): void {
   if (!nextStock) {
-    cachedServerStoreSettings = null;
+    globalReadCaches.__dgStoreSettingsCache = null;
     return;
   }
-  if (cachedServerStoreSettings && cachedServerStoreSettings.expiresAt > Date.now()) {
-    cachedServerStoreSettings = {
-      expiresAt: cachedServerStoreSettings.expiresAt,
+  const hit = globalReadCaches.__dgStoreSettingsCache;
+  if (hit && hit.staleUntil > Date.now()) {
+    globalReadCaches.__dgStoreSettingsCache = {
+      expiresAt: hit.expiresAt,
+      staleUntil: hit.staleUntil,
       value: {
-        ...cachedServerStoreSettings.value,
+        ...hit.value,
         settings: {
-          ...cachedServerStoreSettings.value.settings,
+          ...hit.value.settings,
           stock500g: Math.max(0, nextStock.stock500g),
           stock1kg: Math.max(0, nextStock.stock1kg),
         },
@@ -415,35 +451,20 @@ export function updateCachedServerStoreSettingsStock(
   }
 }
 
-export async function fetchServerStoreSettingsWithMeta(): Promise<{
-  settings: StoreSettingsDoc;
-  confirmedFromDb: boolean;
-  source: 'firestore' | 'test_memory' | 'default_fallback';
-}> {
-  assertNoTestModeInProduction();
-  const isTestMode =
-    process.env.NODE_ENV === 'test' || process.env.DESHI_GEE_TEST_MODE === '1';
-  if (isTestMode && globalFirestoreTestHooks.__deshiGeeTestStoreSettings) {
-    return {
-      settings: { ...globalFirestoreTestHooks.__deshiGeeTestStoreSettings },
-      confirmedFromDb: true,
-      source: 'test_memory',
-    };
-  }
-  if (
-    !isTestMode &&
-    cachedServerStoreSettings &&
-    cachedServerStoreSettings.expiresAt > Date.now()
-  ) {
-    return {
-      ...cachedServerStoreSettings.value,
-      settings: { ...cachedServerStoreSettings.value.settings },
-    };
-  }
+async function loadStoreSettingsFromDb(isTestMode: boolean): Promise<StoreSettingsMetaResult> {
   try {
     const data = await fetchFsGet('store_settings/main');
     if (data) {
       const loaded = { ...DEFAULT_STORE_SETTINGS, ...(data as Partial<StoreSettingsDoc>) };
+      if (
+        typeof loaded.productNameEn === 'string' &&
+        /\b(?:deshi\s+gee|desi\s+ghe)\b/i.test(loaded.productNameEn)
+      ) {
+        loaded.productNameEn = loaded.productNameEn.replace(
+          /\b(?:Deshi\s+Gee|Desi\s+Ghe)\b/gi,
+          'Desi Ghee'
+        );
+      }
       delete (loaded as Record<string, unknown>).id;
       delete (loaded as Record<string, unknown>).updatedAt;
       if (
@@ -459,14 +480,16 @@ export async function fetchServerStoreSettingsWithMeta(): Promise<{
           remoteDistrictFee: (loaded.remoteDistrictFee ?? 0) > 0,
         };
       }
-      const result = {
+      const result: StoreSettingsMetaResult = {
         settings: loaded,
         confirmedFromDb: true,
-        source: 'firestore' as const,
+        source: 'firestore',
       };
       if (!isTestMode) {
-        cachedServerStoreSettings = {
-          expiresAt: Date.now() + SERVER_STORE_SETTINGS_CACHE_TTL_MS,
+        const now = Date.now();
+        globalReadCaches.__dgStoreSettingsCache = {
+          expiresAt: now + SERVER_STORE_SETTINGS_CACHE_TTL_MS,
+          staleUntil: now + SWR_STALE_WINDOW_MS,
           value: result,
         };
       }
@@ -495,38 +518,51 @@ export async function fetchServerStoreSettingsWithMeta(): Promise<{
   }
 }
 
+export async function fetchServerStoreSettingsWithMeta(): Promise<StoreSettingsMetaResult> {
+  assertNoTestModeInProduction();
+  const isTestMode =
+    process.env.NODE_ENV === 'test' || process.env.DESHI_GEE_TEST_MODE === '1';
+  if (isTestMode && globalFirestoreTestHooks.__deshiGeeTestStoreSettings) {
+    return {
+      settings: { ...globalFirestoreTestHooks.__deshiGeeTestStoreSettings },
+      confirmedFromDb: true,
+      source: 'test_memory',
+    };
+  }
+  const hit = globalReadCaches.__dgStoreSettingsCache;
+  const now = Date.now();
+  if (!isTestMode && hit) {
+    if (hit.expiresAt > now) {
+      return {
+        ...hit.value,
+        settings: { ...hit.value.settings },
+      };
+    }
+    if (hit.staleUntil > now) {
+      triggerBackgroundSwrRefresh('store_settings', () => loadStoreSettingsFromDb(false));
+      return {
+        ...hit.value,
+        settings: { ...hit.value.settings },
+      };
+    }
+  }
+  return loadStoreSettingsFromDb(isTestMode);
+}
+
 export async function fetchServerStoreSettings(): Promise<StoreSettingsDoc> {
   const { settings } = await fetchServerStoreSettingsWithMeta();
   return settings;
 }
 
-const CHATBOT_READ_CACHE_TTL_MS = 45_000;
-const CHATBOT_CONFIG_CACHE_TTL_MS = 30_000;
-const cachedBatchRecords = new Map<string, { expiresAt: number; value: BatchRecord }>();
-let cachedPublishedChatbotConfig: { expiresAt: number; value: ChatbotConfigDoc } | null = null;
-let cachedPublishedFaqs: { expiresAt: number; value: ChatbotFaqDoc[] } | null = null;
-let cachedPublishedKbDocs: { expiresAt: number; value: ChatbotKbDocRecord[] } | null = null;
-let cachedPublishedChunks: { expiresAt: number; value: KnowledgeChunkRecord[] } | null = null;
-
 export function clearChatbotReadCaches(): void {
   cachedBatchRecords.clear();
-  cachedPublishedChatbotConfig = null;
-  cachedPublishedFaqs = null;
-  cachedPublishedKbDocs = null;
-  cachedPublishedChunks = null;
+  globalReadCaches.__dgPublishedChatbotConfigCache = null;
+  globalReadCaches.__dgPublishedFaqsCache = null;
+  globalReadCaches.__dgPublishedKbDocsCache = null;
+  globalReadCaches.__dgPublishedChunksCache = null;
 }
 
-export async function fetchServerBatchRecord(batchCode: string): Promise<BatchRecord> {
-  const clean = (batchCode || '').trim().toUpperCase();
-  if (!clean) return DEFAULT_ACTIVE_BATCH;
-  const isTestMode =
-    process.env.NODE_ENV === 'test' || process.env.DESHI_GEE_TEST_MODE === '1';
-  if (!isTestMode) {
-    const hit = cachedBatchRecords.get(clean);
-    if (hit && hit.expiresAt > Date.now()) {
-      return { ...hit.value };
-    }
-  }
+async function loadBatchRecordFromDb(clean: string, isTestMode: boolean): Promise<BatchRecord> {
   try {
     const data = await fetchFsGet(`batches/${encodeURIComponent(clean)}`);
     const resolved = data
@@ -537,7 +573,7 @@ export async function fetchServerBatchRecord(batchCode: string): Promise<BatchRe
       const now = Date.now();
       if (cachedBatchRecords.size >= 200) {
         for (const [k, v] of cachedBatchRecords.entries()) {
-          if (v.expiresAt <= now) cachedBatchRecords.delete(k);
+          if (v.staleUntil <= now) cachedBatchRecords.delete(k);
         }
         while (cachedBatchRecords.size >= 200) {
           const oldest = cachedBatchRecords.keys().next().value;
@@ -547,6 +583,7 @@ export async function fetchServerBatchRecord(batchCode: string): Promise<BatchRe
       }
       cachedBatchRecords.set(clean, {
         expiresAt: now + CHATBOT_READ_CACHE_TTL_MS,
+        staleUntil: now + SWR_STALE_WINDOW_MS,
         value: resolved,
       });
     }
@@ -557,50 +594,76 @@ export async function fetchServerBatchRecord(batchCode: string): Promise<BatchRe
   }
 }
 
-export async function fetchServerChatbotConfig(
-  mode: 'published' | 'draft',
-  idToken?: string
-): Promise<ChatbotConfigDoc> {
+export async function fetchServerBatchRecord(batchCode: string): Promise<BatchRecord> {
+  const clean = (batchCode || '').trim().toUpperCase();
+  if (!clean) return DEFAULT_ACTIVE_BATCH;
   const isTestMode =
     process.env.NODE_ENV === 'test' || process.env.DESHI_GEE_TEST_MODE === '1';
-  if (
-    !isTestMode &&
-    mode === 'published' &&
-    cachedPublishedChatbotConfig &&
-    cachedPublishedChatbotConfig.expiresAt > Date.now()
-  ) {
-    return { ...cachedPublishedChatbotConfig.value };
+  if (!isTestMode) {
+    const hit = cachedBatchRecords.get(clean);
+    const now = Date.now();
+    if (hit) {
+      if (hit.expiresAt > now) {
+        return { ...hit.value };
+      }
+      if (hit.staleUntil > now) {
+        triggerBackgroundSwrRefresh(`batch:${clean}`, () => loadBatchRecordFromDb(clean, false));
+        return { ...hit.value };
+      }
+    }
   }
-  try {
-    const normalizeLegacyBotBranding = (
-      raw: Partial<ChatbotConfigDoc>
-    ): ChatbotConfigDoc => {
-      const merged: ChatbotConfigDoc = { ...DEFAULT_CHATBOT_CONFIG, ...raw };
-      if (!merged.botName || merged.botName.trim() === 'Deshi Gee Assistant') {
-        merged.botName = DEFAULT_CHATBOT_CONFIG.botName;
-      }
-      if (
-        typeof merged.welcomeMessageBn === 'string' &&
-        merged.welcomeMessageBn.includes('আমি আপনার Deshi Gee Assistant')
-      ) {
-        merged.welcomeMessageBn = DEFAULT_CHATBOT_CONFIG.welcomeMessageBn;
-      }
-      if (
-        typeof merged.welcomeMessageEn === 'string' &&
-        merged.welcomeMessageEn.includes("I'm your virtual assistant.")
-      ) {
-        merged.welcomeMessageEn = DEFAULT_CHATBOT_CONFIG.welcomeMessageEn;
-      }
-      return merged;
-    };
+  return loadBatchRecordFromDb(clean, isTestMode);
+}
 
+function normalizeLegacyBotBranding(
+  raw: Partial<ChatbotConfigDoc>
+): ChatbotConfigDoc {
+  const merged: ChatbotConfigDoc = { ...DEFAULT_CHATBOT_CONFIG, ...raw };
+  const legacyBrandRx = /\b(?:Deshi\s+Gee|Desi\s+Ghe)\b/gi;
+  if (
+    !merged.botName ||
+    /^(deshi\s+gee|desi\s+ghee?)\s+assistant$/i.test(merged.botName.trim())
+  ) {
+    merged.botName = DEFAULT_CHATBOT_CONFIG.botName;
+  }
+  if (typeof merged.brandName === 'string' && legacyBrandRx.test(merged.brandName)) {
+    merged.brandName = merged.brandName.replace(legacyBrandRx, 'Desi Ghee');
+  }
+  if (typeof merged.brandIntro === 'string' && legacyBrandRx.test(merged.brandIntro)) {
+    merged.brandIntro = merged.brandIntro.replace(legacyBrandRx, 'Desi Ghee');
+  }
+  if (typeof merged.welcomeMessageBn === 'string') {
+    if (/আমি আপনার (?:Deshi Gee|Desi Ghee?) Assistant/i.test(merged.welcomeMessageBn)) {
+      merged.welcomeMessageBn = DEFAULT_CHATBOT_CONFIG.welcomeMessageBn;
+    } else if (legacyBrandRx.test(merged.welcomeMessageBn)) {
+      merged.welcomeMessageBn = merged.welcomeMessageBn.replace(legacyBrandRx, 'Desi Ghee');
+    }
+  }
+  if (typeof merged.welcomeMessageEn === 'string') {
+    if (merged.welcomeMessageEn.includes("I'm your virtual assistant.")) {
+      merged.welcomeMessageEn = DEFAULT_CHATBOT_CONFIG.welcomeMessageEn;
+    } else if (legacyBrandRx.test(merged.welcomeMessageEn)) {
+      merged.welcomeMessageEn = merged.welcomeMessageEn.replace(legacyBrandRx, 'Desi Ghee');
+    }
+  }
+  return merged;
+}
+
+async function loadChatbotConfigFromDb(
+  mode: 'published' | 'draft',
+  idToken: string | undefined,
+  isTestMode: boolean
+): Promise<ChatbotConfigDoc> {
+  try {
     const targetDoc = mode === 'draft' ? 'chatbot_config/draft' : 'chatbot_config/published';
     const data = await fetchFsGet(targetDoc, mode === 'draft' ? idToken : undefined);
     if (data) {
       const resolved = normalizeLegacyBotBranding(data as Partial<ChatbotConfigDoc>);
       if (!isTestMode && mode === 'published') {
-        cachedPublishedChatbotConfig = {
-          expiresAt: Date.now() + CHATBOT_CONFIG_CACHE_TTL_MS,
+        const now = Date.now();
+        globalReadCaches.__dgPublishedChatbotConfigCache = {
+          expiresAt: now + CHATBOT_CONFIG_CACHE_TTL_MS,
+          staleUntil: now + SWR_STALE_WINDOW_MS,
           value: resolved,
         };
       }
@@ -613,8 +676,10 @@ export async function fetchServerChatbotConfig(
       }
     }
     if (!isTestMode && mode === 'published') {
-      cachedPublishedChatbotConfig = {
-        expiresAt: Date.now() + CHATBOT_CONFIG_CACHE_TTL_MS,
+      const now = Date.now();
+      globalReadCaches.__dgPublishedChatbotConfigCache = {
+        expiresAt: now + CHATBOT_CONFIG_CACHE_TTL_MS,
+        staleUntil: now + SWR_STALE_WINDOW_MS,
         value: DEFAULT_CHATBOT_CONFIG,
       };
     }
@@ -625,25 +690,30 @@ export async function fetchServerChatbotConfig(
   }
 }
 
-export async function fetchServerChatbotFaqs(
-  includeDraft: boolean,
+export async function fetchServerChatbotConfig(
+  mode: 'published' | 'draft',
   idToken?: string
-): Promise<ChatbotFaqDoc[]> {
+): Promise<ChatbotConfigDoc> {
   const isTestMode =
     process.env.NODE_ENV === 'test' || process.env.DESHI_GEE_TEST_MODE === '1';
-  if (
-    !isTestMode &&
-    !includeDraft &&
-    cachedPublishedFaqs &&
-    cachedPublishedFaqs.expiresAt > Date.now()
-  ) {
-    return cachedPublishedFaqs.value;
-  }
-  try {
-    if (includeDraft && idToken) {
-      const rows = await fetchFsCollectionList('chatbot_faqs', 200, idToken);
-      return (rows as unknown as ChatbotFaqDoc[]).filter((f) => f.active);
+  const hit = globalReadCaches.__dgPublishedChatbotConfigCache;
+  const now = Date.now();
+  if (!isTestMode && mode === 'published' && hit) {
+    if (hit.expiresAt > now) {
+      return { ...hit.value };
     }
+    if (hit.staleUntil > now) {
+      triggerBackgroundSwrRefresh('chatbot_config', () =>
+        loadChatbotConfigFromDb('published', undefined, false)
+      );
+      return { ...hit.value };
+    }
+  }
+  return loadChatbotConfigFromDb(mode, idToken, isTestMode);
+}
+
+async function loadPublishedFaqsFromDb(isTestMode: boolean): Promise<ChatbotFaqDoc[]> {
+  try {
     const rows = await runFsStructuredQuery({
       from: [{ collectionId: 'chatbot_faqs' }],
       where: {
@@ -670,9 +740,69 @@ export async function fetchServerChatbotFaqs(
       limit: 120,
     });
     const list = rows as unknown as ChatbotFaqDoc[];
-    if (!isTestMode && !includeDraft) {
-      cachedPublishedFaqs = {
-        expiresAt: Date.now() + CHATBOT_READ_CACHE_TTL_MS,
+    if (!isTestMode) {
+      const now = Date.now();
+      globalReadCaches.__dgPublishedFaqsCache = {
+        expiresAt: now + CHATBOT_READ_CACHE_TTL_MS,
+        staleUntil: now + SWR_STALE_WINDOW_MS,
+        value: list,
+      };
+    }
+    return list;
+  } catch (__fsGuardErr) {
+    if (__fsGuardErr instanceof LiveFirestoreWriteBlockedInTestError) throw __fsGuardErr;
+    return [];
+  }
+}
+
+export async function fetchServerChatbotFaqs(
+  includeDraft: boolean,
+  idToken?: string
+): Promise<ChatbotFaqDoc[]> {
+  const isTestMode =
+    process.env.NODE_ENV === 'test' || process.env.DESHI_GEE_TEST_MODE === '1';
+  if (includeDraft && idToken) {
+    try {
+      const rows = await fetchFsCollectionList('chatbot_faqs', 200, idToken);
+      return (rows as unknown as ChatbotFaqDoc[]).filter((f) => f.active);
+    } catch (__fsGuardErr) {
+      if (__fsGuardErr instanceof LiveFirestoreWriteBlockedInTestError) throw __fsGuardErr;
+      return [];
+    }
+  }
+  const hit = globalReadCaches.__dgPublishedFaqsCache;
+  const now = Date.now();
+  if (!isTestMode && !includeDraft && hit) {
+    if (hit.expiresAt > now) {
+      return hit.value;
+    }
+    if (hit.staleUntil > now) {
+      triggerBackgroundSwrRefresh('chatbot_faqs', () => loadPublishedFaqsFromDb(false));
+      return hit.value;
+    }
+  }
+  return loadPublishedFaqsFromDb(isTestMode);
+}
+
+async function loadPublishedKbDocsFromDb(isTestMode: boolean): Promise<ChatbotKbDocRecord[]> {
+  try {
+    const rows = await runFsStructuredQuery({
+      from: [{ collectionId: 'chatbot_kb_docs' }],
+      where: {
+        fieldFilter: {
+          field: { fieldPath: 'status' },
+          op: 'EQUAL',
+          value: { stringValue: 'published' },
+        },
+      },
+      limit: 60,
+    });
+    const list = rows as unknown as ChatbotKbDocRecord[];
+    if (!isTestMode) {
+      const now = Date.now();
+      globalReadCaches.__dgPublishedKbDocsCache = {
+        expiresAt: now + CHATBOT_READ_CACHE_TTL_MS,
+        staleUntil: now + SWR_STALE_WINDOW_MS,
         value: list,
       };
     }
@@ -689,41 +819,51 @@ export async function fetchServerChatbotKbDocs(
 ): Promise<ChatbotKbDocRecord[]> {
   const isTestMode =
     process.env.NODE_ENV === 'test' || process.env.DESHI_GEE_TEST_MODE === '1';
-  if (
-    !isTestMode &&
-    !includeDraft &&
-    cachedPublishedKbDocs &&
-    cachedPublishedKbDocs.expiresAt > Date.now()
-  ) {
-    return cachedPublishedKbDocs.value;
-  }
-  try {
-    if (includeDraft && idToken) {
+  if (includeDraft && idToken) {
+    try {
       const rows = await fetchFsCollectionList('chatbot_kb_docs', 100, idToken);
       return rows as unknown as ChatbotKbDocRecord[];
+    } catch (__fsGuardErr) {
+      if (__fsGuardErr instanceof LiveFirestoreWriteBlockedInTestError) throw __fsGuardErr;
+      return [];
     }
-    const rows = await runFsStructuredQuery({
-      from: [{ collectionId: 'chatbot_kb_docs' }],
-      where: {
-        fieldFilter: {
-          field: { fieldPath: 'status' },
-          op: 'EQUAL',
-          value: { stringValue: 'published' },
-        },
-      },
-      limit: 60,
-    });
-    const list = rows as unknown as ChatbotKbDocRecord[];
-    if (!isTestMode && !includeDraft) {
-      cachedPublishedKbDocs = {
-        expiresAt: Date.now() + CHATBOT_READ_CACHE_TTL_MS,
-        value: list,
-      };
+  }
+  const hit = globalReadCaches.__dgPublishedKbDocsCache;
+  const now = Date.now();
+  if (!isTestMode && !includeDraft && hit) {
+    if (hit.expiresAt > now) {
+      return hit.value;
     }
-    return list;
-  } catch (__fsGuardErr) {
-    if (__fsGuardErr instanceof LiveFirestoreWriteBlockedInTestError) throw __fsGuardErr;
-    return [];
+    if (hit.staleUntil > now) {
+      triggerBackgroundSwrRefresh('chatbot_kb_docs', () => loadPublishedKbDocsFromDb(false));
+      return hit.value;
+    }
+  }
+  return loadPublishedKbDocsFromDb(isTestMode);
+}
+
+/**
+ * Non-blocking cache warm-up triggered when a visitor opens the chat widget so
+ * their very first message hits hot RAM instead of waiting on remote Postgres queries.
+ */
+export async function warmupChatbotReadCaches(dateKey?: string): Promise<void> {
+  const isTestMode =
+    process.env.NODE_ENV === 'test' || process.env.DESHI_GEE_TEST_MODE === '1';
+  if (isTestMode) return;
+  try {
+    const [settings] = await Promise.all([
+      fetchServerStoreSettings(),
+      fetchServerChatbotConfig('published'),
+      fetchServerChatbotFaqs(false),
+      fetchServerChatbotKbDocs(false),
+      fetchPublishedKnowledgeChunks(false),
+      dateKey ? getPersistentDailyCostStatus(dateKey) : Promise.resolve(null),
+    ]);
+    if (settings?.activeBatchCode) {
+      await fetchServerBatchRecord(settings.activeBatchCode);
+    }
+  } catch {
+    // Non-critical warmup failure — live request path still loads normally
   }
 }
 
@@ -3387,7 +3527,7 @@ export async function fetchServerChatSession(sessionId: string): Promise<ChatSes
       .filter((r): r is Record<string, unknown> => Boolean(r && typeof r === 'object'))
       .map((r) => ({
         id: String(r.id || '').slice(0, 64),
-        agentName: String(r.agentName || 'Deshi Gee Support').slice(0, 80),
+        agentName: String(r.agentName || 'Desi Ghee Support').slice(0, 80),
         text: String(r.text || '').slice(0, 2000),
         createdAtIso: String(r.createdAtIso || ''),
       }))
@@ -3632,13 +3772,49 @@ export async function fetchPublishedKnowledgeChunks(
       (c) => (includeDraft || c.status === 'published') && c.accessScope !== 'internal'
     );
   }
-  if (
-    !isTestMode &&
-    !includeDraft &&
-    cachedPublishedChunks &&
-    cachedPublishedChunks.expiresAt > Date.now()
-  ) {
-    return cachedPublishedChunks.value;
+  const hit = globalReadCaches.__dgPublishedChunksCache;
+  const now = Date.now();
+  if (!isTestMode && !includeDraft && hit) {
+    if (hit.expiresAt > now) {
+      return hit.value;
+    }
+    if (hit.staleUntil > now) {
+      triggerBackgroundSwrRefresh('knowledge_chunks', async () => {
+        const rows = await runFsStructuredQuery({
+          from: [{ collectionId: 'knowledge_chunks' }],
+          where: {
+            compositeFilter: {
+              op: 'AND',
+              filters: [
+                {
+                  fieldFilter: {
+                    field: { fieldPath: 'status' },
+                    op: 'EQUAL',
+                    value: { stringValue: 'published' },
+                  },
+                },
+                {
+                  fieldFilter: {
+                    field: { fieldPath: 'accessScope' },
+                    op: 'EQUAL',
+                    value: { stringValue: 'public' },
+                  },
+                },
+              ],
+            },
+          },
+          limit: 160,
+        });
+        const list = rows as unknown as KnowledgeChunkRecord[];
+        const refreshedAt = Date.now();
+        globalReadCaches.__dgPublishedChunksCache = {
+          expiresAt: refreshedAt + CHATBOT_READ_CACHE_TTL_MS,
+          staleUntil: refreshedAt + SWR_STALE_WINDOW_MS,
+          value: list,
+        };
+      });
+      return hit.value;
+    }
   }
 
   try {
@@ -3673,8 +3849,10 @@ export async function fetchPublishedKnowledgeChunks(
     });
     const list = rows as unknown as KnowledgeChunkRecord[];
     if (!isTestMode && !includeDraft) {
-      cachedPublishedChunks = {
-        expiresAt: Date.now() + CHATBOT_READ_CACHE_TTL_MS,
+      const ts = Date.now();
+      globalReadCaches.__dgPublishedChunksCache = {
+        expiresAt: ts + CHATBOT_READ_CACHE_TTL_MS,
+        staleUntil: ts + SWR_STALE_WINDOW_MS,
         value: list,
       };
     }
@@ -4090,7 +4268,7 @@ export async function postAdminAgentReply(input: {
   const cleanTicket = String(input.ticketId || '').trim();
   const cleanSession = String(input.sessionId || '').trim();
   const cleanText = String(input.text || '').trim().slice(0, 2000);
-  const cleanAgentName = String(input.agentName || 'Deshi Gee Support').trim().slice(0, 80);
+  const cleanAgentName = String(input.agentName || 'Desi Ghee Support').trim().slice(0, 80);
 
   if (!/^[a-zA-Z0-9_-]{4,96}$/.test(cleanTicket) || !/^[a-zA-Z0-9_-]{4,64}$/.test(cleanSession)) {
     return { ok: false, error: 'Valid ticketId and sessionId are required.' };
@@ -4829,7 +5007,7 @@ export async function dispatchDueRefillReminders(options?: {
     let deliveryStatus: 'dispatched' | 'logged_no_webhook' | 'failed' = 'logged_no_webhook';
     let detail = 'No webhook or direct SMS/Email gateway configured; schedule advanced.';
     const directReadiness = getMessagingGatewayReadiness();
-    const smsText = `Assalamu Alaikum ${r.customerName || 'Customer'}, Deshi Gee (${r.weight || '500g'}) refill reminder! Order fresh Pabna bilona ghee anytime at ${process.env.NEXT_PUBLIC_SITE_URL || 'https://deshigee.com'}/?reorder=${encodeURIComponent(`${r.weight || '500g'}:1`)}`;
+    const smsText = `Assalamu Alaikum ${r.customerName || 'Customer'}, Desi Ghee (${r.weight || '500g'}) refill reminder! Order fresh Pabna bilona ghee anytime at ${process.env.NEXT_PUBLIC_SITE_URL || 'https://desighee.com'}/?reorder=${encodeURIComponent(`${r.weight || '500g'}:1`)}`;
 
     if (webhookTargets.length > 0 || directReadiness.anyDirectSms || directReadiness.anyDirectEmail) {
       const payload = {
@@ -4852,7 +5030,7 @@ export async function dispatchDueRefillReminders(options?: {
         tasks.push(
           sendDirectEmail({
             toEmail: process.env.OWNER_NOTIFICATION_EMAIL,
-            subject: `Deshi Gee Refill Reminder Due — ${r.orderNumber}`,
+            subject: `Desi Ghee Refill Reminder Due — ${r.orderNumber}`,
             text: `${smsText}\nCustomer Phone: ${r.phone}\nInterval: ${r.intervalDays} days`,
             orderNumber: r.orderNumber,
           })
@@ -5490,7 +5668,7 @@ export async function dispatchConsentRetentionCampaign(options: {
         messageBn:
           'আসসালামু আলাইকুম! পাবনার বিলোনার নতুন ব্যাচের খাঁটি দেশী গাওয়া ঘি এখন স্টকে রয়েছে। চাইলে ওয়েবসাইট থেকে অর্ডার করতে পারেন।',
         messageEn:
-          'Hello from Deshi Gee! A fresh small-batch harvest of Pabna pure bilona ghee is now available if you would like to restock.',
+          'Hello from Desi Ghee! A fresh small-batch harvest of Pabna pure bilona ghee is now available if you would like to restock.',
         subscriber: sub,
       });
     }
@@ -5636,7 +5814,7 @@ export async function dispatchConsentRetentionCampaign(options: {
       if (customerEmail && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(customerEmail)) {
         const emailRes = await sendDirectEmail({
           toEmail: customerEmail,
-          subject: `Deshi Gee — ${options.segment === 'abandoned_drafts' ? 'Complete Your Order' : 'Fresh Batch Update'}`,
+          subject: `Desi Ghee — ${options.segment === 'abandoned_drafts' ? 'Complete Your Order' : 'Fresh Batch Update'}`,
           text: `${target.messageBn}\n\n${target.messageEn}`,
           orderNumber: target.draftId,
         });

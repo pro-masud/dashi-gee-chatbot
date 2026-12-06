@@ -169,11 +169,11 @@ export async function POST(request: Request) {
     gateway,
     orderNumber,
     amountBdt: Number(tracking.totalBdt || 0),
-    customerName: String(body.customerName || 'Deshi Gee Customer').trim(),
+    customerName: String(body.customerName || 'Desi Ghee Customer').trim(),
     customerPhone: phone,
     customerAddress: String(body.address || tracking.district || 'Dhaka').trim(),
     customerDistrict: String(tracking.district || 'Dhaka').trim(),
-    itemsSummary: String(tracking.itemsSummary || 'Deshi Gee Pure Cow Ghee'),
+    itemsSummary: String(tracking.itemsSummary || 'Desi Ghee Pure Cow Ghee'),
     siteBaseUrl: origin,
   };
 

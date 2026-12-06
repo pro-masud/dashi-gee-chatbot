@@ -348,7 +348,7 @@ export async function sendWhatsAppBusinessEventNotification(
     const bodyText =
       customWaBody ||
       [
-        event.title || 'Deshi Gee Order Update',
+        event.title || 'Desi Ghee Order Update',
         event.orderNumber ? `Order: ${event.orderNumber}` : '',
         event.itemsSummary ? `Items: ${event.itemsSummary}` : '',
         typeof event.totalBdt === 'number' && event.totalBdt > 0

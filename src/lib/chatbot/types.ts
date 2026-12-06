@@ -170,9 +170,9 @@ export const DEFAULT_CHATBOT_CONFIG: ChatbotConfigDoc = {
   maintenanceMessageBn:
     'আমাদের AI Assistant সাময়িক রক্ষণাবেক্ষণে রয়েছে। সহায়তার জন্য কলব্যাক অনুরোধ পাঠান।',
   botName: 'Surmi',
-  brandName: 'Deshi Gee',
+  brandName: 'Desi Ghee',
   brandIntro:
-    'Deshi Gee is a single-product Bangladeshi artisanal food brand offering Pabna bilona cow ghee in sealed jars.',
+    'Desi Ghee is a single-product Bangladeshi artisanal food brand offering Pabna bilona cow ghee in sealed jars.',
   brandStory:
     'Sourced from dairy households in Pabna, whole cow milk is cultured into curd in earthen pots, hand-churned with a traditional wooden bilona, and slow-clarified.',
   brandMission:
@@ -234,9 +234,9 @@ export const DEFAULT_CHATBOT_CONFIG: ChatbotConfigDoc = {
   fallbackMessageEn:
     "Sorry, I don't have owner-verified information about that yet. Please contact our support team or request a callback for accurate assistance.",
   welcomeMessageBn:
-    'আসসালামু আলাইকুম! স্বাগতম Deshi Gee-তে। আমি সুরমী (Surmi), আপনার Deshi Gee সহকারী। আমাদের ঘি, সাইজ, অর্ডার ও ডেলিভারি সম্পর্কে যেকোনো প্রশ্নে সাহায্য করতে পারি।',
+    'আসসালামু আলাইকুম! স্বাগতম Desi Ghee-তে। আমি সুরমী (Surmi), আপনার Desi Ghee সহকারী। আমাদের ঘি, সাইজ, অর্ডার ও ডেলিভারি সম্পর্কে যেকোনো প্রশ্নে সাহায্য করতে পারি।',
   welcomeMessageEn:
-    "Welcome to Deshi Gee! I'm Surmi, your Deshi Gee assistant. I can help you with our ghee, available sizes, orders, delivery, and customer support.",
+    "Welcome to Desi Ghee! I'm Surmi, your Desi Ghee assistant. I can help you with our ghee, available sizes, orders, delivery, and customer support.",
   quickQuestionsBn: [
     'আমাদের ঘির দাম কত?',
     'কোন সাইজটা আমার জন্য ভালো হবে?',
@@ -246,7 +246,7 @@ export const DEFAULT_CHATBOT_CONFIG: ChatbotConfigDoc = {
     'অর্ডার ট্র্যাক করব কীভাবে?',
   ],
   quickQuestionsEn: [
-    'What is the price of Deshi Gee?',
+    'What is the price of Desi Ghee?',
     'Which jar size fits my family?',
     'How should I store the ghee?',
     'What is the delivery charge?',
@@ -749,7 +749,7 @@ export interface ChatMessageItem {
 }
 
 export const PROTECTED_CORE_RULES_SUMMARY = [
-  'Single-Product Restriction: Only Deshi Gee (500g, 1kg) may be discussed.',
+  'Single-Product Restriction: Only Desi Ghee (500g, 1kg) may be discussed.',
   'Strict Domain Lock: Off-topic questions (politics, religion, coding, general AI, competitors) are politely refused.',
   'Live Database Truth: Prices, stock, delivery fees, contact details, and order status come strictly from Firestore.',
   'Zero Hallucination & Claims Guard: No invented discounts, lab/medical/A2/organic claims unless listed in Approved Claims.',

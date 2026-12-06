@@ -583,16 +583,23 @@ export function buildDraftPromptSummary(draft: OrderDraftDoc | null): string {
 
 const HOT_SESSION_CACHE_TTL_MS = 10 * 60 * 1000;
 const HOT_SESSION_CACHE_MAX = 400;
-const hotSessionCache = new Map<
-  string,
-  { session: ChatSessionDoc | null; draft: OrderDraftDoc | null; savedAt: number }
->();
+type HotSessionCacheEntry = {
+  session: ChatSessionDoc | null;
+  draft: OrderDraftDoc | null;
+  savedAt: number;
+};
+const globalSessionCacheHolder = globalThis as unknown as {
+  __deshiGeeHotSessionCache?: Map<string, HotSessionCacheEntry>;
+};
+const hotSessionCache: Map<string, HotSessionCacheEntry> =
+  globalSessionCacheHolder.__deshiGeeHotSessionCache ??
+  (globalSessionCacheHolder.__deshiGeeHotSessionCache = new Map());
 
 function isSessionTestRuntime(): boolean {
   return process.env.NODE_ENV === 'test' || process.env.DESHI_GEE_TEST_MODE === '1';
 }
 
-function setHotSessionCache(
+export function setHotSessionCache(
   sessionId: string,
   session: ChatSessionDoc | null,
   draft: OrderDraftDoc | null
@@ -607,6 +614,20 @@ function setHotSessionCache(
     draft: draft ? { ...draft } : null,
     savedAt: Date.now(),
   });
+}
+
+export function seedEmptyHotSessionCache(sessionId: string): void {
+  const cleanId = String(sessionId || '').trim().slice(0, 64);
+  if (!cleanId || isSessionTestRuntime()) return;
+  if (!hotSessionCache.has(cleanId)) {
+    setHotSessionCache(cleanId, null, null);
+  }
+}
+
+export function clearHotSessionCache(sessionId: string): void {
+  const cleanId = String(sessionId || '').trim().slice(0, 64);
+  if (!cleanId) return;
+  hotSessionCache.delete(cleanId);
 }
 
 function getHotSessionCache(

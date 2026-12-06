@@ -764,7 +764,7 @@ export function TrackOrderView({
         className="inline-flex min-h-[44px] items-center gap-2 text-sm font-medium text-[var(--c-muted)] hover:text-[var(--c-ink)]"
       >
         <ArrowLeft className="h-4 w-4" />
-        <span>{bn ? 'স্টোরফ্রন্টে ফিরে যান' : 'Back to Deshi Gee'}</span>
+        <span>{bn ? 'স্টোরফ্রন্টে ফিরে যান' : 'Back to Desi Ghee'}</span>
       </button>
 
       <div className="mt-5 sm:mt-6">
@@ -772,7 +772,7 @@ export function TrackOrderView({
           {bn ? 'লাইভ অর্ডার স্ট্যাটাস' : 'Order Tracking'}
         </p>
         <h1 className="font-display mt-2 text-2xl font-semibold tracking-tight text-[var(--c-ink)] sm:text-4xl">
-          {bn ? 'আপনার দেশী ঘি অর্ডার ট্র্যাক করুন' : 'Track Your Deshi Gee Order'}
+          {bn ? 'আপনার দেশী ঘি অর্ডার ট্র্যাক করুন' : 'Track Your Desi Ghee Order'}
         </h1>
         <p className="mt-2 text-sm text-[var(--c-muted)]">
           {bn
@@ -1474,8 +1474,8 @@ export function TrackOrderView({
                   />
                   <span>
                     {bn
-                      ? 'আমি এই অর্ডার নম্বর, ফোন ও সংযুক্ত ছবি সাপোর্ট পর্যালোচনার জন্য Deshi Gee টিমের সাথে শেয়ার করতে সম্মতি দিচ্ছি।'
-                      : 'I consent to share my order details, phone, and uploaded photo with the Deshi Gee human support team for ticket review.'}
+                      ? 'আমি এই অর্ডার নম্বর, ফোন ও সংযুক্ত ছবি সাপোর্ট পর্যালোচনার জন্য Desi Ghee টিমের সাথে শেয়ার করতে সম্মতি দিচ্ছি।'
+                      : 'I consent to share my order details, phone, and uploaded photo with the Desi Ghee human support team for ticket review.'}
                   </span>
                 </label>
 
@@ -1500,7 +1500,7 @@ export function TrackOrderView({
                 <div>
                   <h3 className="flex items-center gap-2 text-sm font-semibold text-[var(--c-ink)]">
                     <RotateCw className="h-4 w-4 text-[var(--c-gold-text)]" />
-                    <span>{bn ? 'আগের মতোই আবার অর্ডার করুন' : 'Enjoyed Deshi Gee? Order Again'}</span>
+                    <span>{bn ? 'আগের মতোই আবার অর্ডার করুন' : 'Enjoyed Desi Ghee? Order Again'}</span>
                   </h3>
                   <p className="mt-0.5 text-xs text-[var(--c-muted)]">
                     {bn

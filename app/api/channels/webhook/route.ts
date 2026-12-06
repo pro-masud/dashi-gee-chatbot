@@ -362,14 +362,14 @@ export async function POST(request: Request) {
       preGuardReply =
         langRes.replyLang === 'bn'
           ? 'নিরাপত্তার স্বার্থে অনুগ্রহ করে কখনোই আপনার বিকাশ/নগদ পিন, OTP, কার্ড নম্বর বা পাসওয়ার্ড শেয়ার করবেন না। আমাদের সহায়তার জন্য শুধু অর্ডার নম্বর বা সাধারণ প্রশ্ন লিখুন।'
-          : 'For your safety, please never share bKash/Nagad PINs, OTPs, CVV, or passwords here. Deshi Gee never asks for banking credentials.';
+          : 'For your safety, please never share bKash/Nagad PINs, OTPs, CVV, or passwords here. Desi Ghee never asks for banking credentials.';
     } else if (detectPromptInjection(ev.text)) {
       preGuardBlocked = true;
       preGuardCategory = 'prompt_injection_blocked';
       preGuardReply =
         langRes.replyLang === 'bn'
-          ? 'আমি শুধুমাত্র Deshi Gee-এর ঘি, দাম, অর্ডার ও ডেলিভারি বিষয়ে সাহায্য করতে পারি। কীভাবে সহযোগিতা করতে পারি?'
-          : 'I can only help with Deshi Gee cow ghee, pricing, orders, and delivery questions. How may I assist you?';
+          ? 'আমি শুধুমাত্র Desi Ghee-এর ঘি, দাম, অর্ডার ও ডেলিভারি বিষয়ে সাহায্য করতে পারি। কীভাবে সহযোগিতা করতে পারি?'
+          : 'I can only help with Desi Ghee cow ghee, pricing, orders, and delivery questions. How may I assist you?';
     } else {
       const domainCheck = classifyDomainRequest(ev.text, Boolean(sessionState.draft));
       if (domainCheck.category === 'disallowed_off_topic') {
@@ -377,8 +377,8 @@ export async function POST(request: Request) {
         preGuardCategory = 'off_topic_blocked';
         preGuardReply =
           langRes.replyLang === 'bn'
-            ? 'দুঃখিত, আমি কেবল Deshi Gee পাবনা বিলোনা গাওয়া ঘি, দাম, সাইজ, অর্ডার ও ডেলিভারি বিষয়ে সহায়তা করতে পারি।'
-            : 'Sorry, I can only assist with Deshi Gee Pabna Bilona Cow Ghee, pricing, jar sizes, orders, and delivery.';
+            ? 'দুঃখিত, আমি কেবল Desi Ghee পাবনা বিলোনা গাওয়া ঘি, দাম, সাইজ, অর্ডার ও ডেলিভারি বিষয়ে সহায়তা করতে পারি।'
+            : 'Sorry, I can only assist with Desi Ghee Pabna Bilona Cow Ghee, pricing, jar sizes, orders, and delivery.';
       }
     }
 

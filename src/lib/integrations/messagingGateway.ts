@@ -224,7 +224,7 @@ export async function sendDirectEmail(params: {
     };
   }
 
-  const subject = String(params.subject || 'Deshi Gee Notification').trim().slice(0, 160);
+  const subject = String(params.subject || 'Desi Ghee Notification').trim().slice(0, 160);
   const textBody = String(params.text || '').trim().slice(0, 4000);
   const htmlBody = `<div style="font-family:sans-serif;color:#1E1710;line-height:1.6">${escapeHtml(
     textBody

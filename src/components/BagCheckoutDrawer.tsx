@@ -651,7 +651,7 @@ export function BagCheckoutDrawer({
   const buildWhatsappSupportUrl = (order: OrderRecord) => {
     const summary = order.itemsSummary || `${order.weight} × ${order.qty}`;
     const msg = encodeURIComponent(
-      `Assalamu Alaikum Deshi Gee, I just placed order ${order.orderNumber} (${summary}, Total ৳${order.totalBdt}) via ${order.paymentMethod.toUpperCase()}. Please confirm dispatch.`
+      `Assalamu Alaikum Desi Ghee, I just placed order ${order.orderNumber} (${summary}, Total ৳${order.totalBdt}) via ${order.paymentMethod.toUpperCase()}. Please confirm dispatch.`
     );
     return whatsappDigits
       ? `https://wa.me/${whatsappDigits}?text=${msg}`
@@ -940,7 +940,7 @@ export function BagCheckoutDrawer({
                       <div className="h-20 w-20 shrink-0 overflow-hidden rounded-xl border border-[rgb(var(--c-tint)/0.10)] bg-[var(--c-surface)]">
                         <ResilientImage
                           src={FRESH_IMAGES.checkoutJar}
-                          alt="Deshi Gee jar"
+                          alt="Desi Ghee jar"
                           fallbackTitle={item.weight}
                           className="h-full w-full object-cover"
                         />

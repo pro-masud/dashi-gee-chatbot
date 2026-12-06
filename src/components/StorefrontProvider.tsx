@@ -147,10 +147,10 @@ export function StorefrontProvider({
     };
   }, [isAdminRoute]);
 
-  // Mount floating AI support chatbot after initial hydration/paint so heavy chat JS never blocks FCP
+  // Mount floating AI support chatbot shortly after initial hydration/paint so it opens instantly
   useEffect(() => {
     if (isAdminRoute || chatWidgetMounted) return;
-    const timer = window.setTimeout(() => setChatWidgetMounted(true), 800);
+    const timer = window.setTimeout(() => setChatWidgetMounted(true), 150);
     return () => window.clearTimeout(timer);
   }, [isAdminRoute, chatWidgetMounted]);
 
@@ -321,7 +321,7 @@ export function StorefrontProvider({
     }, 650);
 
     trackStoreEvent('ViewContent', {
-      content_name: 'Deshi Gee — Pabna Grass-Fed Cow Ghee',
+      content_name: 'Desi Ghee — Pabna Grass-Fed Cow Ghee',
       currency: 'BDT',
     });
 
@@ -523,7 +523,7 @@ export function StorefrontProvider({
     ? `https://wa.me/${whatsappDigits}?text=${encodeURIComponent(
         bn
           ? 'আসসালামু আলাইকুম, দেশী ঘি সম্পর্কে জানতে চাই।'
-          : 'Assalamu Alaikum, I would like to inquire about Deshi Gee.'
+          : 'Assalamu Alaikum, I would like to inquire about Desi Ghee.'
       )}`
     : '';
 
@@ -686,12 +686,12 @@ export function StorefrontProvider({
               <Link
                 href="/"
                 onClick={() => setMobileMenuOpen(false)}
-                aria-label="Deshi Gee"
+                aria-label="Desi Ghee"
                 className="inline-flex shrink-0 items-center py-1 transition-opacity hover:opacity-90"
               >
                 <img
-                  src="/assets/images/fresh/deshi-gee-logo-emblem.png"
-                  alt="Deshi Gee"
+                  src="/assets/images/fresh/desi-ghee-logo-emblem.png"
+                  alt="Desi Ghee"
                   referrerPolicy="no-referrer"
                   className="h-12 w-auto object-contain sm:h-[54px]"
                 />
@@ -891,12 +891,12 @@ export function StorefrontProvider({
               <div className="flex justify-center">
                 <Link
                   href="/"
-                  aria-label="Deshi Gee"
+                  aria-label="Desi Ghee"
                   className="inline-flex items-center justify-center rounded-2xl bg-[#FFFAEB] px-5 py-2.5 shadow-[0_10px_28px_rgba(0,0,0,0.24)] ring-1 ring-[#FFD21F]/35 transition-transform hover:-translate-y-0.5"
                 >
                   <img
-                    src="/assets/images/fresh/deshi-gee-logo-emblem.png"
-                    alt="Deshi Gee"
+                    src="/assets/images/fresh/desi-ghee-logo-emblem.png"
+                    alt="Desi Ghee"
                     referrerPolicy="no-referrer"
                     className="h-14 w-auto object-contain"
                   />
@@ -981,7 +981,7 @@ export function StorefrontProvider({
               </div>
 
               <p className="pt-1 text-xs text-[#7E9E89]" suppressHydrationWarning>
-                © {new Date().getUTCFullYear()} Deshi Gee ·{' '}
+                © {new Date().getUTCFullYear()} Desi Ghee ·{' '}
                 {bn ? 'সর্বস্বত্ব সংরক্ষিত' : 'All rights reserved'}
               </p>
             </div>
@@ -1001,7 +1001,7 @@ export function StorefrontProvider({
             </a>
           )}
 
-          {/* DESHI GEE AI CUSTOMER SUPPORT CHATBOT (lazy-loaded after initial paint) */}
+          {/* DESI GHEE AI CUSTOMER SUPPORT CHATBOT (lazy-loaded after initial paint) */}
           {chatWidgetMounted && (
             <ChatWidget
               chatbotConfig={chatbotConfig}

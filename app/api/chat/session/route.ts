@@ -4,11 +4,18 @@ import {
   fetchServerOrderDraft,
   upsertServerChatSession,
   upsertServerOrderDraft,
+  warmupChatbotReadCaches,
 } from '../../../../src/lib/chatbot/firestoreRest';
 import {
   deleteSessionBrainMemory,
   getSessionBrainMemory,
+  seedEmptyBrainMemoryCache,
 } from '../../../../src/lib/server/chatbotBrainRepository';
+import {
+  clearHotSessionCache,
+  seedEmptyHotSessionCache,
+} from '../../../../src/lib/chatbot/sessionStore';
+import { getTodayBstDateKey } from '../../../../src/lib/chatbot/security';
 import {
   buildSessionSetCookieHeader,
   checkSessionPollRateLimit,
@@ -50,8 +57,17 @@ export async function POST(request: Request) {
   const body = parsedBody.body as { forceNew?: boolean };
 
   const existing = extractVerifiedSessionIdFromRequest(request);
-  const sessionId = !body.forceNew && existing ? existing : generateSecureSessionId();
+  const isFreshSession = Boolean(body.forceNew || !existing);
+  const sessionId = !isFreshSession && existing ? existing : generateSecureSessionId();
   const sessionToken = signSessionCookieValue(sessionId);
+
+  if (isFreshSession) {
+    seedEmptyHotSessionCache(sessionId);
+    seedEmptyBrainMemoryCache(sessionId);
+  }
+  // Warm shared chatbot caches asynchronously while the visitor types their first question
+  void warmupChatbotReadCaches(getTodayBstDateKey());
+
   const headers = new Headers({
     'Cache-Control': 'no-store',
     'Set-Cookie': buildSessionSetCookieHeader(sessionId, request),
@@ -167,6 +183,7 @@ export async function DELETE(request: Request) {
   }
 
   try {
+    clearHotSessionCache(sessionId);
     await Promise.all([
       upsertServerChatSession({
         sessionId,
