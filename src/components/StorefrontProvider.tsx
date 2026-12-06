@@ -516,9 +516,12 @@ export function StorefrontProvider({
     isStoreFieldConfirmed(settings, 'freeDeliveryThreshold') &&
     settings.freeDeliveryThreshold > 0;
 
-  const whatsappDigits = whatsappConfigured
+  const rawWhatsappDigits = whatsappConfigured
     ? settings.whatsappNumber.replace(/[^0-9]/g, '')
     : '';
+  const whatsappDigits = rawWhatsappDigits.startsWith('01')
+    ? `88${rawWhatsappDigits}`
+    : rawWhatsappDigits;
   const whatsappChatHref = whatsappDigits
     ? `https://wa.me/${whatsappDigits}?text=${encodeURIComponent(
         bn

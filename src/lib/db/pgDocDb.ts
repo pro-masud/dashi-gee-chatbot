@@ -98,10 +98,12 @@ export interface PgQueryable {
 }
 
 export interface PgDocExecutor extends PgQueryable {
+  readonly supportsBatchSql?: boolean;
   transaction<T>(fn: (client: PgQueryable) => Promise<T>): Promise<T>;
 }
 
 const defaultExecutor: PgDocExecutor = {
+  supportsBatchSql: true,
   async query<T extends QueryResultRow = QueryResultRow>(
     text: string,
     params: unknown[] = []
@@ -767,48 +769,329 @@ type PendingOp =
   | { type: 'update'; ref: PgDocRef; data: Record<string, unknown> }
   | { type: 'delete'; ref: PgDocRef };
 
+function docMapKey(collection: string, docId: string): string {
+  return `${collection}\0${docId}`;
+}
+
+async function readManyDocs(
+  client: PgQueryable,
+  targets: Array<{ collection: string; id: string }>,
+  supportsBatchSql: boolean
+): Promise<Map<string, StoredDocRow | null>> {
+  const result = new Map<string, StoredDocRow | null>();
+  if (targets.length === 0) return result;
+
+  const unique: Array<{ collection: string; id: string; key: string }> = [];
+  const seen = new Set<string>();
+  for (const t of targets) {
+    const key = docMapKey(t.collection, t.id);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.set(key, null);
+    unique.push({ collection: t.collection, id: t.id, key });
+  }
+
+  if (!supportsBatchSql || unique.length === 1) {
+    for (const u of unique) {
+      const row = await readSingleDoc(client, u.collection, u.id);
+      result.set(u.key, row);
+    }
+    return result;
+  }
+
+  const orderIds: string[] = [];
+  const appCols: string[] = [];
+  const appIds: string[] = [];
+  for (const u of unique) {
+    if (u.collection === 'orders') {
+      orderIds.push(u.id);
+    } else {
+      appCols.push(u.collection);
+      appIds.push(u.id);
+    }
+  }
+
+  type BatchReadRow = {
+    collection: string;
+    doc_id: string;
+    data: Record<string, unknown>;
+    created_at: Date;
+    updated_at: Date;
+  };
+
+  let rows: BatchReadRow[] = [];
+  if (orderIds.length > 0 && appCols.length > 0) {
+    const res = await client.query<BatchReadRow>(
+      `SELECT 'orders'::text AS collection, order_number AS doc_id, data, created_at, updated_at
+       FROM orders
+       WHERE order_number = ANY($1::text[])
+       UNION ALL
+       SELECT d.collection, d.doc_id, d.data, d.created_at, d.updated_at
+       FROM app_documents d
+       JOIN UNNEST($2::text[], $3::text[]) AS k(collection, doc_id)
+         ON d.collection = k.collection AND d.doc_id = k.doc_id`,
+      [orderIds, appCols, appIds]
+    );
+    rows = res.rows;
+  } else if (orderIds.length > 0) {
+    const res = await client.query<BatchReadRow>(
+      `SELECT 'orders'::text AS collection, order_number AS doc_id, data, created_at, updated_at
+       FROM orders
+       WHERE order_number = ANY($1::text[])`,
+      [orderIds]
+    );
+    rows = res.rows;
+  } else if (appCols.length > 0) {
+    const res = await client.query<BatchReadRow>(
+      `SELECT d.collection, d.doc_id, d.data, d.created_at, d.updated_at
+       FROM app_documents d
+       JOIN UNNEST($1::text[], $2::text[]) AS k(collection, doc_id)
+         ON d.collection = k.collection AND d.doc_id = k.doc_id`,
+      [appCols, appIds]
+    );
+    rows = res.rows;
+  }
+
+  for (const row of rows) {
+    const key = docMapKey(row.collection, row.doc_id);
+    result.set(key, {
+      id: row.doc_id,
+      data: (row.data && typeof row.data === 'object' ? row.data : {}) as Record<string, unknown>,
+      createdAt: new Date(row.created_at),
+      updatedAt: new Date(row.updated_at),
+    });
+  }
+
+  return result;
+}
+
 async function flushPendingOps(
   client: PgQueryable,
-  ops: PendingOp[]
+  ops: PendingOp[],
+  supportsBatchSql = false,
+  preloadedReads?: Map<string, StoredDocRow | null>
 ): Promise<void> {
+  if (ops.length === 0) return;
   const nowIso = new Date().toISOString();
+
+  // 1. Pre-load existing rows for any create / update / merge op not already cached by tx.get / tx.getAll
+  const stateMap = new Map<string, Record<string, unknown> | null>();
+  if (preloadedReads) {
+    for (const [key, row] of preloadedReads.entries()) {
+      stateMap.set(key, row ? { ...row.data } : null);
+    }
+  }
+
+  const missingReads: Array<{ collection: string; id: string }> = [];
+  const touchedBefore = new Set<string>();
   for (const op of ops) {
+    const key = docMapKey(op.ref.collectionName, op.ref.id);
+    const needsExisting =
+      op.type === 'create' || op.type === 'update' || (op.type === 'set' && op.merge);
+    if (needsExisting && !stateMap.has(key) && !touchedBefore.has(key)) {
+      missingReads.push({ collection: op.ref.collectionName, id: op.ref.id });
+    }
+    touchedBefore.add(key);
+  }
+
+  if (missingReads.length > 0) {
+    const fetched = await readManyDocs(client, missingReads, supportsBatchSql);
+    for (const [key, row] of fetched.entries()) {
+      stateMap.set(key, row ? { ...row.data } : null);
+    }
+  }
+
+  // 2. Fold all operations sequentially in memory so multi-op mutations on the same doc stay exact
+  const finalUpserts = new Map<string, { collection: string; id: string; data: Record<string, unknown> }>();
+  const finalDeletes = new Map<string, { collection: string; id: string }>();
+
+  for (const op of ops) {
+    const collection = op.ref.collectionName;
+    const id = op.ref.id;
+    const key = docMapKey(collection, id);
+
     if (op.type === 'delete') {
-      await deleteSingleDoc(client, op.ref.collectionName, op.ref.id);
+      stateMap.set(key, null);
+      finalUpserts.delete(key);
+      finalDeletes.set(key, { collection, id });
       continue;
     }
+
     if (op.type === 'create') {
-      const existing = await readSingleDoc(client, op.ref.collectionName, op.ref.id);
+      const existing = stateMap.get(key) ?? null;
       if (existing) {
         const err = new Error(`ALREADY_EXISTS: ${op.ref.path}`) as Error & { code?: number };
         err.code = 6;
         throw err;
       }
       const next = applyDocumentWrite(null, op.data, 'set', nowIso);
-      await writeSingleDoc(client, op.ref.collectionName, op.ref.id, next, nowIso);
+      stateMap.set(key, next);
+      finalDeletes.delete(key);
+      finalUpserts.set(key, { collection, id, data: next });
       continue;
     }
+
     if (op.type === 'update') {
-      const existing = await readSingleDoc(client, op.ref.collectionName, op.ref.id);
+      const existing = stateMap.get(key) ?? null;
       if (!existing) {
         const err = new Error(`NOT_FOUND: ${op.ref.path}`) as Error & { code?: number };
         err.code = 5;
         throw err;
       }
-      const next = applyDocumentWrite(existing.data, op.data, 'update', nowIso);
-      await writeSingleDoc(client, op.ref.collectionName, op.ref.id, next, nowIso);
+      const next = applyDocumentWrite(existing, op.data, 'update', nowIso);
+      stateMap.set(key, next);
+      finalDeletes.delete(key);
+      finalUpserts.set(key, { collection, id, data: next });
       continue;
     }
-    const existing = op.merge
-      ? await readSingleDoc(client, op.ref.collectionName, op.ref.id)
-      : null;
-    const next = applyDocumentWrite(
-      existing ? existing.data : null,
-      op.data,
-      op.merge ? 'merge' : 'set',
-      nowIso
+
+    const existing = op.merge ? (stateMap.get(key) ?? null) : null;
+    const next = applyDocumentWrite(existing, op.data, op.merge ? 'merge' : 'set', nowIso);
+    stateMap.set(key, next);
+    finalDeletes.delete(key);
+    finalUpserts.set(key, { collection, id, data: next });
+  }
+
+  // 3. Flush folded writes/deletes — single batched SQL per table on real PostgreSQL
+  if (!supportsBatchSql) {
+    for (const del of finalDeletes.values()) {
+      await deleteSingleDoc(client, del.collection, del.id);
+    }
+    for (const item of finalUpserts.values()) {
+      await writeSingleDoc(client, item.collection, item.id, item.data, nowIso);
+    }
+    return;
+  }
+
+  const orderDeletes: string[] = [];
+  const appDelCols: string[] = [];
+  const appDelIds: string[] = [];
+  for (const del of finalDeletes.values()) {
+    if (del.collection === 'orders') {
+      orderDeletes.push(del.id);
+    } else {
+      appDelCols.push(del.collection);
+      appDelIds.push(del.id);
+    }
+  }
+
+  const orderUpserts: Array<{ id: string; data: Record<string, unknown> }> = [];
+  const appUpserts: Array<{ collection: string; id: string; data: Record<string, unknown> }> = [];
+  for (const item of finalUpserts.values()) {
+    if (item.collection === 'orders') {
+      orderUpserts.push({ id: item.id, data: item.data });
+    } else {
+      appUpserts.push(item);
+    }
+  }
+
+  const writeTasks: Promise<unknown>[] = [];
+
+  if (orderDeletes.length === 1) {
+    writeTasks.push(deleteSingleDoc(client, 'orders', orderDeletes[0]));
+  } else if (orderDeletes.length > 1) {
+    writeTasks.push(
+      client.query('DELETE FROM orders WHERE order_number = ANY($1::text[])', [orderDeletes])
     );
-    await writeSingleDoc(client, op.ref.collectionName, op.ref.id, next, nowIso);
+  }
+
+  if (appDelCols.length === 1) {
+    writeTasks.push(deleteSingleDoc(client, appDelCols[0], appDelIds[0]));
+  } else if (appDelCols.length > 1) {
+    writeTasks.push(
+      client.query(
+        `DELETE FROM app_documents d
+         USING UNNEST($1::text[], $2::text[]) AS k(collection, doc_id)
+         WHERE d.collection = k.collection AND d.doc_id = k.doc_id`,
+        [appDelCols, appDelIds]
+      )
+    );
+  }
+
+  if (orderUpserts.length === 1) {
+    writeTasks.push(writeSingleDoc(client, 'orders', orderUpserts[0].id, orderUpserts[0].data, nowIso));
+  } else if (orderUpserts.length > 1) {
+    const ids: string[] = [];
+    const phones: string[] = [];
+    const statuses: string[] = [];
+    const totals: number[] = [];
+    const hashes: Array<string | null> = [];
+    const payloads: string[] = [];
+    const createdIsos: string[] = [];
+    const updatedIsos: string[] = [];
+    for (const item of orderUpserts) {
+      const createdIso =
+        typeof item.data.createdAt === 'string' && !Number.isNaN(Date.parse(item.data.createdAt))
+          ? item.data.createdAt
+          : nowIso;
+      ids.push(item.id);
+      phones.push(String(item.data.phone || ''));
+      statuses.push(String(item.data.status || 'pending'));
+      totals.push(Number(item.data.totalBdt ?? 0) || 0);
+      hashes.push(
+        typeof item.data.trackingTokenHash === 'string' && item.data.trackingTokenHash
+          ? item.data.trackingTokenHash
+          : null
+      );
+      payloads.push(JSON.stringify(item.data));
+      createdIsos.push(createdIso);
+      updatedIsos.push(nowIso);
+    }
+    writeTasks.push(
+      client.query(
+        `INSERT INTO orders (order_number, phone, status, total_bdt, tracking_token_hash, data, created_at, updated_at)
+         SELECT k.order_number, k.phone, k.status, k.total_bdt, k.tracking_token_hash, k.data::jsonb, k.created_at::timestamptz, k.updated_at::timestamptz
+         FROM UNNEST($1::text[], $2::text[], $3::text[], $4::numeric[], $5::text[], $6::text[], $7::text[], $8::text[])
+           AS k(order_number, phone, status, total_bdt, tracking_token_hash, data, created_at, updated_at)
+         ON CONFLICT (order_number) DO UPDATE SET
+           phone = EXCLUDED.phone,
+           status = EXCLUDED.status,
+           total_bdt = EXCLUDED.total_bdt,
+           tracking_token_hash = COALESCE(EXCLUDED.tracking_token_hash, orders.tracking_token_hash),
+           data = EXCLUDED.data,
+           updated_at = EXCLUDED.updated_at`,
+        [ids, phones, statuses, totals, hashes, payloads, createdIsos, updatedIsos]
+      )
+    );
+  }
+
+  if (appUpserts.length === 1) {
+    writeTasks.push(
+      writeSingleDoc(client, appUpserts[0].collection, appUpserts[0].id, appUpserts[0].data, nowIso)
+    );
+  } else if (appUpserts.length > 1) {
+    const cols: string[] = [];
+    const ids: string[] = [];
+    const payloads: string[] = [];
+    const createdIsos: string[] = [];
+    const updatedIsos: string[] = [];
+    for (const item of appUpserts) {
+      const createdIso =
+        typeof item.data.createdAt === 'string' && !Number.isNaN(Date.parse(item.data.createdAt))
+          ? item.data.createdAt
+          : nowIso;
+      cols.push(item.collection);
+      ids.push(item.id);
+      payloads.push(JSON.stringify(item.data));
+      createdIsos.push(createdIso);
+      updatedIsos.push(nowIso);
+    }
+    writeTasks.push(
+      client.query(
+        `INSERT INTO app_documents (collection, doc_id, data, created_at, updated_at)
+         SELECT k.collection, k.doc_id, k.data::jsonb, k.created_at::timestamptz, k.updated_at::timestamptz
+         FROM UNNEST($1::text[], $2::text[], $3::text[], $4::text[], $5::text[])
+           AS k(collection, doc_id, data, created_at, updated_at)
+         ON CONFLICT (collection, doc_id) DO UPDATE SET
+           data = EXCLUDED.data,
+           updated_at = EXCLUDED.updated_at`,
+        [cols, ids, payloads, createdIsos, updatedIsos]
+      )
+    );
+  }
+
+  if (writeTasks.length > 0) {
+    await Promise.all(writeTasks);
   }
 }
 
@@ -847,18 +1130,22 @@ export class PgWriteBatch {
 
   async commit(): Promise<void> {
     if (this.ops.length === 0) return;
+    const supportsBatchSql = Boolean(this.executor.supportsBatchSql);
     await this.executor.transaction(async (client) => {
-      await flushPendingOps(client, this.ops);
+      await flushPendingOps(client, this.ops, supportsBatchSql);
     });
   }
 }
 
 export class PgTransaction {
   private readonly client: PgQueryable;
+  private readonly supportsBatchSql: boolean;
+  readonly readCache = new Map<string, StoredDocRow | null>();
   readonly ops: PendingOp[] = [];
 
-  constructor(client: PgQueryable) {
+  constructor(client: PgQueryable, supportsBatchSql = false) {
     this.client = client;
+    this.supportsBatchSql = supportsBatchSql;
   }
 
   get(target: PgDocRef): Promise<PgDocSnapshot>;
@@ -866,15 +1153,24 @@ export class PgTransaction {
   async get(target: PgDocRef | PgQuery): Promise<PgDocSnapshot | PgQuerySnapshot> {
     if (target instanceof PgDocRef) {
       const row = await readSingleDoc(this.client, target.collectionName, target.id);
+      this.readCache.set(docMapKey(target.collectionName, target.id), row);
       return new PgDocSnapshot(target, row);
     }
     return target.executeWithClient(this.client, false);
   }
 
   async getAll(...refs: PgDocRef[]): Promise<PgDocSnapshot[]> {
+    if (refs.length === 0) return [];
+    const fetched = await readManyDocs(
+      this.client,
+      refs.map((r) => ({ collection: r.collectionName, id: r.id })),
+      this.supportsBatchSql
+    );
     const out: PgDocSnapshot[] = [];
     for (const ref of refs) {
-      const row = await readSingleDoc(this.client, ref.collectionName, ref.id);
+      const key = docMapKey(ref.collectionName, ref.id);
+      const row = fetched.get(key) ?? null;
+      this.readCache.set(key, row);
       out.push(new PgDocSnapshot(ref, row));
     }
     return out;
@@ -937,11 +1233,12 @@ export class PgDocDb {
   }
 
   async runTransaction<T>(fn: (tx: PgTransaction) => Promise<T>): Promise<T> {
+    const supportsBatchSql = Boolean(this.executor.supportsBatchSql);
     return this.executor.transaction(async (client) => {
-      const tx = new PgTransaction(client);
+      const tx = new PgTransaction(client, supportsBatchSql);
       const result = await fn(tx);
       if (tx.ops.length > 0) {
-        await flushPendingOps(client, tx.ops);
+        await flushPendingOps(client, tx.ops, supportsBatchSql, tx.readCache);
       }
       return result;
     });

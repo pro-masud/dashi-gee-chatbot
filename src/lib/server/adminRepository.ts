@@ -446,22 +446,18 @@ export async function executeDirectAdminOrderTransaction(
       }
 
       if (fingerprintHash) {
-        tx.set(
-          db.doc(`order_fingerprints/${fingerprintHash}`),
-          {
-            orderNumber: order.orderNumber,
-            createdAtMs: Date.now(),
-            expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
-            updatedAt: FieldValue.serverTimestamp(),
-          },
-          { merge: true }
-        );
+        tx.set(db.doc(`order_fingerprints/${fingerprintHash}`), {
+          orderNumber: order.orderNumber,
+          createdAtMs: Date.now(),
+          expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+          updatedAt: FieldValue.serverTimestamp(),
+        });
       }
 
       return { ok: true, nextStock };
     });
 
-    const txRes = await withAdminSdkTimeout(txPromise, 6000);
+    const txRes = await withAdminSdkTimeout(txPromise, 15000);
     markAdminSdkAvailability(true);
     return txRes;
   } catch (err) {

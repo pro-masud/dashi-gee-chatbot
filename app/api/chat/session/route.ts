@@ -29,6 +29,8 @@ import {
   readJsonObjectBody,
   verifySameOriginAndCsrf,
 } from '../../../../src/lib/server/requestSecurity';
+import { getEnabledSlotsBestEffort } from '../../../../src/lib/server/packagesRepository';
+import { getFinanceSettingsBestEffort } from '../../../../src/lib/server/financeRepository';
 import { AdminSdkUnavailableError } from '../../../../src/lib/firebaseAdmin';
 
 export const dynamic = 'force-dynamic';
@@ -65,8 +67,10 @@ export async function POST(request: Request) {
     seedEmptyHotSessionCache(sessionId);
     seedEmptyBrainMemoryCache(sessionId);
   }
-  // Warm shared chatbot caches asynchronously while the visitor types their first question
+  // Warm shared chatbot & checkout caches asynchronously while the visitor types their first question
   void warmupChatbotReadCaches(getTodayBstDateKey());
+  void getEnabledSlotsBestEffort().catch(() => {});
+  void getFinanceSettingsBestEffort().catch(() => {});
 
   const headers = new Headers({
     'Cache-Control': 'no-store',

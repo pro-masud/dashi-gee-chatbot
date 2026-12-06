@@ -75,7 +75,12 @@ export async function saveFinanceSettings(
         atIso: new Date().toISOString(),
       });
     });
-    cachedBestEffortFinance = { value: next, expiresAt: Date.now() + FINANCE_CACHE_TTL_MS };
+    const ts = Date.now();
+    getFinanceCacheState().entry = {
+      value: next,
+      freshUntil: ts + FINANCE_CACHE_TTL_MS,
+      staleUntil: ts + FINANCE_CACHE_STALE_MS,
+    };
     return next;
   });
 }
@@ -190,8 +195,50 @@ export async function listOrdersForProfit(
   });
 }
 
-const FINANCE_CACHE_TTL_MS = 30_000;
-let cachedBestEffortFinance: { value: FinanceSettings; expiresAt: number } | null = null;
+const FINANCE_CACHE_TTL_MS = 60_000;
+const FINANCE_CACHE_STALE_MS = 10 * 60_000;
+
+interface FinanceCacheState {
+  entry: { value: FinanceSettings; freshUntil: number; staleUntil: number } | null;
+  refreshInFlight: Promise<FinanceSettings> | null;
+}
+
+const globalFinanceCache = globalThis as unknown as {
+  __deshiGeeFinanceCache?: FinanceCacheState;
+};
+
+function getFinanceCacheState(): FinanceCacheState {
+  if (!globalFinanceCache.__deshiGeeFinanceCache) {
+    globalFinanceCache.__deshiGeeFinanceCache = { entry: null, refreshInFlight: null };
+  }
+  return globalFinanceCache.__deshiGeeFinanceCache;
+}
+
+async function refreshFinanceSettingsBestEffort(): Promise<FinanceSettings> {
+  const cache = getFinanceCacheState();
+  if (cache.refreshInFlight) return cache.refreshInFlight;
+  cache.refreshInFlight = (async () => {
+    try {
+      const value = await withAdminSdkTimeout(getFinanceSettings(), 1200);
+      markAdminSdkAvailability(true);
+      const ts = Date.now();
+      cache.entry = {
+        value,
+        freshUntil: ts + FINANCE_CACHE_TTL_MS,
+        staleUntil: ts + FINANCE_CACHE_STALE_MS,
+      };
+      return { ...value };
+    } catch (err) {
+      if (isAdminSdkCredentialOrIamError(err)) {
+        markAdminSdkAvailability(false);
+      }
+      return cache.entry ? { ...cache.entry.value } : { ...DEFAULT_FINANCE_SETTINGS };
+    } finally {
+      cache.refreshInFlight = null;
+    }
+  })();
+  return cache.refreshInFlight;
+}
 
 /**
  * Best-effort cost settings for the order path. Never blocks or fails an order:
@@ -201,18 +248,14 @@ export async function getFinanceSettingsBestEffort(): Promise<FinanceSettings> {
   if (isTestProcessRuntime() || !(await ensureAdminSdkAdcReady())) {
     return { ...DEFAULT_FINANCE_SETTINGS };
   }
-  if (cachedBestEffortFinance && Date.now() < cachedBestEffortFinance.expiresAt) {
-    return { ...cachedBestEffortFinance.value };
+  const cache = getFinanceCacheState();
+  const now = Date.now();
+  if (cache.entry && now < cache.entry.freshUntil) {
+    return { ...cache.entry.value };
   }
-  try {
-    const value = await withAdminSdkTimeout(getFinanceSettings(), 1200);
-    markAdminSdkAvailability(true);
-    cachedBestEffortFinance = { value, expiresAt: Date.now() + FINANCE_CACHE_TTL_MS };
-    return { ...value };
-  } catch (err) {
-    if (isAdminSdkCredentialOrIamError(err)) {
-      markAdminSdkAvailability(false);
-    }
-    return { ...DEFAULT_FINANCE_SETTINGS };
+  if (cache.entry && now < cache.entry.staleUntil) {
+    void refreshFinanceSettingsBestEffort();
+    return { ...cache.entry.value };
   }
+  return refreshFinanceSettingsBestEffort();
 }

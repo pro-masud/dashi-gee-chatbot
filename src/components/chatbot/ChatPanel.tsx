@@ -1228,21 +1228,36 @@ export function ChatPanel({
     if (!summary.confirmationToken || confirmingOrderMsgId || awaitingReply) return;
     setConfirmingOrderMsgId(msgId);
 
-    try {
-      const res = await fetch('/api/order', {
+    const requestPayload = JSON.stringify({
+      confirmationToken: summary.confirmationToken,
+      sessionId,
+      sourceChannel: 'web',
+      uiLang: lang,
+      website: '',
+    });
+
+    const postConfirmOrder = () =>
+      fetch('/api/order', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           'x-requested-with': 'DeshiGeeStorefront',
         },
-        body: JSON.stringify({
-          confirmationToken: summary.confirmationToken,
-          sessionId,
-          sourceChannel: 'web',
-          uiLang: lang,
-          website: '',
-        }),
+        body: requestPayload,
       });
+
+    try {
+      let res: Response;
+      try {
+        res = await postConfirmOrder();
+        if (res.status >= 500) {
+          await new Promise((resolve) => setTimeout(resolve, 350));
+          res = await postConfirmOrder();
+        }
+      } catch {
+        await new Promise((resolve) => setTimeout(resolve, 350));
+        res = await postConfirmOrder();
+      }
       const data = await res.json().catch(() => ({}));
 
       if (res.status === 409 && data.priceChanged && data.updatedSummary) {

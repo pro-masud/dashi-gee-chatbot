@@ -647,7 +647,10 @@ export function BagCheckoutDrawer({
     }
   };
 
-  const whatsappDigits = settings.whatsappNumber.replace(/[^0-9]/g, '');
+  const rawWhatsappDigits = settings.whatsappNumber.replace(/[^0-9]/g, '');
+  const whatsappDigits = rawWhatsappDigits.startsWith('01')
+    ? `88${rawWhatsappDigits}`
+    : rawWhatsappDigits;
   const buildWhatsappSupportUrl = (order: OrderRecord) => {
     const summary = order.itemsSummary || `${order.weight} × ${order.qty}`;
     const msg = encodeURIComponent(

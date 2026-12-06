@@ -73,34 +73,61 @@ export async function readPackages(): Promise<PackagesState> {
   });
 }
 
-const PACKAGES_CACHE_TTL_MS = 30_000;
-let cachedBestEffortPackages: { value: PackagesState; expiresAt: number } | null = null;
-let cachedBestEffortEnabledSlots: { value: Record<PackageSlot, boolean>; expiresAt: number } | null = null;
+const PACKAGES_CACHE_TTL_MS = 60_000;
+const PACKAGES_CACHE_STALE_MS = 10 * 60_000;
+
+interface PackagesCacheState {
+  packages: { value: PackagesState; freshUntil: number; staleUntil: number } | null;
+  enabledSlots: { value: Record<PackageSlot, boolean>; freshUntil: number; staleUntil: number } | null;
+  slotsRefreshInFlight: Promise<Record<PackageSlot, boolean>> | null;
+}
+
+const globalPackagesCache = globalThis as unknown as {
+  __deshiGeePackagesCache?: PackagesCacheState;
+};
+
+function getPackagesCacheState(): PackagesCacheState {
+  if (!globalPackagesCache.__deshiGeePackagesCache) {
+    globalPackagesCache.__deshiGeePackagesCache = {
+      packages: null,
+      enabledSlots: null,
+      slotsRefreshInFlight: null,
+    };
+  }
+  return globalPackagesCache.__deshiGeePackagesCache;
+}
 
 /** Public subset without secrets; safe defaults when the database is unreachable. */
 export async function readPackagesBestEffort(): Promise<PackagesState | null> {
   if (isTestProcessRuntime() || !(await ensureAdminSdkAdcReady())) return null;
-  if (cachedBestEffortPackages && Date.now() < cachedBestEffortPackages.expiresAt) {
-    return cachedBestEffortPackages.value;
+  const cache = getPackagesCacheState();
+  const now = Date.now();
+  if (cache.packages && now < cache.packages.freshUntil) {
+    return cache.packages.value;
   }
   try {
-    const state = await withAdminSdkTimeout(readPackages(), 1200);
+    const state = await withAdminSdkTimeout(readPackages(), 1500);
     markAdminSdkAvailability(true);
-    const now = Date.now();
-    cachedBestEffortPackages = { value: state, expiresAt: now + PACKAGES_CACHE_TTL_MS };
-    cachedBestEffortEnabledSlots = {
+    const ts = Date.now();
+    cache.packages = {
+      value: state,
+      freshUntil: ts + PACKAGES_CACHE_TTL_MS,
+      staleUntil: ts + PACKAGES_CACHE_STALE_MS,
+    };
+    cache.enabledSlots = {
       value: {
         '500g': state['500g'].enabled,
         '1kg': state['1kg'].enabled,
       },
-      expiresAt: now + PACKAGES_CACHE_TTL_MS,
+      freshUntil: ts + PACKAGES_CACHE_TTL_MS,
+      staleUntil: ts + PACKAGES_CACHE_STALE_MS,
     };
     return state;
   } catch (err) {
     if (isAdminSdkCredentialOrIamError(err)) {
       markAdminSdkAvailability(false);
     }
-    return null;
+    return cache.packages && now < cache.packages.staleUntil ? cache.packages.value : null;
   }
 }
 
@@ -191,19 +218,59 @@ export async function savePackages(
       });
       return written;
     }).then((written) => {
+      const cache = getPackagesCacheState();
       const now = Date.now();
-      cachedBestEffortPackages = { value: written, expiresAt: now + PACKAGES_CACHE_TTL_MS };
-      cachedBestEffortEnabledSlots = {
+      cache.packages = {
+        value: written,
+        freshUntil: now + PACKAGES_CACHE_TTL_MS,
+        staleUntil: now + PACKAGES_CACHE_STALE_MS,
+      };
+      cache.enabledSlots = {
         value: {
           '500g': written['500g'].enabled,
           '1kg': written['1kg'].enabled,
         },
-        expiresAt: now + PACKAGES_CACHE_TTL_MS,
+        freshUntil: now + PACKAGES_CACHE_TTL_MS,
+        staleUntil: now + PACKAGES_CACHE_STALE_MS,
       };
       clearServerStoreSettingsCache();
       return written;
     });
   });
+}
+
+async function refreshEnabledSlotsBestEffort(): Promise<Record<PackageSlot, boolean>> {
+  const all: Record<PackageSlot, boolean> = { '500g': true, '1kg': true };
+  const cache = getPackagesCacheState();
+  if (cache.slotsRefreshInFlight) return cache.slotsRefreshInFlight;
+  cache.slotsRefreshInFlight = (async () => {
+    try {
+      const snap = await withAdminSdkTimeout(getAdminDb().collection('packages').get(), 1200);
+      markAdminSdkAvailability(true);
+      const meta = new Map(snap.docs.map((d) => [d.id, d.data()]));
+      for (const slot of PACKAGE_SLOTS) {
+        const m = meta.get(slot);
+        if (m && m.enabled === false) {
+          all[slot] = false;
+        }
+      }
+      const ts = Date.now();
+      cache.enabledSlots = {
+        value: { ...all },
+        freshUntil: ts + PACKAGES_CACHE_TTL_MS,
+        staleUntil: ts + PACKAGES_CACHE_STALE_MS,
+      };
+      return { ...all };
+    } catch (err) {
+      if (isAdminSdkCredentialOrIamError(err)) {
+        markAdminSdkAvailability(false);
+      }
+      return cache.enabledSlots ? { ...cache.enabledSlots.value } : all;
+    } finally {
+      cache.slotsRefreshInFlight = null;
+    }
+  })();
+  return cache.slotsRefreshInFlight;
 }
 
 /**
@@ -214,34 +281,26 @@ export async function savePackages(
 export async function getEnabledSlotsBestEffort(): Promise<Record<PackageSlot, boolean>> {
   const all: Record<PackageSlot, boolean> = { '500g': true, '1kg': true };
   if (isTestProcessRuntime() || !(await ensureAdminSdkAdcReady())) return all;
+  const cache = getPackagesCacheState();
   const now = Date.now();
-  if (cachedBestEffortEnabledSlots && now < cachedBestEffortEnabledSlots.expiresAt) {
-    return { ...cachedBestEffortEnabledSlots.value };
+  if (cache.enabledSlots && now < cache.enabledSlots.freshUntil) {
+    return { ...cache.enabledSlots.value };
   }
-  if (cachedBestEffortPackages && now < cachedBestEffortPackages.expiresAt) {
+  if (cache.packages && now < cache.packages.freshUntil) {
     const fromPkgs: Record<PackageSlot, boolean> = {
-      '500g': cachedBestEffortPackages.value['500g'].enabled,
-      '1kg': cachedBestEffortPackages.value['1kg'].enabled,
+      '500g': cache.packages.value['500g'].enabled,
+      '1kg': cache.packages.value['1kg'].enabled,
     };
-    cachedBestEffortEnabledSlots = { value: fromPkgs, expiresAt: cachedBestEffortPackages.expiresAt };
+    cache.enabledSlots = {
+      value: fromPkgs,
+      freshUntil: cache.packages.freshUntil,
+      staleUntil: cache.packages.staleUntil,
+    };
     return { ...fromPkgs };
   }
-  try {
-    const snap = await withAdminSdkTimeout(getAdminDb().collection('packages').get(), 1200);
-    markAdminSdkAvailability(true);
-    const meta = new Map(snap.docs.map((d) => [d.id, d.data()]));
-    for (const slot of PACKAGE_SLOTS) {
-      const m = meta.get(slot);
-      if (m && m.enabled === false) {
-        all[slot] = false;
-      }
-    }
-    cachedBestEffortEnabledSlots = { value: { ...all }, expiresAt: Date.now() + PACKAGES_CACHE_TTL_MS };
-    return all;
-  } catch (err) {
-    if (isAdminSdkCredentialOrIamError(err)) {
-      markAdminSdkAvailability(false);
-    }
-    return all;
+  if (cache.enabledSlots && now < cache.enabledSlots.staleUntil) {
+    void refreshEnabledSlotsBestEffort();
+    return { ...cache.enabledSlots.value };
   }
+  return refreshEnabledSlotsBestEffort();
 }

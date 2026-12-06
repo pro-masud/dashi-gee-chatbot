@@ -1088,8 +1088,16 @@ export async function checkAndIncrementFirestoreRateLimit(
 }
 
 const LIVE_IDEMPOTENCY_CACHE_TTL_MS = 15 * 60_000;
-const liveIdempotencyHitCache = new Map<string, { orderNumber: string; expiresAt: number }>();
-const liveRecentFingerprintHitCache = new Map<string, { orderNumber: string; createdAtMs: number }>();
+const globalOrderCaches = globalThis as unknown as {
+  __deshiGeeLiveIdemCache?: Map<string, { orderNumber: string; expiresAt: number }>;
+  __deshiGeeLiveFpCache?: Map<string, { orderNumber: string; createdAtMs: number }>;
+};
+const liveIdempotencyHitCache =
+  globalOrderCaches.__deshiGeeLiveIdemCache ??
+  (globalOrderCaches.__deshiGeeLiveIdemCache = new Map());
+const liveRecentFingerprintHitCache =
+  globalOrderCaches.__deshiGeeLiveFpCache ??
+  (globalOrderCaches.__deshiGeeLiveFpCache = new Map());
 
 function recordLiveOrderCaches(
   orderNumber: string,
@@ -1121,7 +1129,8 @@ function recordLiveOrderCaches(
 }
 
 export async function checkOrderIdempotency(
-  idemKey: string
+  idemKey: string,
+  options?: { ramOnly?: boolean }
 ): Promise<{ found: boolean; orderNumber?: string }> {
   if (!idemKey || !/^[a-zA-Z0-9._-]+$/.test(idemKey)) {
     return { found: false };
@@ -1140,6 +1149,9 @@ export async function checkOrderIdempotency(
         return { found: true, orderNumber: hit.orderNumber };
       }
       liveIdempotencyHitCache.delete(idemKey);
+    }
+    if (options?.ramOnly) {
+      return { found: false };
     }
   }
   try {

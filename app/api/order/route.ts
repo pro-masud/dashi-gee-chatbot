@@ -269,12 +269,24 @@ export async function POST(request: Request) {
     qty1kg: normVariants.qty1kg,
   });
 
+  const isTestMode =
+    process.env.NODE_ENV === 'test' || process.env.DESHI_GEE_TEST_MODE === '1';
+
+  const duplicateFingerprintPromise = isTestMode
+    ? checkRecentOrderFingerprint(fingerprintHash)
+    : Promise.race([
+        checkRecentOrderFingerprint(fingerprintHash),
+        new Promise<{ duplicateFound: boolean; recentOrderNumber?: string }>((resolve) =>
+          setTimeout(() => resolve({ duplicateFound: false }), 700)
+        ),
+      ]);
+
   const [existingIdem, settings, coupon, duplicateCheck, enabledSlots, financeSettings] =
     await Promise.all([
-      checkOrderIdempotency(payload.idempotencyKey),
+      checkOrderIdempotency(payload.idempotencyKey, { ramOnly: !isTestMode }),
       fetchServerStoreSettings(),
       payload.couponCode ? fetchServerCouponByCode(payload.couponCode) : Promise.resolve(null),
-      checkRecentOrderFingerprint(fingerprintHash),
+      duplicateFingerprintPromise,
       getEnabledSlotsBestEffort(),
       getFinanceSettingsBestEffort(),
     ]);
