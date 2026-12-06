@@ -23,6 +23,10 @@ import {
   type ChatbotConfigDoc,
 } from '../chatbot/types';
 import {
+  resolveAssistantUiConfig,
+  type AssistantUiConfig,
+} from '../chatbot/assistantConfig';
+import {
   hashTrackingToken,
   isSafeCourierTrackingUrl,
   timingSafeHexEqual,
@@ -665,6 +669,12 @@ export function projectPublicChatbotConfig(
     quickQuestions,
     enableVoiceFeatures: merged.enableVoiceFeatures === true,
   };
+}
+
+export function projectPublicChatbotUiConfig(
+  cfg: Partial<ChatbotConfigDoc> | null | undefined
+): AssistantUiConfig {
+  return resolveAssistantUiConfig(cfg);
 }
 
 export function maskBangladeshPhone(phone: string): string {

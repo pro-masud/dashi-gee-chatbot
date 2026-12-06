@@ -18,7 +18,6 @@ import {
   Minimize2,
   RotateCcw,
   Send,
-  Sparkles,
   X,
 } from 'lucide-react';
 import { CHATBOT_BUILD_CONFIG } from '../../lib/chatbot/build-config';
@@ -41,13 +40,47 @@ import type {
   ProductCardItem,
   TrackingCardData,
 } from '../../lib/chatbot/types';
+import {
+  getActiveSuggestedQuestions,
+  resolveAssistantUiConfig,
+} from '../../lib/chatbot/assistantConfig';
 import type { Lang } from '../../data/deshiGeeData';
 import { ChatMessageBubble } from './ChatMessageBubble';
+import { SurmiAvatar, type SurmiAvatarState } from './SurmiAvatar';
 import { useScrollLock } from '../../lib/useScrollLock';
+
+function playGentleNotificationChime(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(587.33, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.09);
+    gain.gain.setValueAtTime(0.001, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.04, ctx.currentTime + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.22);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.23);
+    osc.onended = () => {
+      void ctx.close().catch(() => {});
+    };
+  } catch {
+    // ignore autoplay or Web Audio restrictions
+  }
+}
 
 const SESSION_STORAGE_KEY = 'deshi_gee_chat_session_v1';
 const SESSION_TOKEN_STORAGE_KEY = 'deshi_gee_chat_session_token_v1';
 const MESSAGES_STORAGE_KEY = 'deshi_gee_chat_messages_v1';
+const SCROLL_POS_STORAGE_KEY = 'deshi_gee_chat_scroll_top_v1';
 
 function createTimeLabel(): string {
   try {
@@ -127,9 +160,11 @@ export interface ChatPanelProps {
   setLang: Dispatch<SetStateAction<Lang>>;
   open: boolean;
   minimized: boolean;
+  closing?: boolean;
   onMinimize: () => void;
   onClose: () => void;
   onNavigateTrack: (orderNumber: string) => void;
+  onNewAssistantReplyWhileMinimized?: () => void;
 }
 
 export function ChatPanel({
@@ -138,9 +173,11 @@ export function ChatPanel({
   setLang,
   open,
   minimized,
+  closing = false,
   onMinimize,
   onClose,
   onNavigateTrack,
+  onNewAssistantReplyWhileMinimized,
 }: ChatPanelProps) {
   const [input, setInput] = useState('');
   const [messages, setMessages] = useState<ChatMessageItem[]>([]);
@@ -513,10 +550,41 @@ export function ChatPanel({
     }
   }, [messages]);
 
+  const restoredScrollRef = useRef(false);
+  const prevMsgCountRef = useRef(0);
+
+  // Restore saved scroll position when reopening chat across route navigation
+  useEffect(() => {
+    if (!open || minimized) {
+      restoredScrollRef.current = false;
+      return;
+    }
+    const container = scrollContainerRef.current;
+    if (!container || restoredScrollRef.current) return;
+    try {
+      const raw = sessionStorage.getItem(SCROLL_POS_STORAGE_KEY);
+      if (raw !== null) {
+        const parsed = Number(raw);
+        if (Number.isFinite(parsed) && parsed >= 0) {
+          container.scrollTop = parsed;
+          restoredScrollRef.current = true;
+          prevMsgCountRef.current = messages.length;
+          return;
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+    restoredScrollRef.current = true;
+  }, [open, minimized, messages.length]);
+
   useEffect(() => {
     if (!open || minimized) return;
     const container = scrollContainerRef.current;
     const isActivelyTyping = Boolean(typingCtrlRef.current.activeId);
+    const hasNewMessage = messages.length > prevMsgCountRef.current;
+    prevMsgCountRef.current = messages.length;
+
     if (container && isActivelyTyping) {
       const distFromBottom =
         container.scrollHeight - container.scrollTop - container.clientHeight;
@@ -525,7 +593,7 @@ export function ChatPanel({
       }
       return;
     }
-    if (container) {
+    if (container && (hasNewMessage || awaitingReply || confirmingOrderMsgId)) {
       try {
         container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' });
       } catch {
@@ -535,10 +603,10 @@ export function ChatPanel({
   }, [messages, awaitingReply, confirmingOrderMsgId, open, minimized]);
 
   useEffect(() => {
-    if (open && !minimized) {
+    if (open && !minimized && !closing) {
       setTimeout(() => inputRef.current?.focus(), 100);
     }
-  }, [open, minimized]);
+  }, [open, minimized, closing]);
 
   useEffect(() => {
     if (!open || minimized) return;
@@ -731,14 +799,15 @@ export function ChatPanel({
     }
   };
 
+  const ui = useMemo(() => resolveAssistantUiConfig(chatbotConfig), [chatbotConfig]);
+
   const welcomeMessage = bn
     ? chatbotConfig.welcomeMessageBn
     : chatbotConfig.welcomeMessageEn;
 
   const quickQuestions = useMemo(
-    () =>
-      (bn ? chatbotConfig.quickQuestionsBn : chatbotConfig.quickQuestionsEn).slice(0, 6),
-    [bn, chatbotConfig.quickQuestionsBn, chatbotConfig.quickQuestionsEn]
+    () => getActiveSuggestedQuestions(chatbotConfig, lang, 5),
+    [chatbotConfig, lang]
   );
 
   const latestAssistantId = useMemo(() => {
@@ -747,6 +816,21 @@ export function ChatPanel({
     }
     return null;
   }, [messages]);
+
+  const headerAvatarState: SurmiAvatarState = useMemo(() => {
+    if (speakingMsgId) return 'speaking';
+    if (awaitingReply) {
+      const last = messages[messages.length - 1];
+      if (last && last.role === 'assistant' && last.text.length > 0) {
+        return 'speaking';
+      }
+      return 'thinking';
+    }
+    return 'idle';
+  }, [awaitingReply, messages, speakingMsgId]);
+
+  const isMinimizedRef = useRef(minimized);
+  isMinimizedRef.current = minimized;
 
   if (!open || minimized) {
     return null;
@@ -1194,6 +1278,12 @@ export function ChatPanel({
         clearTimeout(typingSafetyTimer);
         typingSafetyTimer = null;
       }
+      if (ui.notificationSoundEnabled) {
+        playGentleNotificationChime();
+      }
+      if (isMinimizedRef.current && onNewAssistantReplyWhileMinimized) {
+        onNewAssistantReplyWhileMinimized();
+      }
     } catch (err) {
       stopTypingAnimation();
       const msgText =
@@ -1604,6 +1694,11 @@ export function ChatPanel({
     setActiveTicketId('');
     setAssignedAgentName('');
     setPendingEvidence(null);
+    try {
+      sessionStorage.removeItem(SCROLL_POS_STORAGE_KEY);
+    } catch {
+      // ignore storage errors
+    }
     const resetSession = async () => {
       const prevToken = sessionTokenRef.current;
       if (prevSession && prevSession !== 'dg_init') {
@@ -1670,58 +1765,102 @@ export function ChatPanel({
     }
   };
 
+  const displayName =
+    bn && (!chatbotConfig.botName || chatbotConfig.botName.toLowerCase() === 'surmi')
+      ? 'সুরমী (Surmi)'
+      : chatbotConfig.botName || 'Surmi';
+
+  const headerStatusText = awaitingReply
+    ? bn
+      ? 'আপনার প্রশ্নের উত্তর তৈরি করছি...'
+      : 'Preparing your answer...'
+    : chatbotConfig.maintenanceMode
+      ? bn
+        ? 'রক্ষণাবেক্ষণ চলছে'
+        : 'Maintenance Mode'
+      : ui.onlineStatus === 'offline'
+        ? bn
+          ? 'এখন অফলাইন · মেসেজ রেখে যান'
+          : 'Currently offline'
+        : ui.onlineStatus === 'away'
+          ? bn
+            ? 'কিছুক্ষণের মধ্যে ফিরছি'
+            : 'Back shortly'
+          : bn
+            ? ui.assistantDescriptionBn
+            : ui.assistantDescriptionEn;
+
+  const panelPositionClass =
+    ui.widgetPosition === 'bottom-left'
+      ? 'sm:left-6 sm:bottom-6'
+      : 'sm:right-6 sm:bottom-6';
+
+  const windowAppearanceClass =
+    ui.chatWindowStyle === 'crisp'
+      ? 'sm:rounded-xl sm:border sm:border-[#D4CBB8] shadow-[0_14px_38px_rgba(20,35,26,0.16)]'
+      : 'sm:rounded-2xl sm:border sm:border-[#E5DCCB] shadow-[0_18px_50px_rgba(21,91,59,0.2)]';
+
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={chatbotConfig.botName}
-      className="no-print isolate fixed inset-0 z-[55] flex h-dvh flex-col bg-[#ffffff] text-[var(--c-ink)] shadow-2xl sm:inset-auto sm:right-6 sm:bottom-6 sm:h-[620px] sm:max-h-[85dvh] sm:w-[400px] sm:overflow-clip sm:rounded-2xl sm:border sm:border-[rgb(var(--c-tint)/0.18)]"
+      aria-label={displayName}
+      data-testid="surmi-chat-panel"
+      data-closing={closing ? 'true' : 'false'}
+      data-window-style={ui.chatWindowStyle}
+      style={{ backgroundColor: ui.backgroundColor }}
+      className={`${
+        closing ? 'surmi-panel-exit pointer-events-none' : 'surmi-panel-enter'
+      } no-print isolate fixed inset-0 z-[55] flex h-dvh flex-col text-[#1E1710] sm:inset-auto ${panelPositionClass} sm:h-[540px] sm:max-h-[82dvh] sm:w-[375px] sm:overflow-clip ${windowAppearanceClass}`}
     >
       {/* Header */}
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[rgba(250,247,242,0.12)] bg-[#1E1710] px-4 py-3 text-[#FAF7F2]">
+      <div
+        style={{ backgroundColor: ui.primaryColor }}
+        className="flex shrink-0 items-center justify-between gap-2 border-b border-white/10 px-3.5 py-2.5 text-[#FAF7F2]"
+      >
         <div className="flex min-w-0 items-center gap-2.5">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#B47B2B]/25 text-[#D89B2B]">
-            <Sparkles className="h-4 w-4" />
-          </div>
+          <SurmiAvatar
+            src={ui.avatarUrl}
+            alt={displayName}
+            size={38}
+            onlineStatus={chatbotConfig.maintenanceMode ? 'away' : ui.onlineStatus}
+            showOnlineIndicator={ui.showOnlineIndicator}
+            state={headerAvatarState}
+            animations={ui.animations}
+            primaryColor={ui.primaryColor}
+            accentColor={ui.accentColor}
+          />
           <div className="min-w-0">
-            <h2 className="truncate font-display text-sm font-semibold">
-              {bn && chatbotConfig.botName === 'Surmi'
-                ? 'সুরমী (Surmi)'
-                : chatbotConfig.botName || 'Surmi'}
-            </h2>
-            <p className="flex items-center gap-1.5 text-[11px] text-[#E8DFC5]/80">
-              <span
-                className={`inline-block h-1.5 w-1.5 rounded-full ${
-                  chatbotConfig.maintenanceMode ? 'bg-amber-400' : 'bg-emerald-400'
-                }`}
-              />
-              <span>
-                {chatbotConfig.maintenanceMode
-                  ? bn
-                    ? 'রক্ষণাবেক্ষণ চলছে'
-                    : 'Maintenance Mode'
-                  : bn
-                    ? 'অনলাইন · Desi Ghee সাপোর্ট'
-                    : 'Online · Desi Ghee Support'}
-              </span>
+            {ui.showAssistantName && (
+              <h2 className="truncate font-display text-[14.5px] font-semibold leading-tight text-[#FAF7F2]">
+                {displayName}
+              </h2>
+            )}
+            <p
+              className="mt-0.5 flex items-center gap-1.5 truncate text-[11px] text-[#FAF7F2]/85"
+              role="status"
+              aria-live="polite"
+            >
+              <span className="truncate">{headerStatusText}</span>
             </p>
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="flex shrink-0 items-center gap-0.5">
           <button
             type="button"
             onClick={() => setLang((l) => (l === 'en' ? 'bn' : 'en'))}
-            className="min-h-[44px] min-w-[44px] rounded-lg border border-[rgba(250,247,242,0.2)] px-2.5 py-1 text-xs font-medium text-[#FAF7F2] hover:bg-[var(--c-card)]/10"
+            aria-label={lang === 'en' ? 'Switch to Bangla' : 'Switch to English'}
+            className="min-h-[40px] min-w-[40px] rounded-lg border border-white/20 px-2 py-1 text-[11.5px] font-semibold text-[#FAF7F2] transition-colors hover:bg-white/15"
           >
             {lang === 'en' ? 'বাংলা' : 'EN'}
           </button>
           <button
             type="button"
             onClick={handleClearChat}
-            title={bn ? 'চ্যাট পরিষ্কার করুন' : 'Clear conversation'}
+            title={bn ? 'নতুন চ্যাট শুরু করুন' : 'Clear conversation'}
             aria-label={bn ? 'চ্যাট পরিষ্কার করুন' : 'Clear conversation'}
-            className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-[#E8DFC5]/80 hover:bg-[var(--c-card)]/10 hover:text-[#FAF7F2]"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-[#FAF7F2]/80 transition-colors hover:bg-white/15 hover:text-[#FAF7F2]"
           >
             <RotateCcw className="h-4 w-4" />
           </button>
@@ -1730,7 +1869,7 @@ export function ChatPanel({
             onClick={onMinimize}
             title={bn ? 'মিনিমাইজ' : 'Minimize'}
             aria-label={bn ? 'মিনিমাইজ' : 'Minimize'}
-            className="hidden h-11 w-11 items-center justify-center rounded-lg text-[#E8DFC5]/80 hover:bg-[var(--c-card)]/10 hover:text-[#FAF7F2] sm:inline-flex"
+            className="hidden h-10 w-10 items-center justify-center rounded-lg text-[#FAF7F2]/80 transition-colors hover:bg-white/15 hover:text-[#FAF7F2] sm:inline-flex"
           >
             <Minimize2 className="h-4 w-4" />
           </button>
@@ -1738,7 +1877,7 @@ export function ChatPanel({
             type="button"
             onClick={onClose}
             aria-label={bn ? 'চ্যাট বন্ধ করুন' : 'Close chat'}
-            className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-[#E8DFC5]/80 hover:bg-[var(--c-card)]/10 hover:text-[#FAF7F2]"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-[#FAF7F2]/80 transition-colors hover:bg-white/15 hover:text-[#FAF7F2]"
           >
             <X className="h-4 w-4" />
           </button>
@@ -1749,14 +1888,25 @@ export function ChatPanel({
       <div
         ref={scrollContainerRef}
         aria-live="polite"
-        className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain bg-[#ffffff] px-4 py-4"
+        onScroll={(e) => {
+          try {
+            sessionStorage.setItem(
+              SCROLL_POS_STORAGE_KEY,
+              String(Math.round(e.currentTarget.scrollTop))
+            );
+          } catch {
+            // ignore storage errors
+          }
+        }}
+        style={{ backgroundColor: ui.backgroundColor }}
+        className="min-h-0 flex-1 space-y-3.5 overflow-y-auto overscroll-contain px-3.5 py-3.5"
       >
-        <div className="rounded-2xl border border-[rgb(var(--c-tint)/0.1)] bg-[var(--c-surface)]/70 p-3.5 text-xs leading-relaxed text-[var(--c-ink)]">
+        <div className="rounded-2xl rounded-tl-sm border border-[#E7DFD2] bg-white p-3 text-[12.5px] leading-relaxed text-[#1E1710] shadow-[0_2px_8px_rgba(30,23,16,0.04)]">
           <p>{welcomeMessage}</p>
         </div>
 
         {resumedDraft && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[rgba(180,123,43,0.35)] bg-[var(--c-card)] px-3 py-2 text-[11px] text-[var(--c-ink)]">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[rgba(180,123,43,0.35)] bg-white px-3 py-2 text-[11px] text-[#1E1710]">
             <span>
               {bn ? 'সংরক্ষিত অর্ডার খসড়া পাওয়া গেছে: ' : 'Active order draft restored: '}
               {[
@@ -1775,14 +1925,14 @@ export function ChatPanel({
                     bn ? 'আমার অর্ডারটা সম্পূর্ণ করতে চাই' : 'Continue my order draft'
                   )
                 }
-                className="font-semibold text-[var(--c-gold-text)] hover:underline"
+                className="font-semibold text-[#8A5A17] hover:underline"
               >
                 {bn ? 'চালিয়ে যান' : 'Continue'}
               </button>
               <button
                 type="button"
                 onClick={() => setResumedDraft(null)}
-                className="text-[var(--c-muted)] hover:text-[var(--c-ink)]"
+                className="text-[#635647] hover:text-[#1E1710]"
               >
                 {bn ? 'লুকান' : 'Dismiss'}
               </button>
@@ -1791,9 +1941,9 @@ export function ChatPanel({
         )}
 
         {messages.length === 0 && quickQuestions.length > 0 && (
-          <div className="space-y-1.5">
-            <p className="text-[11px] font-medium text-[var(--c-muted)]">
-              {bn ? 'দ্রুত জিজ্ঞাসা করুন:' : 'Quick questions:'}
+          <div className="space-y-1.5" data-testid="surmi-suggested-questions">
+            <p className="text-[11px] font-medium text-[#635647]">
+              {bn ? 'সহজে জিজ্ঞাসা করুন:' : 'Quick questions:'}
             </p>
             <div className="flex flex-wrap gap-1.5">
               {quickQuestions.map((q, idx) => (
@@ -1801,7 +1951,7 @@ export function ChatPanel({
                   key={`${q}_${idx}`}
                   type="button"
                   onClick={() => sendMessage(q)}
-                  className="min-h-[44px] rounded-xl border border-[rgba(180,123,43,0.35)] bg-[var(--c-card)] px-3.5 py-2 text-left text-xs font-medium text-[var(--c-ink)] transition-colors hover:border-[#B47B2B] hover:bg-[var(--c-surface)]"
+                  className="min-h-[38px] rounded-xl border border-[#DFD4C0] bg-white px-3 py-1.5 text-left text-[12px] font-medium text-[#1E1710] shadow-[0_1px_2px_rgba(30,23,16,0.03)] transition-colors hover:border-[#B47B2B] hover:bg-[#FFF9EE]"
                 >
                   {q}
                 </button>
@@ -1816,6 +1966,10 @@ export function ChatPanel({
             msg={msg}
             lang={lang}
             botName={chatbotConfig.botName}
+            avatarUrl={ui.avatarUrl}
+            primaryColor={ui.primaryColor}
+            accentColor={ui.accentColor}
+            showAssistantName={ui.showAssistantName}
             isLatestAssistant={msg.id === latestAssistantId}
             onRetry={(prompt) => sendMessage(prompt, true)}
             onConfirmOrder={handleConfirmOrder}
@@ -1852,7 +2006,7 @@ export function ChatPanel({
         )}
 
         {rolloverNotice && (
-          <div className="rounded-xl border border-[rgba(180,123,43,0.28)] bg-[var(--c-surface)]/60 px-3 py-2 text-[11px] text-[var(--c-muted)]">
+          <div className="rounded-xl border border-[rgba(180,123,43,0.28)] bg-white/80 px-3 py-2 text-[11px] text-[#635647]">
             {bn
               ? 'দ্রুত ও নির্ভুল উত্তরের জন্য একটি নতুন ধারাবাহিক সেশন চালু হয়েছে — আপনি নিশ্চিন্তে কথা চালিয়ে যেতে পারেন।'
               : 'Continuing in a fresh seamless session to keep responses fast — please keep chatting.'}
@@ -1864,7 +2018,7 @@ export function ChatPanel({
 
       {/* Human Agent Ownership Banner */}
       {aiPaused && (
-        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-emerald-200 bg-emerald-50 px-4 py-2 text-[11px] font-medium text-emerald-950">
+        <div className="flex shrink-0 items-center justify-between gap-2 border-t border-emerald-200 bg-emerald-50 px-4 py-2 text-[11px] font-medium text-emerald-950">
           <div className="flex items-center gap-2 min-w-0">
             <Headset className="h-3.5 w-3.5 shrink-0 text-emerald-800" />
             <span className="truncate">
@@ -1882,15 +2036,15 @@ export function ChatPanel({
       )}
 
       {/* Input Composer */}
-      <div className="shrink-0 border-t border-[rgb(var(--c-tint)/0.12)] bg-[var(--c-card)] px-3 pt-2.5 pb-[max(0.65rem,env(safe-area-inset-bottom))]">
+      <div className="shrink-0 border-t border-[#E5DCCB] bg-white px-3 pt-2.5 pb-[max(0.65rem,env(safe-area-inset-bottom))]">
         {(pendingEvidence || evidenceError) && (
-          <div className="mb-2 flex items-center justify-between gap-2 rounded-lg border border-[rgba(180,123,43,0.3)] bg-[var(--c-surface)]/75 px-2.5 py-1.5 text-[11px]">
+          <div className="mb-2 flex items-center justify-between gap-2 rounded-lg border border-[rgba(180,123,43,0.3)] bg-[#FAF7F2] px-2.5 py-1.5 text-[11px]">
             {evidenceError ? (
               <span className="text-red-700">{evidenceError}</span>
             ) : (
-              <span className="truncate font-medium text-[var(--c-ink)]">
+              <span className="truncate font-medium text-[#1E1710]">
                 {bn ? 'ছবি সংযুক্ত:' : 'Attached:'}{' '}
-                <span className="font-mono text-[var(--c-gold-text)]">{pendingEvidence?.filename}</span>
+                <span className="font-mono text-[#8A5A17]">{pendingEvidence?.filename}</span>
               </span>
             )}
             <button
@@ -1900,14 +2054,14 @@ export function ChatPanel({
                 setEvidenceError('');
               }}
               aria-label={bn ? 'ছবি সরান' : 'Remove attachment'}
-              className="shrink-0 text-[var(--c-muted)] hover:text-[var(--c-ink)]"
+              className="shrink-0 text-[#635647] hover:text-[#1E1710]"
             >
               <X className="h-3.5 w-3.5" />
             </button>
           </div>
         )}
 
-        <div className="flex items-end gap-2">
+        <div className="flex items-end gap-1.5">
           <input
             ref={fileInputRef}
             type="file"
@@ -1925,7 +2079,7 @@ export function ChatPanel({
             onClick={() => fileInputRef.current?.click()}
             title={bn ? 'জার/পেমেন্ট ছবি সংযুক্ত করুন' : 'Attach damaged jar or payment photo'}
             aria-label={bn ? 'ছবি সংযুক্ত করুন' : 'Attach photo'}
-            className="inline-flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-xl border border-[rgb(var(--c-tint)/0.18)] bg-[var(--c-bg)] text-[var(--c-muted)] transition-colors hover:border-[#B47B2B] hover:text-[var(--c-ink)] disabled:opacity-45"
+            className="inline-flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-xl border border-[#E5DCCB] bg-[#FAF7F2] text-[#635647] transition-colors hover:border-[#B47B2B] hover:text-[#1E1710] disabled:opacity-45"
           >
             {uploadingEvidence ? (
               <Loader2 className="h-4 w-4 animate-spin text-[#B47B2B]" />
@@ -1959,7 +2113,7 @@ export function ChatPanel({
               className={`inline-flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-xl border transition-colors disabled:opacity-45 ${
                 isListening
                   ? 'border-red-500 bg-red-50 text-red-700'
-                  : 'border-[rgb(var(--c-tint)/0.18)] bg-[var(--c-bg)] text-[#635647] hover:border-[#B47B2B] hover:text-[#1E1710]'
+                  : 'border-[#E5DCCB] bg-[#FAF7F2] text-[#635647] hover:border-[#B47B2B] hover:text-[#1E1710]'
               }`}
             >
               {isListening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
@@ -1975,7 +2129,7 @@ export function ChatPanel({
             onKeyDown={handleKeyDown}
             maxLength={CHATBOT_BUILD_CONFIG.MAX_MESSAGE_CHARS}
             placeholder={bn ? 'আপনার প্রশ্ন লিখুন...' : 'Type your question...'}
-            className="max-h-28 min-h-[44px] flex-1 resize-none rounded-xl border border-[rgb(var(--c-tint)/0.18)] bg-[var(--c-bg)] px-3.5 py-2.5 text-base sm:text-sm text-[var(--c-ink)] placeholder:text-[var(--c-muted)]/70 focus:border-[#B47B2B] focus:outline-none disabled:opacity-50"
+            className="max-h-28 min-h-[44px] flex-1 resize-none rounded-xl border border-[#DFD4C0] bg-[#FAF7F2] px-3 py-2.5 text-base sm:text-[13.5px] text-[#1E1710] placeholder:text-[#635647]/70 focus:border-[#155B3B] focus:bg-white focus:outline-none focus-visible:outline-none focus:ring-2 focus:ring-[#155B3B]/20 disabled:opacity-50"
           />
           <button
             type="button"
@@ -1986,7 +2140,8 @@ export function ChatPanel({
             }
             onClick={() => sendMessage(input || (bn ? 'ছবি সংযুক্ত করেছি' : 'Attached evidence photo'))}
             aria-label={bn ? 'মেসেজ পাঠান' : 'Send message'}
-            className="inline-flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-xl bg-[#B47B2B] text-[var(--c-on-gold)] transition-colors hover:bg-[#9D6820] disabled:cursor-not-allowed disabled:opacity-45"
+            style={{ backgroundColor: ui.accentColor }}
+            className="inline-flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-xl text-[#FFFDF9] shadow-xs transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
           >
             {awaitingReply ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -1995,7 +2150,7 @@ export function ChatPanel({
             )}
           </button>
         </div>
-        <p className="mt-1.5 text-center text-[10px] text-[var(--c-muted)]">
+        <p className="mt-1.5 text-center text-[10px] text-[#635647]">
           {bn
             ? 'তথ্য শুধু ডেলিভারি যাচাইয়ের জন্য ব্যবহৃত হয় · কখনোই PIN/OTP দেবেন না।'
             : 'Details used only for delivery verification · Never share PIN or OTP.'}

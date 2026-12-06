@@ -27,6 +27,7 @@ import {
   Volume2,
 } from 'lucide-react';
 import { formatBdt } from '../../data/deshiGeeData';
+import { DEFAULT_SURMI_AVATAR_URL } from '../../lib/chatbot/assistantConfig';
 import type {
   ChatActionItem,
   ChatMessageItem,
@@ -131,6 +132,10 @@ export function ChatMessageBubble({
   msg,
   lang,
   botName,
+  avatarUrl,
+  primaryColor = '#155B3B',
+  accentColor = '#B47B2B',
+  showAssistantName = true,
   onRetry,
   onNavigateTrack,
   onConfirmOrder,
@@ -151,6 +156,10 @@ export function ChatMessageBubble({
   msg: ChatMessageItem;
   lang: 'en' | 'bn';
   botName?: string;
+  avatarUrl?: string;
+  primaryColor?: string;
+  accentColor?: string;
+  showAssistantName?: boolean;
   onRetry?: (prompt: string) => void;
   onNavigateTrack?: (orderNumber: string) => void;
   onConfirmOrder?: (msgId: string, summary: OrderSummaryCard) => void;
@@ -173,6 +182,7 @@ export function ChatMessageBubble({
   loadingAudioMsgId?: string | null;
 }) {
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [avatarBroken, setAvatarBroken] = useState(false);
   const [showSources, setShowSources] = useState(false);
   const [showReasonPicker, setShowReasonPicker] = useState(false);
   const [nowMs, setNowMs] = useState<number>(0);
@@ -251,34 +261,51 @@ export function ChatMessageBubble({
   const resolvedTrackIdx = activeTrackIdx >= 0 ? activeTrackIdx : 0;
 
   return (
-    <div className={`flex flex-col ${isUser ? 'items-end' : 'items-start'}`}>
+    <div className={`surmi-msg-enter flex flex-col ${isUser ? 'items-end' : 'items-start'}`}>
       <div
-        className={`max-w-[92%] rounded-2xl px-3.5 py-2.5 shadow-xs ${
+        style={isUser ? { backgroundColor: primaryColor } : undefined}
+        className={`max-w-[90%] rounded-2xl px-3.5 py-2.5 shadow-[0_2px_10px_rgba(30,23,16,0.06)] transition-opacity duration-200 ${
           isUser
-            ? 'rounded-br-sm bg-[#1E1710] text-[#FAF7F2]'
+            ? 'rounded-br-sm text-[#FAF7F2]'
             : msg.isError
               ? 'rounded-bl-sm border border-red-300 bg-red-50/90 text-[#1E1710]'
               : msg.isAgentReply
-                ? 'rounded-bl-sm border border-emerald-300 bg-emerald-50/75 text-[#1E1710]'
-                : 'rounded-bl-sm border border-[rgb(var(--c-tint)/0.12)] bg-[var(--c-card)] text-[#1E1710]'
+                ? 'rounded-bl-sm border border-emerald-300 bg-emerald-50/80 text-[#1E1710]'
+                : 'rounded-bl-sm border border-[#E7DFD2] bg-white text-[#1E1710]'
         }`}
       >
-        {!isUser && (
+        {!isUser && (msg.isAgentReply || showAssistantName) && (
           <div
-            className={`mb-1 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider ${
-              msg.isAgentReply ? 'text-emerald-800' : 'text-[var(--c-gold-text)]'
+            className={`mb-1.5 flex items-center gap-1.5 text-[10.5px] font-semibold tracking-wide ${
+              msg.isAgentReply ? 'text-emerald-800' : 'text-[#85581A]'
             }`}
           >
             {msg.isAgentReply ? (
               <>
-                <Headset className="h-3 w-3" />
+                <Headset className="h-3.5 w-3.5" />
                 <span>
                   {msg.agentName || (bn ? 'হিউম্যান সাপোর্ট এজেন্ট' : 'Human Support Agent')}
                 </span>
               </>
             ) : (
               <>
-                <Sparkles className="h-3 w-3" />
+                {!avatarBroken ? (
+                  <img
+                    src={avatarUrl || DEFAULT_SURMI_AVATAR_URL}
+                    alt=""
+                    aria-hidden="true"
+                    width={20}
+                    height={20}
+                    loading="lazy"
+                    decoding="async"
+                    referrerPolicy="no-referrer"
+                    onError={() => setAvatarBroken(true)}
+                    className="h-5 w-5 rounded-full border object-cover object-top"
+                    style={{ borderColor: accentColor }}
+                  />
+                ) : (
+                  <Sparkles className="h-3 w-3" style={{ color: accentColor }} />
+                )}
                 <span>
                   {bn
                     ? !botName || botName.toLowerCase() === 'surmi'
@@ -293,18 +320,18 @@ export function ChatMessageBubble({
 
         {isStreaming && msg.text.length === 0 ? (
           <div
-            className="flex items-center gap-2 py-0.5 text-xs text-[var(--c-muted)]"
+            className="flex items-center gap-2 py-0.5 text-xs text-[#635647]"
             role="status"
             aria-live="polite"
-            aria-label={bn ? 'উত্তর লেখা হচ্ছে' : 'Typing reply'}
+            aria-label={bn ? 'আপনার প্রশ্নের উত্তর তৈরি করছি' : 'Preparing your answer'}
           >
             <span className="inline-flex items-center gap-1" aria-hidden="true">
-              <span className="dg-typing-dot h-1.5 w-1.5 rounded-full bg-[#B47B2B]" />
-              <span className="dg-typing-dot dg-typing-dot-2 h-1.5 w-1.5 rounded-full bg-[#B47B2B]" />
-              <span className="dg-typing-dot dg-typing-dot-3 h-1.5 w-1.5 rounded-full bg-[#B47B2B]" />
+              <span className="dg-typing-dot h-1.5 w-1.5 rounded-full" style={{ backgroundColor: accentColor }} />
+              <span className="dg-typing-dot dg-typing-dot-2 h-1.5 w-1.5 rounded-full" style={{ backgroundColor: accentColor }} />
+              <span className="dg-typing-dot dg-typing-dot-3 h-1.5 w-1.5 rounded-full" style={{ backgroundColor: accentColor }} />
             </span>
-            <span className="text-[11.5px] font-medium text-[var(--c-muted)]">
-              {bn ? 'লিখছে...' : 'Typing...'}
+            <span className="text-[11.5px] font-medium text-[#635647]">
+              {bn ? 'আপনার প্রশ্নের উত্তর তৈরি করছি...' : 'Preparing your answer...'}
             </span>
           </div>
         ) : (

@@ -3,6 +3,7 @@ import { getBusinessHoursStatus } from '../chatbot/security';
 import { CHATBOT_BUILD_CONFIG } from '../chatbot/build-config';
 import { formatKnowledgeDataFence } from '../chatbot/hybridRag';
 import { buildStoreFactsSnapshot, formatZoneFee, type StoreFactsSnapshot } from '../chatbot/storeFacts';
+import { buildBehavioursPromptDirective } from '../chatbot/assistantConfig';
 import type { ChatbotConfigDoc, ChatbotFaqDoc } from '../chatbot/types';
 
 export interface SystemPromptRuntimeData {
@@ -36,6 +37,8 @@ const SYSTEM_PROMPT_TEMPLATE = `
    - Currency: ALWAYS show prices with "৳" (BDT).
    - Length & Emoji: {{LENGTH_GUIDELINE}} Max 1 emoji (0 for complaints or security notices).
    - Tone: {{TONE_GUIDELINE}}
+   - Active Conversational Behaviours (adapt smoothly to customer intent as one single assistant, never pretend to be multiple agents or fake live activity):
+     - {{ACTIVE_BEHAVIOURS}}
 
 3. FAST GROUNDING, TOOLS & STRICT HONESTY:
    - Live prices, stock, delivery charges, payment numbers, business hours, return policy, contact info, and active batch are ALREADY provided in LIVE BUSINESS FACTS below. Answer simple price/stock/delivery/payment/contact/hours/policy questions DIRECTLY from those live facts without redundant read-only tool calls.
@@ -173,6 +176,7 @@ export function buildSystemPrompt(runtimeData: SystemPromptRuntimeData): string 
     '{{LANGUAGE_DIRECTIVE}}': languageDirective,
     '{{LENGTH_GUIDELINE}}': lengthGuideline,
     '{{TONE_GUIDELINE}}': toneGuideline,
+    '{{ACTIVE_BEHAVIOURS}}': buildBehavioursPromptDirective(config.behaviours),
     '{{MAX_QTY}}': String(CHATBOT_BUILD_CONFIG.MAX_QTY_PER_ORDER),
   };
 

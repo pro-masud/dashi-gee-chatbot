@@ -119,7 +119,12 @@ export function StorefrontProvider({
     ? { ...DEFAULT_STORE_SETTINGS, ...initialSettings }
     : DEFAULT_STORE_SETTINGS;
 
-  const [lang, setLang] = useState<Lang>('bn');
+  const [lang, setLangState] = useState<Lang>('bn');
+  const explicitLangRef = useRef(false);
+  const setLang: Dispatch<SetStateAction<Lang>> = useCallback((next) => {
+    explicitLangRef.current = true;
+    setLangState(next);
+  }, []);
   const [hydratedStorage, setHydratedStorage] = useState(false);
   const [packageMeta, setPackageMeta] = useState<PublicPackages | null>(null);
   const [cms, setCms] = useState<CmsContent | null>(null);
@@ -232,7 +237,8 @@ export function StorefrontProvider({
     try {
       const savedLang = localStorage.getItem(STORAGE_LANG_KEY);
       if (savedLang === 'bn' || savedLang === 'en') {
-        setLang(savedLang);
+        explicitLangRef.current = true;
+        setLangState(savedLang);
       }
       const savedCart = localStorage.getItem(STORAGE_CART_KEY);
       if (savedCart) {
@@ -252,10 +258,12 @@ export function StorefrontProvider({
     if (!hydratedStorage) return;
     document.documentElement.setAttribute('data-lang', lang);
     document.documentElement.setAttribute('lang', lang);
-    try {
-      localStorage.setItem(STORAGE_LANG_KEY, lang);
-    } catch {
-      // ignore
+    if (explicitLangRef.current) {
+      try {
+        localStorage.setItem(STORAGE_LANG_KEY, lang);
+      } catch {
+        // ignore
+      }
     }
     if (!isAdminRoute) {
       document.title = tabTitle(lang);
@@ -312,6 +320,12 @@ export function StorefrontProvider({
           if (!hasSsrSettings) setSettings(loadedSettings);
           setReviews(loadedReviews);
           setChatbotConfig(loadedChatbot);
+          if (
+            !explicitLangRef.current &&
+            (loadedChatbot.defaultLanguage === 'en' || loadedChatbot.defaultLanguage === 'bn')
+          ) {
+            setLangState(loadedChatbot.defaultLanguage);
+          }
         } catch {
           // Fallback / SSR initial settings remain active cleanly
         } finally {

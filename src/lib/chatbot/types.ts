@@ -1,3 +1,15 @@
+import {
+  DEFAULT_ASSISTANT_ANIMATIONS,
+  DEFAULT_ASSISTANT_BEHAVIOURS,
+  DEFAULT_ASSISTANT_UI_CONFIG,
+  type AssistantAnimationsConfig,
+  type AssistantBehavioursConfig,
+  type AssistantOnlineStatus,
+  type AssistantSuggestedQuestionItem,
+  type ChatWindowStyle,
+  type WidgetPosition,
+} from './assistantConfig';
+
 export type ResponseTone = 'warm' | 'concise' | 'formal';
 export type ResponseLength = 'short' | 'balanced' | 'detailed';
 export type LanguageBehavior =
@@ -106,6 +118,33 @@ export interface ChatbotConfigDoc {
   maintenanceMessageEn: string;
   maintenanceMessageBn: string;
   botName: string;
+  assistantDescriptionBn?: string;
+  assistantDescriptionEn?: string;
+  onlineStatus?: AssistantOnlineStatus;
+  showOnlineIndicator?: boolean;
+  showAssistantName?: boolean;
+  defaultLanguage?: 'bn' | 'en';
+  avatarUrl?: string;
+  widgetPosition?: WidgetPosition;
+  chatWindowStyle?: ChatWindowStyle;
+  desktopAvatarSize?: number;
+  mobileAvatarSize?: number;
+  primaryColor?: string;
+  backgroundColor?: string;
+  accentColor?: string;
+  greetingEnabled?: boolean;
+  greetingRotation?: boolean;
+  greetingDelaySec?: number;
+  greetingIntervalSec?: number;
+  greetingRememberDismissal?: boolean;
+  greetingMessagesBn?: string[];
+  greetingMessagesEn?: string[];
+  animations?: AssistantAnimationsConfig;
+  suggestedQuestionsEnabled?: boolean;
+  suggestedQuestions?: AssistantSuggestedQuestionItem[];
+  behaviours?: AssistantBehavioursConfig;
+  notificationSoundEnabled?: boolean;
+  notificationBadgeEnabled?: boolean;
   brandName: string;
   brandIntro: string;
   brandStory: string;
@@ -170,6 +209,33 @@ export const DEFAULT_CHATBOT_CONFIG: ChatbotConfigDoc = {
   maintenanceMessageBn:
     'আমাদের AI Assistant সাময়িক রক্ষণাবেক্ষণে রয়েছে। সহায়তার জন্য কলব্যাক অনুরোধ পাঠান।',
   botName: 'Surmi',
+  assistantDescriptionBn: DEFAULT_ASSISTANT_UI_CONFIG.assistantDescriptionBn,
+  assistantDescriptionEn: DEFAULT_ASSISTANT_UI_CONFIG.assistantDescriptionEn,
+  onlineStatus: DEFAULT_ASSISTANT_UI_CONFIG.onlineStatus,
+  showOnlineIndicator: DEFAULT_ASSISTANT_UI_CONFIG.showOnlineIndicator,
+  showAssistantName: DEFAULT_ASSISTANT_UI_CONFIG.showAssistantName,
+  defaultLanguage: DEFAULT_ASSISTANT_UI_CONFIG.defaultLanguage,
+  avatarUrl: DEFAULT_ASSISTANT_UI_CONFIG.avatarUrl,
+  widgetPosition: DEFAULT_ASSISTANT_UI_CONFIG.widgetPosition,
+  chatWindowStyle: DEFAULT_ASSISTANT_UI_CONFIG.chatWindowStyle,
+  desktopAvatarSize: DEFAULT_ASSISTANT_UI_CONFIG.desktopAvatarSize,
+  mobileAvatarSize: DEFAULT_ASSISTANT_UI_CONFIG.mobileAvatarSize,
+  primaryColor: DEFAULT_ASSISTANT_UI_CONFIG.primaryColor,
+  backgroundColor: DEFAULT_ASSISTANT_UI_CONFIG.backgroundColor,
+  accentColor: DEFAULT_ASSISTANT_UI_CONFIG.accentColor,
+  greetingEnabled: DEFAULT_ASSISTANT_UI_CONFIG.greetingEnabled,
+  greetingRotation: DEFAULT_ASSISTANT_UI_CONFIG.greetingRotation,
+  greetingDelaySec: DEFAULT_ASSISTANT_UI_CONFIG.greetingDelaySec,
+  greetingIntervalSec: DEFAULT_ASSISTANT_UI_CONFIG.greetingIntervalSec,
+  greetingRememberDismissal: DEFAULT_ASSISTANT_UI_CONFIG.greetingRememberDismissal,
+  greetingMessagesBn: [...DEFAULT_ASSISTANT_UI_CONFIG.greetingMessagesBn],
+  greetingMessagesEn: [...DEFAULT_ASSISTANT_UI_CONFIG.greetingMessagesEn],
+  animations: { ...DEFAULT_ASSISTANT_ANIMATIONS },
+  suggestedQuestionsEnabled: DEFAULT_ASSISTANT_UI_CONFIG.suggestedQuestionsEnabled,
+  suggestedQuestions: DEFAULT_ASSISTANT_UI_CONFIG.suggestedQuestions.map((item) => ({ ...item })),
+  behaviours: { ...DEFAULT_ASSISTANT_BEHAVIOURS },
+  notificationSoundEnabled: DEFAULT_ASSISTANT_UI_CONFIG.notificationSoundEnabled,
+  notificationBadgeEnabled: DEFAULT_ASSISTANT_UI_CONFIG.notificationBadgeEnabled,
   brandName: 'Desi Ghee',
   brandIntro:
     'Desi Ghee is a single-product Bangladeshi artisanal food brand offering Pabna bilona cow ghee in sealed jars.',
@@ -238,20 +304,22 @@ export const DEFAULT_CHATBOT_CONFIG: ChatbotConfigDoc = {
   welcomeMessageEn:
     "Welcome to Desi Ghee! I'm Surmi, your Desi Ghee assistant. I can help you with our ghee, available sizes, orders, delivery, and customer support.",
   quickQuestionsBn: [
-    'আমাদের ঘির দাম কত?',
-    'কোন সাইজটা আমার জন্য ভালো হবে?',
-    'ঘি কীভাবে সংরক্ষণ করব?',
+    'ঘির দাম ও প্যাকেজ কত?',
+    'আমাদের ঘি কীভাবে তৈরি হয়?',
+    'ঘির উপাদান ও বিশুদ্ধতা সম্পর্কে জানতে চাই।',
+    'ঘি কতদিন সংরক্ষণ করা যায়?',
     'ডেলিভারি চার্জ কত?',
+    'Cash on Delivery আছে কি?',
     'কীভাবে অর্ডার করব?',
-    'অর্ডার ট্র্যাক করব কীভাবে?',
   ],
   quickQuestionsEn: [
-    'What is the price of Desi Ghee?',
-    'Which jar size fits my family?',
+    'What are the ghee prices and jar sizes?',
+    'How is your Desi Ghee made?',
+    'Tell me about the ingredients and quality.',
     'How should I store the ghee?',
     'What is the delivery charge?',
+    'Is Cash on Delivery available?',
     'How can I place an order?',
-    'How can I track my order?',
   ],
   retentionDays: 30,
   dailyRequestLimit: 2000,

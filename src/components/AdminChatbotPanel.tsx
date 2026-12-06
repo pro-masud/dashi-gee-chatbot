@@ -91,9 +91,11 @@ import {
 } from '../lib/chatbot/supportEngine';
 import { formatBdt } from '../data/deshiGeeData';
 import { ChatMessageBubble } from './chatbot/ChatMessageBubble';
+import { AdminAssistantStudioTab } from './AdminAssistantStudioTab';
 
 type ChatbotSubTab =
   | 'overview'
+  | 'studio'
   | 'knowledge'
   | 'instructions'
   | 'faqs'
@@ -1682,6 +1684,7 @@ export function AdminChatbotPanel({
         {(
           [
             ['overview', 'Overview & Analytics'],
+            ['studio', 'Assistant Studio & UX'],
             ['knowledge', 'Brand & Business Info'],
             ['instructions', 'Instructions & Versions'],
             ['faqs', `FAQs (${faqs.length})`],
@@ -1708,6 +1711,21 @@ export function AdminChatbotPanel({
           </button>
         ))}
       </div>
+
+      {/* ASSISTANT STUDIO & UX CUSTOMIZATION */}
+      {subTab === 'studio' && (
+        <AdminAssistantStudioTab
+          draftConfig={draftConfig}
+          setDraftConfig={setDraftConfig}
+          saving={saving}
+          onSaveDraft={(e) => {
+            void handleSaveDraft(e);
+          }}
+          onPublish={() => {
+            void handlePublishLive();
+          }}
+        />
+      )}
 
       {/* 1. OVERVIEW & ANALYTICS */}
       {subTab === 'overview' && (

@@ -11,16 +11,61 @@ import {
   type ChatbotVersionRecord,
   type FeedbackReason,
 } from './chatbot/types';
+import {
+  resolveAssistantUiConfig,
+  sanitizeAssistantBehaviours,
+  type AssistantUiConfig,
+} from './chatbot/assistantConfig';
 import { ALLOWED_ADMIN_GEMINI_MODELS } from './chatbot/schema';
 import { authedAdminFetch } from './clientAuth';
 
 function sanitizeConfigPayload(cfg: ChatbotConfigDoc): Record<string, unknown> {
+  const ui = resolveAssistantUiConfig(cfg);
+  const behaviours = sanitizeAssistantBehaviours(cfg.behaviours);
+  const syncedQuickBn = ui.suggestedQuestions
+    .filter((q) => q.enabled)
+    .map((q) => q.labelBn)
+    .filter(Boolean)
+    .slice(0, 8);
+  const syncedQuickEn = ui.suggestedQuestions
+    .filter((q) => q.enabled)
+    .map((q) => q.labelEn)
+    .filter(Boolean)
+    .slice(0, 8);
+
   return {
     enabled: Boolean(cfg.enabled),
     maintenanceMode: Boolean(cfg.maintenanceMode),
     maintenanceMessageEn: String(cfg.maintenanceMessageEn || '').slice(0, 300),
     maintenanceMessageBn: String(cfg.maintenanceMessageBn || '').slice(0, 400),
     botName: (String(cfg.botName || 'Surmi').trim() || 'Surmi').slice(0, 60),
+    assistantDescriptionBn: ui.assistantDescriptionBn,
+    assistantDescriptionEn: ui.assistantDescriptionEn,
+    onlineStatus: ui.onlineStatus,
+    showOnlineIndicator: ui.showOnlineIndicator,
+    showAssistantName: ui.showAssistantName,
+    defaultLanguage: ui.defaultLanguage,
+    avatarUrl: ui.avatarUrl,
+    widgetPosition: ui.widgetPosition,
+    chatWindowStyle: ui.chatWindowStyle,
+    desktopAvatarSize: ui.desktopAvatarSize,
+    mobileAvatarSize: ui.mobileAvatarSize,
+    primaryColor: ui.primaryColor,
+    backgroundColor: ui.backgroundColor,
+    accentColor: ui.accentColor,
+    greetingEnabled: ui.greetingEnabled,
+    greetingRotation: ui.greetingRotation,
+    greetingDelaySec: ui.greetingDelaySec,
+    greetingIntervalSec: ui.greetingIntervalSec,
+    greetingRememberDismissal: ui.greetingRememberDismissal,
+    greetingMessagesBn: ui.greetingMessagesBn,
+    greetingMessagesEn: ui.greetingMessagesEn,
+    animations: ui.animations,
+    suggestedQuestionsEnabled: ui.suggestedQuestionsEnabled,
+    suggestedQuestions: ui.suggestedQuestions,
+    behaviours,
+    notificationSoundEnabled: ui.notificationSoundEnabled,
+    notificationBadgeEnabled: ui.notificationBadgeEnabled,
     brandName: (String(cfg.brandName || 'Desi Ghee').trim() || 'Desi Ghee').slice(0, 80),
     brandIntro: String(cfg.brandIntro || '').slice(0, 800),
     brandStory: String(cfg.brandStory || '').slice(0, 2500),
@@ -88,6 +133,7 @@ function sanitizeConfigPayload(cfg: ChatbotConfigDoc): Record<string, unknown> {
       ? cfg.responseLength
       : 'short',
     languageBehavior: [
+      'bangla_script',
       'auto',
       'prefer_bn',
       'prefer_en',
@@ -96,7 +142,7 @@ function sanitizeConfigPayload(cfg: ChatbotConfigDoc): Record<string, unknown> {
       'customer_choice',
     ].includes(cfg.languageBehavior)
       ? cfg.languageBehavior
-      : 'auto',
+      : 'bangla_script',
     synonyms: Object.fromEntries(
       Object.entries(cfg.synonyms || {})
         .slice(0, 40)
@@ -123,19 +169,26 @@ function sanitizeConfigPayload(cfg: ChatbotConfigDoc): Record<string, unknown> {
     fallbackMessageEn: String(cfg.fallbackMessageEn || '').slice(0, 400),
     welcomeMessageBn: String(cfg.welcomeMessageBn || '').slice(0, 500),
     welcomeMessageEn: String(cfg.welcomeMessageEn || '').slice(0, 500),
-    quickQuestionsBn: (cfg.quickQuestionsBn || [])
-      .map((q) => String(q).trim().slice(0, 120))
-      .filter(Boolean)
-      .slice(0, 8),
-    quickQuestionsEn: (cfg.quickQuestionsEn || [])
-      .map((q) => String(q).trim().slice(0, 120))
-      .filter(Boolean)
-      .slice(0, 8),
+    quickQuestionsBn:
+      syncedQuickBn.length > 0
+        ? syncedQuickBn
+        : (cfg.quickQuestionsBn || [])
+            .map((q) => String(q).trim().slice(0, 120))
+            .filter(Boolean)
+            .slice(0, 8),
+    quickQuestionsEn:
+      syncedQuickEn.length > 0
+        ? syncedQuickEn
+        : (cfg.quickQuestionsEn || [])
+            .map((q) => String(q).trim().slice(0, 120))
+            .filter(Boolean)
+            .slice(0, 8),
     retentionDays: Math.max(1, Math.min(365, Math.round(Number(cfg.retentionDays) || 90))),
     dailyRequestLimit: Math.max(
       10,
       Math.min(100000, Math.round(Number(cfg.dailyRequestLimit) || 2000))
     ),
+    enableVoiceFeatures: cfg.enableVoiceFeatures === true,
     version: Math.max(1, Math.round(Number(cfg.version) || 1)),
     lastSyncStatus: String(cfg.lastSyncStatus || 'Published').slice(0, 160),
   };
@@ -143,7 +196,7 @@ function sanitizeConfigPayload(cfg: ChatbotConfigDoc): Record<string, unknown> {
 
 export async function fetchPublishedChatbotConfig(): Promise<ChatbotConfigDoc> {
   try {
-    const res = await fetch('/api/chatbot/public-config', {
+    const res = await fetch('/api/chatbot/public-config?ui=1', {
       method: 'GET',
       cache: 'no-store',
     });
@@ -154,12 +207,22 @@ export async function fetchPublishedChatbotConfig(): Promise<ChatbotConfigDoc> {
       welcomeMessage?: string;
       quickQuestions?: string[];
       enableVoiceFeatures?: boolean;
+      ui?: Partial<AssistantUiConfig>;
     };
+    const ui = resolveAssistantUiConfig({
+      ...(pub.ui || {}),
+      quickQuestionsBn:
+        Array.isArray(pub.quickQuestions) && pub.quickQuestions.length > 0
+          ? pub.quickQuestions
+          : undefined,
+    });
     return {
       ...DEFAULT_CHATBOT_CONFIG,
+      ...ui,
       enabled: pub.enabled !== false,
       botName: pub.botName || DEFAULT_CHATBOT_CONFIG.botName,
       welcomeMessageBn: pub.welcomeMessage || DEFAULT_CHATBOT_CONFIG.welcomeMessageBn,
+      welcomeMessageEn: ui.welcomeMessageEn || DEFAULT_CHATBOT_CONFIG.welcomeMessageEn,
       quickQuestionsBn:
         Array.isArray(pub.quickQuestions) && pub.quickQuestions.length > 0
           ? pub.quickQuestions
