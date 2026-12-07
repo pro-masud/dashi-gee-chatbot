@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
@@ -81,21 +80,6 @@ function collectPublicFiles(dir: string, acc: string[] = []): string[] {
     }
   }
   return acc;
-}
-
-function readStagedAdminOnlyRules(): string {
-  try {
-    return execFileSync('git', ['show', 'rules-admin-only-pending-sdk:firestore.rules'], {
-      cwd: ROOT,
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore'],
-    });
-  } catch {
-    return fs.readFileSync(
-      path.join(ROOT, 'docs', 'rules-proposals', 'rules-admin-only-pending-sdk.rules'),
-      'utf8'
-    );
-  }
 }
 
 describe('Stage 1 P0 Security — S0-01..S0-06', () => {
@@ -250,13 +234,10 @@ describe('Stage 1 P0 Security — S0-01..S0-06', () => {
     assert.equal(okData.orderDraft?.customerName, 'Victim Customer');
     assert.equal(okData.session?.agentReplies?.length, 1);
 
-    // 7. master firestore.rules is explicitly marked DEPLOY-BLOCKED while staged branch enforces isAdmin()-only
-    const masterRules = fs.readFileSync(path.join(ROOT, 'firestore.rules'), 'utf8');
-    assert.match(masterRules, /DEPLOY-BLOCKED NOTICE/);
-    assert.equal(fs.existsSync(path.join(ROOT, 'DEPLOY_BLOCKED.md')), true);
-    const stagedRules = readStagedAdminOnlyRules();
-    assert.match(stagedRules, /match \/chat_sessions\/\{sessionId\}\s*\{\s*allow get, list: if isAdmin\(\);/);
-    assert.match(stagedRules, /match \/order_drafts\/\{draftId\}\s*\{\s*allow get, list: if isAdmin\(\);/);
+    // 7. Obsolete root Firebase config/rules artifacts are cleanly removed after PostgreSQL migration
+    assert.equal(fs.existsSync(path.join(ROOT, 'firestore.rules')), false);
+    assert.equal(fs.existsSync(path.join(ROOT, 'firebase-applet-config.json')), false);
+    assert.equal(fs.existsSync(path.join(ROOT, 'firebase-blueprint.json')), false);
   });
 
   it('S0-03: marketing_consents & refill_reminders are server-only in firestore.rules and consent/unsubscribe requires phone ownership proof', async () => {
@@ -388,10 +369,8 @@ describe('Stage 1 P0 Security — S0-01..S0-06', () => {
     assert.equal(tokenProofJson.ok, true);
     assert.equal(tokenProofJson.unsubscribed, true);
 
-    // 7. staged branch `rules-admin-only-pending-sdk` forbids anonymous/client reads & writes on refill_reminders & marketing_consents
-    const stagedRules = readStagedAdminOnlyRules();
-    assert.match(stagedRules, /match \/refill_reminders\/\{reminderId\}\s*\{\s*allow get, list: if isAdmin\(\);/);
-    assert.match(stagedRules, /match \/marketing_consents\/\{phoneKey\}\s*\{\s*allow get, list: if isAdmin\(\);/);
+    // 7. Obsolete firestore.rules file is removed; API-layer phone ownership proof protects PostgreSQL data
+    assert.equal(fs.existsSync(path.join(ROOT, 'firestore.rules')), false);
   });
 
   it('S0-04: payment routes return Not configured when env missing, reject forged IPN hash, never fall back to expectedAmountBdt=1, ignore unauth fail/cancel, and update order paymentStatus only after validation', async () => {

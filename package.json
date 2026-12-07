@@ -12,9 +12,7 @@
     "prelint": "node -e \"if(!require('fs').existsSync('node_modules/.bin'))process.exit(1)\" || npm install",
     "lint": "tsc --noEmit",
     "test": "node scripts/test-cli.mjs",
-    "test:chatbot": "node scripts/test-cli.mjs tests/chatbot-regression-50.test.ts",
-    "test:rules": "node scripts/test-cli.mjs tests/emulator/firestore-rules-final.test.ts",
-    "test:rules:s013": "node scripts/test-cli.mjs tests/emulator/firestore-rules-hotfix-s013.test.ts"
+    "test:chatbot": "node scripts/test-cli.mjs tests/chatbot-regression-50.test.ts"
   },
   "dependencies": {
     "@google/genai": "^3.4.0",
