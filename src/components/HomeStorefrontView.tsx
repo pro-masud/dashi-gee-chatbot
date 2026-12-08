@@ -410,6 +410,8 @@ export function HomeStorefrontView() {
                   }
                   fallbackTitle="Desi Ghee"
                   className="aspect-square w-full object-cover"
+                  width={960}
+                  height={960}
                   priority
                 />
               </div>
@@ -506,6 +508,8 @@ export function HomeStorefrontView() {
                 }
                 fallbackTitle="Desi Ghee Craft"
                 className="aspect-[4/3] w-full object-cover"
+                width={960}
+                height={717}
               />
             </div>
           </div>
@@ -566,6 +570,8 @@ export function HomeStorefrontView() {
                     alt={dish.alt[lang]}
                     fallbackTitle={dish.title[lang]}
                     className="aspect-[4/3] w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+                    width={800}
+                    height={597}
                   />
                 </div>
                 <div className="p-5">

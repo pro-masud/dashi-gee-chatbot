@@ -9,6 +9,7 @@ import {
 } from '../firebaseAdmin';
 import { emptyCms, sanitizeCms, type CmsContent, type CmsVersionMeta } from '../cms/cms';
 import { isTestProcessRuntime } from './runtimeGuards';
+import { clearStorefrontBootstrapCache } from './storefrontBootstrap';
 
 type Actor = { email: string; uid: string };
 
@@ -90,6 +91,7 @@ export async function publishDraft(label: string, actor: Actor): Promise<{ versi
       return { versionId: versionRef.id };
     });
     cachedPublishedCms = null;
+    clearStorefrontBootstrapCache();
     return result;
   });
 }

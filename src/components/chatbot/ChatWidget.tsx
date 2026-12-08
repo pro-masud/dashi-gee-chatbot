@@ -196,7 +196,7 @@ export function ChatWidget({
     }
   }, [open, minimized, hasOpened]);
 
-  // Listen for global open-chat triggers (e.g. header/CTA buttons) & preload ChatPanel quietly
+  // Listen for global open-chat triggers (e.g. header/CTA buttons)
   useEffect(() => {
     const onOpenEvent = () => {
       if (closeTimerRef.current !== null) {
@@ -212,13 +212,9 @@ export function ChatWidget({
       setHasUnreadBadge(false);
     };
     window.addEventListener('deshi-gee-open-chat', onOpenEvent);
-    const preloadTimer = window.setTimeout(() => {
-      void import('./ChatPanel');
-    }, 1500);
 
     return () => {
       window.removeEventListener('deshi-gee-open-chat', onOpenEvent);
-      window.clearTimeout(preloadTimer);
     };
   }, []);
 
@@ -523,6 +519,9 @@ export function ChatWidget({
                 if (avatarAnimState === 'idle') {
                   pulseAvatarState('wink', 2500);
                 }
+              }}
+              onPointerDown={() => {
+                void import('./ChatPanel');
               }}
               onFocus={() => {
                 void import('./ChatPanel');

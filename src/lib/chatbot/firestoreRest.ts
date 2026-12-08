@@ -96,6 +96,7 @@ import {
   timingSafeHexEqual,
   validateRasterImageDataUrl,
 } from '../server/requestSecurity';
+import { clearStorefrontBootstrapCache } from '../server/storefrontBootstrap';
 
 export {
   assertNoTestModeInProduction,
@@ -425,11 +426,13 @@ function triggerBackgroundSwrRefresh(key: string, fn: () => Promise<unknown>): v
 
 export function clearServerStoreSettingsCache(): void {
   globalReadCaches.__dgStoreSettingsCache = null;
+  clearStorefrontBootstrapCache();
 }
 
 export function updateCachedServerStoreSettingsStock(
   nextStock?: { stock500g: number; stock1kg: number }
 ): void {
+  clearStorefrontBootstrapCache();
   if (!nextStock) {
     globalReadCaches.__dgStoreSettingsCache = null;
     return;
@@ -560,6 +563,7 @@ export function clearChatbotReadCaches(): void {
   globalReadCaches.__dgPublishedFaqsCache = null;
   globalReadCaches.__dgPublishedKbDocsCache = null;
   globalReadCaches.__dgPublishedChunksCache = null;
+  clearStorefrontBootstrapCache();
 }
 
 async function loadBatchRecordFromDb(clean: string, isTestMode: boolean): Promise<BatchRecord> {

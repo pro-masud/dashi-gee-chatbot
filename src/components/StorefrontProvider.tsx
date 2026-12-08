@@ -48,6 +48,12 @@ import {
   DEFAULT_CHATBOT_CONFIG,
   type ChatbotConfigDoc,
 } from '../lib/chatbot/types';
+import {
+  hasConfiguredTrackingIds,
+  hydrateChatbotConfigFromBootstrap,
+  type StorefrontBootstrapPayload,
+} from '../lib/storefrontBootstrapTypes';
+import type { PublicTracking } from '../lib/marketing/marketing';
 import type { CartJarItem } from './BagCheckoutDrawer';
 
 const BagCheckoutDrawer = dynamic(
@@ -59,6 +65,47 @@ const ChatWidget = dynamic(
   () => import('./chatbot/ChatWidget').then((m) => m.ChatWidget),
   { ssr: false }
 );
+
+let clientBootstrapPromise: Promise<StorefrontBootstrapPayload | null> | null = null;
+
+function fetchClientStorefrontBootstrapOnce(): Promise<StorefrontBootstrapPayload | null> {
+  if (!clientBootstrapPromise) {
+    clientBootstrapPromise = fetch('/api/storefront/bootstrap')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => (data?.ok && data.bootstrap ? (data.bootstrap as StorefrontBootstrapPayload) : null))
+      .catch(() => null)
+      .finally(() => {
+        window.setTimeout(() => {
+          clientBootstrapPromise = null;
+        }, 15_000);
+      });
+  }
+  return clientBootstrapPromise;
+}
+
+function scheduleIdleTask(cb: () => void, fallbackDelayMs: number): () => void {
+  if (typeof window === 'undefined') return () => {};
+  const ric = (
+    window as unknown as {
+      requestIdleCallback?: (fn: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    }
+  ).requestIdleCallback;
+  const cic = (
+    window as unknown as {
+      cancelIdleCallback?: (id: number) => void;
+    }
+  ).cancelIdleCallback;
+
+  if (typeof ric === 'function') {
+    const id = ric(cb, { timeout: Math.max(fallbackDelayMs, 2000) });
+    return () => {
+      if (typeof cic === 'function') cic(id);
+    };
+  }
+  const timer = window.setTimeout(cb, fallbackDelayMs);
+  return () => window.clearTimeout(timer);
+}
 
 const STORAGE_CART_KEY = 'deshi_gee_single_cart_v1';
 const STORAGE_LANG_KEY = 'deshi_gee_lang_v2';
@@ -107,80 +154,72 @@ export function useStorefront(): StorefrontContextValue {
 export function StorefrontProvider({
   children,
   initialSettings,
+  initialBootstrap,
 }: {
   children: ReactNode;
   initialSettings?: StoreSettingsDoc;
+  initialBootstrap?: StorefrontBootstrapPayload;
 }) {
   const pathname = usePathname() || '/';
   const router = useRouter();
   const isAdminRoute = pathname.startsWith('/admin');
 
-  const resolvedInitialSettings = initialSettings
-    ? { ...DEFAULT_STORE_SETTINGS, ...initialSettings }
-    : DEFAULT_STORE_SETTINGS;
+  const resolvedInitialSettings = initialBootstrap?.settings
+    ? { ...DEFAULT_STORE_SETTINGS, ...initialBootstrap.settings }
+    : initialSettings
+      ? { ...DEFAULT_STORE_SETTINGS, ...initialSettings }
+      : DEFAULT_STORE_SETTINGS;
 
-  const [lang, setLangState] = useState<Lang>('bn');
+  const resolvedInitialChatbot = initialBootstrap?.chatbot
+    ? hydrateChatbotConfigFromBootstrap(initialBootstrap.chatbot)
+    : DEFAULT_CHATBOT_CONFIG;
+
+  const initialDefaultLang: Lang =
+    resolvedInitialChatbot.defaultLanguage === 'en' ? 'en' : 'bn';
+
+  const [lang, setLangState] = useState<Lang>(initialDefaultLang);
   const explicitLangRef = useRef(false);
   const setLang: Dispatch<SetStateAction<Lang>> = useCallback((next) => {
     explicitLangRef.current = true;
     setLangState(next);
   }, []);
   const [hydratedStorage, setHydratedStorage] = useState(false);
-  const [packageMeta, setPackageMeta] = useState<PublicPackages | null>(null);
-  const [cms, setCms] = useState<CmsContent | null>(null);
+  const [packageMeta, setPackageMeta] = useState<PublicPackages | null>(
+    initialBootstrap?.packages ?? null
+  );
+  const [cms, setCms] = useState<CmsContent | null>(initialBootstrap?.cms ?? null);
+  const [trackingConfig, setTrackingConfig] = useState<PublicTracking | null>(
+    initialBootstrap?.tracking ?? null
+  );
 
   const [chatWidgetMounted, setChatWidgetMounted] = useState(false);
 
-  // Defer non-critical marketing pixel/tracker setup until after initial paint
+  // Lazily load third-party tracking scripts during browser idle time only when IDs are configured
   useEffect(() => {
-    if (isAdminRoute) return;
+    if (isAdminRoute || !hasConfiguredTrackingIds(trackingConfig)) return;
     let cancelled = false;
-    const timer = window.setTimeout(() => {
-      fetch('/api/tracking/config')
-        .then((r) => (r.ok ? r.json() : null))
-        .then(async (d) => {
-          if (!cancelled && d?.ok && d.tracking) {
-            const { loadTrackers } = await import('../lib/marketing/loadTrackers');
-            if (!cancelled) loadTrackers(d.tracking);
-          }
+    const cancelIdle = scheduleIdleTask(() => {
+      if (cancelled || !trackingConfig) return;
+      import('../lib/marketing/loadTrackers')
+        .then(({ loadTrackers }) => {
+          if (!cancelled) loadTrackers(trackingConfig);
         })
         .catch(() => {});
-    }, 900);
+    }, 1400);
     return () => {
       cancelled = true;
-      window.clearTimeout(timer);
+      cancelIdle();
     };
-  }, [isAdminRoute]);
+  }, [isAdminRoute, trackingConfig]);
 
-  // Mount floating AI support chatbot shortly after initial hydration/paint so it opens instantly
+  // Mount floating AI support chatbot during browser idle time so initial paint & hydration stay fast
   useEffect(() => {
     if (isAdminRoute || chatWidgetMounted) return;
-    const timer = window.setTimeout(() => setChatWidgetMounted(true), 150);
-    return () => window.clearTimeout(timer);
+    return scheduleIdleTask(() => setChatWidgetMounted(true), 1200);
   }, [isAdminRoute, chatWidgetMounted]);
 
   const announce = cms && isAnnouncementActive(cms.announcement) ? cms.announcement : null;
   const hideAnnouncement = cms ? isAnnouncementHidden(cms.announcement) : false;
-
-  useEffect(() => {
-    if (isAdminRoute) return;
-    let cancelled = false;
-    fetch('/api/cms/published')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (!cancelled && d?.ok && d.content) setCms(d.content as CmsContent);
-      })
-      .catch(() => {});
-    fetch('/api/packages/public')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (!cancelled && d?.ok && d.packages) setPackageMeta(d.packages as PublicPackages);
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [isAdminRoute]);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-sf-theme', 'light');
@@ -188,11 +227,13 @@ export function StorefrontProvider({
 
   const [settings, setSettings] = useState<StoreSettingsDoc>(resolvedInitialSettings);
   const [chatbotConfig, setChatbotConfig] = useState<ChatbotConfigDoc>(
-    DEFAULT_CHATBOT_CONFIG
+    resolvedInitialChatbot
   );
   const [activeBatch, setActiveBatch] = useState<BatchRecord | null>(null);
   const [qrCodeUrl, setQrCodeUrl] = useState<string>('');
-  const [reviews, setReviews] = useState<ReviewRecord[]>([]);
+  const [reviews, setReviews] = useState<ReviewRecord[]>(
+    initialBootstrap?.reviews ?? []
+  );
 
   const [headerElevated, setHeaderElevated] = useState<boolean>(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
@@ -211,7 +252,9 @@ export function StorefrontProvider({
   });
   const [cart, setCart] = useState<CartJarItem[]>([]);
   const [lastConfirmedOrder, setLastConfirmedOrder] = useState<OrderRecord | null>(null);
-  const [settingsReady, setSettingsReady] = useState<boolean>(Boolean(initialSettings));
+  const [settingsReady, setSettingsReady] = useState<boolean>(
+    Boolean(initialBootstrap || initialSettings)
+  );
 
   const policyTriggerRef = useRef<HTMLButtonElement | null>(null);
   const policyCloseBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -291,57 +334,61 @@ export function StorefrontProvider({
     }
   }, [lastConfirmedOrder, hydratedStorage]);
 
-  // Defer heavy client Firebase SDK hydration until after initial paint so `/` stays instant
+  // Single-flight fallback hydration ONLY if SSR did not already hydrate live data from Postgres
   useEffect(() => {
     if (isAdminRoute) return;
     let cancelled = false;
-
-    const timer = window.setTimeout(() => {
-      (async () => {
-        try {
-          const [fbMod, botMod] = await Promise.all([
-            import('../lib/firebase'),
-            import('../lib/firebaseChatbot'),
-          ]);
-          if (cancelled) return;
-
-          const hasSsrSettings = Boolean(
-            initialSettings &&
-              (initialSettings.price1kg > 0 ||
-                initialSettings.price500g > 0)
-          );
-
-          const [loadedSettings, loadedReviews, loadedChatbot] = await Promise.all([
-            hasSsrSettings ? Promise.resolve(resolvedInitialSettings) : fbMod.fetchStoreSettings(),
-            fbMod.fetchApprovedReviews(),
-            botMod.fetchPublishedChatbotConfig(),
-          ]);
-          if (cancelled) return;
-          if (!hasSsrSettings) setSettings(loadedSettings);
-          setReviews(loadedReviews);
-          setChatbotConfig(loadedChatbot);
-          if (
-            !explicitLangRef.current &&
-            (loadedChatbot.defaultLanguage === 'en' || loadedChatbot.defaultLanguage === 'bn')
-          ) {
-            setLangState(loadedChatbot.defaultLanguage);
-          }
-        } catch {
-          // Fallback / SSR initial settings remain active cleanly
-        } finally {
-          if (!cancelled) setSettingsReady(true);
-        }
-      })();
-    }, 650);
 
     trackStoreEvent('ViewContent', {
       content_name: 'Desi Ghee — Pabna Grass-Fed Cow Ghee',
       currency: 'BDT',
     });
 
+    const hasFreshSsrBootstrap = initialBootstrap?.source === 'postgres';
+    if (hasFreshSsrBootstrap) {
+      setSettingsReady(true);
+      return;
+    }
+
+    const cancelIdle = scheduleIdleTask(() => {
+      fetchClientStorefrontBootstrapOnce()
+        .then((boot) => {
+          if (cancelled || !boot) return;
+          if (boot.settings) {
+            setSettings({ ...DEFAULT_STORE_SETTINGS, ...boot.settings });
+          }
+          if (Array.isArray(boot.reviews)) {
+            setReviews(boot.reviews);
+          }
+          if (boot.cms !== undefined) {
+            setCms(boot.cms);
+          }
+          if (boot.packages !== undefined) {
+            setPackageMeta(boot.packages);
+          }
+          if (boot.tracking !== undefined) {
+            setTrackingConfig(boot.tracking);
+          }
+          if (boot.chatbot) {
+            const hydratedBot = hydrateChatbotConfigFromBootstrap(boot.chatbot);
+            setChatbotConfig(hydratedBot);
+            if (
+              !explicitLangRef.current &&
+              (hydratedBot.defaultLanguage === 'en' || hydratedBot.defaultLanguage === 'bn')
+            ) {
+              setLangState(hydratedBot.defaultLanguage);
+            }
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (!cancelled) setSettingsReady(true);
+        });
+    }, 150);
+
     return () => {
       cancelled = true;
-      window.clearTimeout(timer);
+      cancelIdle();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAdminRoute]);
@@ -709,6 +756,9 @@ export function StorefrontProvider({
                 <img
                   src="/assets/images/fresh/desi-ghee-logo-emblem.png"
                   alt="Desi Ghee"
+                  width={86}
+                  height={54}
+                  decoding="async"
                   referrerPolicy="no-referrer"
                   className="h-12 w-auto object-contain sm:h-[54px]"
                 />
@@ -914,6 +964,10 @@ export function StorefrontProvider({
                   <img
                     src="/assets/images/fresh/desi-ghee-logo-emblem.png"
                     alt="Desi Ghee"
+                    width={89}
+                    height={56}
+                    loading="lazy"
+                    decoding="async"
                     referrerPolicy="no-referrer"
                     className="h-14 w-auto object-contain"
                   />

@@ -6,28 +6,31 @@ import { SpeedInsights } from '@vercel/speed-insights/next';
 import './globals.css';
 import { ErrorBoundary } from '../src/components/ErrorBoundary';
 import { StorefrontProvider } from '../src/components/StorefrontProvider';
-import { fetchServerStoreSettingsWithMeta } from '../src/lib/chatbot/firestoreRest';
+import { fetchStorefrontBootstrap } from '../src/lib/server/storefrontBootstrap';
 import { buildStorefrontStructuredData, getSiteBaseUrl } from '../src/lib/seo';
 import { SITE_TITLE, SITE_TITLE_BN } from '../src/lib/siteTitle';
 
 const hindSiliguri = Hind_Siliguri({
   subsets: ['bengali', 'latin'],
-  weight: ['400', '500', '600', '700'],
+  weight: ['400', '600', '700'],
   display: 'swap',
+  preload: true,
   variable: '--font-hind',
 });
 
 const notoSerifBengali = Noto_Serif_Bengali({
   subsets: ['bengali', 'latin'],
-  weight: ['700', '800'],
+  weight: ['700'],
   display: 'swap',
+  preload: false,
   variable: '--font-serif-bn',
 });
 
 const ibmPlexMono = IBM_Plex_Mono({
   subsets: ['latin'],
-  weight: ['500', '600'],
+  weight: ['600'],
   display: 'swap',
+  preload: false,
   variable: '--font-ibm-mono',
 });
 
@@ -76,9 +79,12 @@ export const metadata: Metadata = {
 };
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
-  const { settings, confirmedFromDb } = await fetchServerStoreSettingsWithMeta();
-  const structuredData = buildStorefrontStructuredData({ settings, confirmedFromDb });
-  const serializedSettings = JSON.parse(JSON.stringify(settings)) as typeof settings;
+  const bootstrap = await fetchStorefrontBootstrap({ timeoutMs: 1800 });
+  const structuredData = buildStorefrontStructuredData({
+    settings: bootstrap.settings,
+    confirmedFromDb: bootstrap.confirmedFromDb,
+  });
+  const serializedBootstrap = JSON.parse(JSON.stringify(bootstrap)) as typeof bootstrap;
 
   return (
     <html
@@ -104,7 +110,12 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       </head>
       <body suppressHydrationWarning>
         <ErrorBoundary>
-          <StorefrontProvider initialSettings={serializedSettings}>{children}</StorefrontProvider>
+          <StorefrontProvider
+            initialSettings={serializedBootstrap.settings}
+            initialBootstrap={serializedBootstrap}
+          >
+            {children}
+          </StorefrontProvider>
         </ErrorBoundary>
         {Boolean(process.env.VERCEL) && (
           <>

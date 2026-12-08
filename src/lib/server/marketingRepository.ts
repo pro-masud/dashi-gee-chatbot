@@ -14,6 +14,7 @@ import {
 } from '../marketing/marketing';
 import { decryptSecret, encryptSecret, isSecretsKeyConfigured, maskSecret } from './secrets';
 import { isTestProcessRuntime } from './runtimeGuards';
+import { clearStorefrontBootstrapCache } from './storefrontBootstrap';
 
 type Actor = { email: string; uid: string };
 
@@ -108,6 +109,7 @@ export async function saveTrackingState(
       return docToTrackingState({ ...beforeRaw, ...update });
     });
     cachedPublicTracking = { value: updated.settings, expiresAt: Date.now() + TRACKING_CACHE_TTL_MS };
+    clearStorefrontBootstrapCache();
     return updated;
   });
 }

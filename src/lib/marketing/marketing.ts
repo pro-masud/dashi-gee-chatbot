@@ -51,7 +51,9 @@ export function validateTrackingSettings(
 }
 
 /** Only these fields are ever sent to browsers (public ids, no secrets). */
-export function toPublicTracking(s: TrackingSettings): Pick<TrackingSettings, 'pixelId' | 'ga4Id' | 'gtmId' | 'googleAdsId'> {
+export type PublicTracking = Pick<TrackingSettings, 'pixelId' | 'ga4Id' | 'gtmId' | 'googleAdsId'>;
+
+export function toPublicTracking(s: TrackingSettings): PublicTracking {
   return { pixelId: s.pixelId, ga4Id: s.ga4Id, gtmId: s.gtmId, googleAdsId: s.googleAdsId };
 }
 

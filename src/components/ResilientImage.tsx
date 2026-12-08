@@ -9,6 +9,8 @@ interface ResilientImageProps {
   fallbackTitle?: string;
   /** Above-the-fold image: load eagerly with high fetch priority. */
   priority?: boolean;
+  width?: number;
+  height?: number;
 }
 
 export function ResilientImage({
@@ -17,6 +19,8 @@ export function ResilientImage({
   className = '',
   fallbackTitle = 'Desi Ghee',
   priority = false,
+  width,
+  height,
 }: ResilientImageProps) {
   const [failed, setFailed] = useState(false);
 
@@ -71,6 +75,8 @@ export function ResilientImage({
     <img
       src={src}
       alt={alt}
+      width={width}
+      height={height}
       referrerPolicy="no-referrer"
       loading={priority ? 'eager' : 'lazy'}
       decoding="async"

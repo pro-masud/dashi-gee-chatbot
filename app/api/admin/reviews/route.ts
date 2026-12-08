@@ -6,6 +6,7 @@ import {
   requireAdmin,
 } from '../../../../src/lib/server/adminApi';
 import { readJsonObjectBody } from '../../../../src/lib/server/requestSecurity';
+import { clearStorefrontBootstrapCache } from '../../../../src/lib/server/storefrontBootstrap';
 
 export const dynamic = 'force-dynamic';
 
@@ -48,6 +49,7 @@ export async function PATCH(request: Request) {
         verifiedPurchase,
       });
     });
+    clearStorefrontBootstrapCache();
     return jsonOk({ reviewId, status, verifiedPurchase });
   } catch (err) {
     return handleAdminError(err);
@@ -68,6 +70,7 @@ export async function DELETE(request: Request) {
     await runAdminDbTask(async (db) => {
       await db.collection('reviews').doc(reviewId).delete();
     });
+    clearStorefrontBootstrapCache();
     return jsonOk({ deletedId: reviewId });
   } catch (err) {
     return handleAdminError(err);

@@ -367,6 +367,8 @@ export function EmbeddedOrderSection({
                 }
                 fallbackTitle="Desi Ghee"
                 className="aspect-[4/3] w-full object-cover"
+                width={800}
+                height={597}
               />
             </div>
 

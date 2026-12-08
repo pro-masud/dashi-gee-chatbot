@@ -146,9 +146,25 @@ const SCHEMA_STATEMENTS = [
   `CREATE INDEX IF NOT EXISTS idx_app_documents_col_updated ON app_documents (collection, updated_at DESC)`,
 ];
 
+export const SCHEMA_READY_CHECK_SQL = `SELECT
+  to_regclass('public.admin_users') IS NOT NULL
+  AND to_regclass('public.orders') IS NOT NULL
+  AND to_regclass('public.app_documents') IS NOT NULL
+  AND EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public'
+      AND table_name = 'admin_users'
+      AND column_name = 'password_changed_at'
+  ) AS ready`;
+
+export function buildBatchSchemaSql(): string {
+  return SCHEMA_STATEMENTS.join(';\n');
+}
+
 /**
  * Lazily ensures PostgreSQL tables & indexes exist on first database use.
- * Idempotent and single-flight across concurrent requests; never runs at import time.
+ * Uses a single lightweight read-only check first (1 RTT, zero DDL locks) so serverless
+ * cold starts skip 10 sequential CREATE/ALTER round-trips whenever the schema already exists.
  */
 export async function ensurePgSchema(): Promise<void> {
   const url = getDatabaseUrl();
@@ -166,8 +182,22 @@ export async function ensurePgSchema(): Promise<void> {
     const pool = getPgPool();
     const client = await pool.connect();
     try {
-      for (const sql of SCHEMA_STATEMENTS) {
-        await client.query(sql);
+      try {
+        const check = await client.query<{ ready?: boolean }>(SCHEMA_READY_CHECK_SQL);
+        if (check.rows?.[0]?.ready === true) {
+          globalForPg.__deshiGeePgSchemaReadyUrl = url;
+          return;
+        }
+      } catch {
+        // Fall through to full idempotent DDL creation
+      }
+
+      try {
+        await client.query(buildBatchSchemaSql());
+      } catch {
+        for (const sql of SCHEMA_STATEMENTS) {
+          await client.query(sql);
+        }
       }
       globalForPg.__deshiGeePgSchemaReadyUrl = url;
     } finally {
