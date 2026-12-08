@@ -239,7 +239,7 @@ export function AdminAssistantStudioTab({
   return (
     <form onSubmit={onSaveDraft} className="space-y-6">
       {/* Live Preview Banner */}
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#DFD4C0] bg-[#FAF7F2] p-4">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-slate-50 p-4">
         <div className="flex items-center gap-3.5">
           <SurmiAvatar
             src={ui.avatarUrl}
@@ -253,10 +253,10 @@ export function AdminAssistantStudioTab({
             accentColor={ui.accentColor}
           />
           <div>
-            <p className="text-xs font-semibold text-[#1E1710]">
+            <p className="text-xs font-semibold text-slate-900">
               Live Floating Assistant Preview · {draftConfig.botName || 'Surmi'}
             </p>
-            <p className="mt-0.5 text-[11px] text-[#635647]">
+            <p className="mt-0.5 text-[11px] text-slate-600">
               Status: <strong>{ui.onlineStatus}</strong> · Position: <strong>{ui.widgetPosition}</strong> ·
               Style: <strong>{ui.chatWindowStyle}</strong> · Desktop {ui.desktopAvatarSize}px / Mobile{' '}
               {ui.mobileAvatarSize}px
@@ -269,8 +269,8 @@ export function AdminAssistantStudioTab({
                   onClick={() => setPreviewState(st)}
                   className={`rounded-md border px-2 py-0.5 text-[10.5px] font-medium capitalize transition-colors ${
                     previewState === st
-                      ? 'border-[#155B3B] bg-[#155B3B] text-[#FAF7F2]'
-                      : 'border-[#DFD4C0] bg-white text-[#635647] hover:border-[#B47B2B] hover:text-[#1E1710]'
+                      ? 'border-emerald-600 bg-emerald-600 text-white'
+                      : 'border-slate-200 bg-white text-slate-600 hover:border-emerald-600 hover:text-slate-900'
                   }`}
                 >
                   {st}
@@ -278,7 +278,7 @@ export function AdminAssistantStudioTab({
               ))}
             </div>
             {ui.greetingEnabled && ui.greetingMessagesBn[0] && (
-              <p className="mt-1.5 inline-block rounded-xl border border-[#E5DCCB] bg-white px-2.5 py-1 text-[11px] text-[#1E1710]">
+              <p className="mt-1.5 inline-block rounded-xl border border-slate-200 bg-white px-2.5 py-1 text-[11px] text-slate-900">
                 “{ui.greetingMessagesBn[0]}”
               </p>
             )}
@@ -288,7 +288,7 @@ export function AdminAssistantStudioTab({
           <button
             type="submit"
             disabled={saving}
-            className="min-h-[42px] rounded-lg border border-[rgba(30,23,16,0.18)] bg-white px-4 py-2 text-xs font-medium text-[#1E1710] hover:bg-[#F2ECE1] disabled:opacity-50"
+            className="min-h-[42px] rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-900 hover:bg-slate-100 disabled:opacity-50"
           >
             {saving ? 'Saving...' : 'Save Studio Draft'}
           </button>
@@ -296,7 +296,7 @@ export function AdminAssistantStudioTab({
             type="button"
             disabled={saving}
             onClick={onPublish}
-            className="min-h-[42px] rounded-lg bg-[#155B3B] px-4 py-2 text-xs font-semibold text-[#FAF7F2] hover:opacity-95 disabled:opacity-50"
+            className="min-h-[42px] rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:opacity-95 disabled:opacity-50"
           >
             {saving ? 'Publishing...' : 'Publish Live'}
           </button>
@@ -304,110 +304,110 @@ export function AdminAssistantStudioTab({
       </div>
 
       {/* A. GENERAL & LIVE STATUS */}
-      <section className="rounded-2xl border border-[rgba(30,23,16,0.12)] bg-[#FFFDF9] p-5 space-y-4">
-        <div className="flex items-center gap-2 text-sm font-semibold text-[#1E1710]">
-          <Sliders className="h-4 w-4 text-[#155B3B]" />
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
+        <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+          <Sliders className="h-4 w-4 text-emerald-700" />
           <h3>A. General &amp; Availability Settings</h3>
         </div>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <div>
-            <label className="block text-xs font-medium text-[#1E1710]">Assistant Name</label>
+            <label className="block text-xs font-medium text-slate-900">Assistant Name</label>
             <input
               type="text"
               value={draftConfig.botName}
               onChange={(e) => patchConfig({ botName: e.target.value })}
-              className="mt-1 w-full rounded-lg border border-[rgba(30,23,16,0.18)] bg-white px-3 py-2 text-xs"
+              className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
             />
-            <p className="mt-1 text-[11px] text-[#635647]">
+            <p className="mt-1 text-[11px] text-slate-600">
               Displayed in the chat header and assistant replies (default: Surmi / সুরমী).
             </p>
           </div>
           <div>
-            <label className="block text-xs font-medium text-[#1E1710]">Online Status</label>
+            <label className="block text-xs font-medium text-slate-900">Online Status</label>
             <select
               value={ui.onlineStatus}
               onChange={(e) =>
                 patchConfig({ onlineStatus: e.target.value as AssistantOnlineStatus })
               }
-              className="mt-1 w-full rounded-lg border border-[rgba(30,23,16,0.18)] bg-white px-3 py-2 text-xs"
+              className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
             >
               <option value="online">Online (Green Dot)</option>
               <option value="away">Away (Amber Dot)</option>
               <option value="offline">Offline (Muted Dot)</option>
             </select>
-            <p className="mt-1 text-[11px] text-[#635647]">
+            <p className="mt-1 text-[11px] text-slate-600">
               Controls the status indicator dot and honest availability text shown to shoppers.
             </p>
           </div>
           <div>
-            <label className="block text-xs font-medium text-[#1E1710]">
+            <label className="block text-xs font-medium text-slate-900">
               Status Subtitle (বাংলা)
             </label>
             <input
               type="text"
               value={ui.assistantDescriptionBn}
               onChange={(e) => patchConfig({ assistantDescriptionBn: e.target.value })}
-              className="mt-1 w-full rounded-lg border border-[rgba(30,23,16,0.18)] bg-white px-3 py-2 text-xs"
+              className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
             />
-            <p className="mt-1 text-[11px] text-[#635647]">
+            <p className="mt-1 text-[11px] text-slate-600">
               Short honest status under the assistant name in Bangla (e.g. আমি এখন অনলাইনে আছি).
             </p>
           </div>
           <div>
-            <label className="block text-xs font-medium text-[#1E1710]">
+            <label className="block text-xs font-medium text-slate-900">
               Status Subtitle (English)
             </label>
             <input
               type="text"
               value={ui.assistantDescriptionEn}
               onChange={(e) => patchConfig({ assistantDescriptionEn: e.target.value })}
-              className="mt-1 w-full rounded-lg border border-[rgba(30,23,16,0.18)] bg-white px-3 py-2 text-xs"
+              className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
             />
-            <p className="mt-1 text-[11px] text-[#635647]">
+            <p className="mt-1 text-[11px] text-slate-600">
               Short honest status shown when the storefront is viewed in English.
             </p>
           </div>
           <div>
-            <label className="block text-xs font-medium text-[#1E1710]">Default Language</label>
+            <label className="block text-xs font-medium text-slate-900">Default Language</label>
             <select
               value={ui.defaultLanguage}
               onChange={(e) =>
                 patchConfig({ defaultLanguage: e.target.value === 'en' ? 'en' : 'bn' })
               }
-              className="mt-1 w-full rounded-lg border border-[rgba(30,23,16,0.18)] bg-white px-3 py-2 text-xs"
+              className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
             >
               <option value="bn">Bangla (বাংলা)</option>
               <option value="en">English</option>
             </select>
-            <p className="mt-1 text-[11px] text-[#635647]">
+            <p className="mt-1 text-[11px] text-slate-600">
               Preferred language for greetings and initial prompts before customer input.
             </p>
           </div>
           <div className="flex flex-col justify-center gap-2.5 pt-2">
-            <label className="flex items-start gap-2.5 text-xs text-[#1E1710]">
+            <label className="flex items-start gap-2.5 text-xs text-slate-900">
               <input
                 type="checkbox"
                 checked={draftConfig.enabled}
                 onChange={(e) => patchConfig({ enabled: e.target.checked })}
-                className="mt-0.5 h-4 w-4 accent-[#155B3B]"
+                className="mt-0.5 h-4 w-4 accent-emerald-600"
               />
               <span>
                 <strong>Enable Floating Chatbot</strong>
-                <span className="block text-[11px] text-[#635647]">
+                <span className="block text-[11px] text-slate-600">
                   Shows or hides the floating Surmi assistant across the storefront.
                 </span>
               </span>
             </label>
-            <label className="flex items-start gap-2.5 text-xs text-[#1E1710]">
+            <label className="flex items-start gap-2.5 text-xs text-slate-900">
               <input
                 type="checkbox"
                 checked={ui.showOnlineIndicator}
                 onChange={(e) => patchConfig({ showOnlineIndicator: e.target.checked })}
-                className="mt-0.5 h-4 w-4 accent-[#155B3B]"
+                className="mt-0.5 h-4 w-4 accent-emerald-600"
               />
               <span>
                 <strong>Show Green Online Indicator</strong>
-                <span className="block text-[11px] text-[#635647]">
+                <span className="block text-[11px] text-slate-600">
                   Displays the live availability dot on Surmi&apos;s circular avatar.
                 </span>
               </span>
@@ -417,10 +417,10 @@ export function AdminAssistantStudioTab({
       </section>
 
       {/* B. APPEARANCE & AVATAR */}
-      <section className="rounded-2xl border border-[rgba(30,23,16,0.12)] bg-[#FFFDF9] p-5 space-y-4">
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-sm font-semibold text-[#1E1710]">
-            <Palette className="h-4 w-4 text-[#B47B2B]" />
+          <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+            <Palette className="h-4 w-4 text-emerald-600" />
             <h3>B. Appearance, Avatar &amp; Theme</h3>
           </div>
           <button
@@ -438,7 +438,7 @@ export function AdminAssistantStudioTab({
                 showAssistantName: true,
               })
             }
-            className="inline-flex items-center gap-1 rounded-lg border border-[rgba(30,23,16,0.16)] px-2.5 py-1 text-[11px] font-medium text-[#635647] hover:bg-[#F2ECE1] hover:text-[#1E1710]"
+            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900"
           >
             <RotateCcw className="h-3 w-3" />
             Reset Theme Defaults
@@ -446,11 +446,11 @@ export function AdminAssistantStudioTab({
         </div>
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <div className="rounded-xl border border-[#E5DCCB] bg-[#FAF7F2] p-3.5">
-            <label className="block text-xs font-medium text-[#1E1710]">
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+            <label className="block text-xs font-medium text-slate-900">
               Assistant Avatar Image
             </label>
-            <p className="mt-0.5 text-[11px] text-[#635647]">
+            <p className="mt-0.5 text-[11px] text-slate-600">
               Upload a square PNG, JPG, or WebP portrait (auto-optimized to 256×256) or keep the custom Surmi portrait.
             </p>
             <div className="mt-3 flex flex-wrap items-center gap-3">
@@ -478,15 +478,15 @@ export function AdminAssistantStudioTab({
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#B47B2B]/50 bg-white px-3 py-1.5 text-xs font-medium text-[#1E1710] hover:bg-[#FFF9EE]"
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-emerald-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-900 hover:bg-emerald-50"
               >
-                <Upload className="h-3.5 w-3.5 text-[#B47B2B]" />
+                <Upload className="h-3.5 w-3.5 text-emerald-600" />
                 Upload Avatar
               </button>
               <button
                 type="button"
                 onClick={() => patchConfig({ avatarUrl: DEFAULT_SURMI_AVATAR_URL })}
-                className="min-h-[38px] rounded-lg px-2.5 py-1.5 text-[11px] font-medium text-[#635647] hover:text-[#1E1710]"
+                className="min-h-[38px] rounded-lg px-2.5 py-1.5 text-[11px] font-medium text-slate-600 hover:text-slate-900"
               >
                 Restore Surmi Portrait
               </button>
@@ -498,23 +498,23 @@ export function AdminAssistantStudioTab({
 
           <div className="space-y-3">
             <div>
-              <label className="block text-xs font-medium text-[#1E1710]">Widget Position</label>
+              <label className="block text-xs font-medium text-slate-900">Widget Position</label>
               <select
                 value={ui.widgetPosition}
                 onChange={(e) =>
                   patchConfig({ widgetPosition: e.target.value as WidgetPosition })
                 }
-                className="mt-1 w-full rounded-lg border border-[rgba(30,23,16,0.18)] bg-white px-3 py-2 text-xs"
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
               >
                 <option value="bottom-right">Bottom Right (Recommended)</option>
                 <option value="bottom-left">Bottom Left</option>
               </select>
-              <p className="mt-1 text-[11px] text-[#635647]">
+              <p className="mt-1 text-[11px] text-slate-600">
                 Chooses which bottom corner holds the compact floating assistant and chat panel.
               </p>
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#1E1710]">
+              <label className="block text-xs font-medium text-slate-900">
                 Chat Window Appearance
               </label>
               <select
@@ -524,25 +524,25 @@ export function AdminAssistantStudioTab({
                     chatWindowStyle: (e.target.value === 'crisp' ? 'crisp' : 'warm') as ChatWindowStyle,
                   })
                 }
-                className="mt-1 w-full rounded-lg border border-[rgba(30,23,16,0.18)] bg-white px-3 py-2 text-xs"
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
               >
                 <option value="warm">Warm Artisanal Soft (Recommended)</option>
                 <option value="crisp">Crisp Modern Compact</option>
               </select>
-              <p className="mt-1 text-[11px] text-[#635647]">
+              <p className="mt-1 text-[11px] text-slate-600">
                 Controls the expanded chat panel corner radius, border tone, and elevation shadow.
               </p>
             </div>
-            <label className="flex items-start gap-2.5 text-xs text-[#1E1710]">
+            <label className="flex items-start gap-2.5 text-xs text-slate-900">
               <input
                 type="checkbox"
                 checked={ui.showAssistantName}
                 onChange={(e) => patchConfig({ showAssistantName: e.target.checked })}
-                className="mt-0.5 h-4 w-4 accent-[#155B3B]"
+                className="mt-0.5 h-4 w-4 accent-emerald-600"
               />
               <span>
                 <strong>Show Assistant Name in Chat</strong>
-                <span className="block text-[11px] text-[#635647]">
+                <span className="block text-[11px] text-slate-600">
                   Shows Surmi&apos;s name in the chat header and above assistant replies.
                 </span>
               </span>
@@ -550,9 +550,9 @@ export function AdminAssistantStudioTab({
           </div>
 
           <div>
-            <label className="flex items-center justify-between text-xs font-medium text-[#1E1710]">
+            <label className="flex items-center justify-between text-xs font-medium text-slate-900">
               <span>Desktop Floating Avatar Size</span>
-              <span className="font-mono text-[#155B3B]">{ui.desktopAvatarSize}px</span>
+              <span className="font-mono text-emerald-700">{ui.desktopAvatarSize}px</span>
             </label>
             <input
               type="range"
@@ -560,17 +560,17 @@ export function AdminAssistantStudioTab({
               max={68}
               value={ui.desktopAvatarSize}
               onChange={(e) => patchConfig({ desktopAvatarSize: Number(e.target.value) })}
-              className="mt-1.5 w-full accent-[#155B3B]"
+              className="mt-1.5 w-full accent-emerald-600"
             />
-            <p className="mt-1 text-[11px] text-[#635647]">
+            <p className="mt-1 text-[11px] text-slate-600">
               Recommended 52–60px so Surmi stays noticeable without blocking storefront content.
             </p>
           </div>
 
           <div>
-            <label className="flex items-center justify-between text-xs font-medium text-[#1E1710]">
+            <label className="flex items-center justify-between text-xs font-medium text-slate-900">
               <span>Mobile Floating Avatar Size</span>
-              <span className="font-mono text-[#155B3B]">{ui.mobileAvatarSize}px</span>
+              <span className="font-mono text-emerald-700">{ui.mobileAvatarSize}px</span>
             </label>
             <input
               type="range"
@@ -578,77 +578,77 @@ export function AdminAssistantStudioTab({
               max={60}
               value={ui.mobileAvatarSize}
               onChange={(e) => patchConfig({ mobileAvatarSize: Number(e.target.value) })}
-              className="mt-1.5 w-full accent-[#155B3B]"
+              className="mt-1.5 w-full accent-emerald-600"
             />
-            <p className="mt-1 text-[11px] text-[#635647]">
+            <p className="mt-1 text-[11px] text-slate-600">
               Recommended 46–54px for comfortable thumb tapping above the mobile checkout bar.
             </p>
           </div>
 
           <div className="grid grid-cols-3 gap-3 md:col-span-2">
             <div>
-              <label className="block text-xs font-medium text-[#1E1710]">Primary Colour</label>
+              <label className="block text-xs font-medium text-slate-900">Primary Colour</label>
               <div className="mt-1 flex items-center gap-2">
                 <input
                   type="color"
                   value={ui.primaryColor}
                   onChange={(e) => patchConfig({ primaryColor: e.target.value })}
-                  className="h-9 w-11 cursor-pointer rounded border border-[rgba(30,23,16,0.18)]"
+                  className="h-9 w-11 cursor-pointer rounded border border-slate-300"
                 />
                 <input
                   type="text"
                   value={ui.primaryColor}
                   onChange={(e) => patchConfig({ primaryColor: e.target.value })}
-                  className="w-full rounded-lg border border-[rgba(30,23,16,0.18)] px-2 py-1.5 font-mono text-xs"
+                  className="w-full rounded-lg border border-slate-300 px-2 py-1.5 font-mono text-xs"
                 />
               </div>
-              <p className="mt-1 text-[10.5px] text-[#635647]">Header &amp; customer bubbles (#155B3B).</p>
+              <p className="mt-1 text-[10.5px] text-slate-600">Header &amp; customer bubbles (#155B3B).</p>
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#1E1710]">Background Colour</label>
+              <label className="block text-xs font-medium text-slate-900">Background Colour</label>
               <div className="mt-1 flex items-center gap-2">
                 <input
                   type="color"
                   value={ui.backgroundColor}
                   onChange={(e) => patchConfig({ backgroundColor: e.target.value })}
-                  className="h-9 w-11 cursor-pointer rounded border border-[rgba(30,23,16,0.18)]"
+                  className="h-9 w-11 cursor-pointer rounded border border-slate-300"
                 />
                 <input
                   type="text"
                   value={ui.backgroundColor}
                   onChange={(e) => patchConfig({ backgroundColor: e.target.value })}
-                  className="w-full rounded-lg border border-[rgba(30,23,16,0.18)] px-2 py-1.5 font-mono text-xs"
+                  className="w-full rounded-lg border border-slate-300 px-2 py-1.5 font-mono text-xs"
                 />
               </div>
-              <p className="mt-1 text-[10.5px] text-[#635647]">Warm cream chat canvas (#FAF7F2).</p>
+              <p className="mt-1 text-[10.5px] text-slate-600">Warm cream chat canvas (#FAF7F2).</p>
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#1E1710]">Accent Colour</label>
+              <label className="block text-xs font-medium text-slate-900">Accent Colour</label>
               <div className="mt-1 flex items-center gap-2">
                 <input
                   type="color"
                   value={ui.accentColor}
                   onChange={(e) => patchConfig({ accentColor: e.target.value })}
-                  className="h-9 w-11 cursor-pointer rounded border border-[rgba(30,23,16,0.18)]"
+                  className="h-9 w-11 cursor-pointer rounded border border-slate-300"
                 />
                 <input
                   type="text"
                   value={ui.accentColor}
                   onChange={(e) => patchConfig({ accentColor: e.target.value })}
-                  className="w-full rounded-lg border border-[rgba(30,23,16,0.18)] px-2 py-1.5 font-mono text-xs"
+                  className="w-full rounded-lg border border-slate-300 px-2 py-1.5 font-mono text-xs"
                 />
               </div>
-              <p className="mt-1 text-[10.5px] text-[#635647]">Send button &amp; avatar ring (#B47B2B).</p>
+              <p className="mt-1 text-[10.5px] text-slate-600">Send button &amp; avatar ring (#B47B2B).</p>
             </div>
           </div>
         </div>
       </section>
 
       {/* C. SMART GREETINGS */}
-      <section className="rounded-2xl border border-[rgba(30,23,16,0.12)] bg-[#FFFDF9] p-5 space-y-4">
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-sm font-semibold text-[#1E1710]">
-            <MessageSquareHeart className="h-4 w-4 text-[#155B3B]" />
+          <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+            <MessageSquareHeart className="h-4 w-4 text-emerald-700" />
             <h3>C. Smart Rotating Greetings</h3>
           </div>
           <button
@@ -659,7 +659,7 @@ export function AdminAssistantStudioTab({
                 greetingMessagesEn: [...DEFAULT_GREETING_MESSAGES_EN],
               })
             }
-            className="inline-flex items-center gap-1 rounded-lg border border-[rgba(30,23,16,0.16)] px-2.5 py-1 text-[11px] font-medium text-[#635647] hover:bg-[#F2ECE1]"
+            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-100"
           >
             <RotateCcw className="h-3 w-3" />
             Restore Default Greetings
@@ -668,74 +668,74 @@ export function AdminAssistantStudioTab({
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <div>
-            <label className="block text-xs font-medium text-[#1E1710]">
+            <label className="block text-xs font-medium text-slate-900">
               Initial Welcome Message (বাংলা)
             </label>
             <textarea
               rows={2}
               value={draftConfig.welcomeMessageBn}
               onChange={(e) => patchConfig({ welcomeMessageBn: e.target.value })}
-              className="mt-1 w-full rounded-lg border border-[rgba(30,23,16,0.18)] bg-white px-3 py-2 text-xs"
+              className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
             />
-            <p className="mt-1 text-[11px] text-[#635647]">
+            <p className="mt-1 text-[11px] text-slate-600">
               First message displayed inside the chat window when a Bangla customer opens Surmi.
             </p>
           </div>
           <div>
-            <label className="block text-xs font-medium text-[#1E1710]">
+            <label className="block text-xs font-medium text-slate-900">
               Initial Welcome Message (English)
             </label>
             <textarea
               rows={2}
               value={draftConfig.welcomeMessageEn}
               onChange={(e) => patchConfig({ welcomeMessageEn: e.target.value })}
-              className="mt-1 w-full rounded-lg border border-[rgba(30,23,16,0.18)] bg-white px-3 py-2 text-xs"
+              className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
             />
-            <p className="mt-1 text-[11px] text-[#635647]">
+            <p className="mt-1 text-[11px] text-slate-600">
               First message displayed inside the chat window when an English customer opens Surmi.
             </p>
           </div>
         </div>
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-          <label className="flex items-start gap-2.5 text-xs text-[#1E1710]">
+          <label className="flex items-start gap-2.5 text-xs text-slate-900">
             <input
               type="checkbox"
               checked={ui.greetingEnabled}
               onChange={(e) => patchConfig({ greetingEnabled: e.target.checked })}
-              className="mt-0.5 h-4 w-4 accent-[#155B3B]"
+              className="mt-0.5 h-4 w-4 accent-emerald-600"
             />
             <span>
               <strong>Enable Speech Bubble Greetings</strong>
-              <span className="block text-[11px] text-[#635647]">
+              <span className="block text-[11px] text-slate-600">
                 Shows one compact welcoming message beside Surmi before chat opens.
               </span>
             </span>
           </label>
-          <label className="flex items-start gap-2.5 text-xs text-[#1E1710]">
+          <label className="flex items-start gap-2.5 text-xs text-slate-900">
             <input
               type="checkbox"
               checked={ui.greetingRotation}
               onChange={(e) => patchConfig({ greetingRotation: e.target.checked })}
-              className="mt-0.5 h-4 w-4 accent-[#155B3B]"
+              className="mt-0.5 h-4 w-4 accent-emerald-600"
             />
             <span>
               <strong>Rotate Greeting Messages</strong>
-              <span className="block text-[11px] text-[#635647]">
+              <span className="block text-[11px] text-slate-600">
                 Cycles naturally through the messages below without repeating immediately.
               </span>
             </span>
           </label>
-          <label className="flex items-start gap-2.5 text-xs text-[#1E1710]">
+          <label className="flex items-start gap-2.5 text-xs text-slate-900">
             <input
               type="checkbox"
               checked={ui.greetingRememberDismissal}
               onChange={(e) => patchConfig({ greetingRememberDismissal: e.target.checked })}
-              className="mt-0.5 h-4 w-4 accent-[#155B3B]"
+              className="mt-0.5 h-4 w-4 accent-emerald-600"
             />
             <span>
               <strong>Remember Dismissal in Session</strong>
-              <span className="block text-[11px] text-[#635647]">
+              <span className="block text-[11px] text-slate-600">
                 Keeps speech bubbles hidden for the rest of the visit once closed by the shopper.
               </span>
             </span>
@@ -744,7 +744,7 @@ export function AdminAssistantStudioTab({
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
-            <label className="block text-xs font-medium text-[#1E1710]">
+            <label className="block text-xs font-medium text-slate-900">
               Initial Greeting Delay (seconds)
             </label>
             <input
@@ -753,14 +753,14 @@ export function AdminAssistantStudioTab({
               max={30}
               value={ui.greetingDelaySec}
               onChange={(e) => patchConfig({ greetingDelaySec: Number(e.target.value) })}
-              className="mt-1 w-full rounded-lg border border-[rgba(30,23,16,0.18)] bg-white px-3 py-2 text-xs"
+              className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
             />
-            <p className="mt-1 text-[11px] text-[#635647]">
+            <p className="mt-1 text-[11px] text-slate-600">
               Wait time after page load before showing the first greeting (default: 2s).
             </p>
           </div>
           <div>
-            <label className="block text-xs font-medium text-[#1E1710]">
+            <label className="block text-xs font-medium text-slate-900">
               Rotation Interval (seconds)
             </label>
             <input
@@ -769,23 +769,23 @@ export function AdminAssistantStudioTab({
               max={90}
               value={ui.greetingIntervalSec}
               onChange={(e) => patchConfig({ greetingIntervalSec: Number(e.target.value) })}
-              className="mt-1 w-full rounded-lg border border-[rgba(30,23,16,0.18)] bg-white px-3 py-2 text-xs"
+              className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
             />
-            <p className="mt-1 text-[11px] text-[#635647]">
+            <p className="mt-1 text-[11px] text-slate-600">
               Time between rotating messages while chat remains closed (default: 10s).
             </p>
           </div>
         </div>
 
         <div className="space-y-2">
-          <p className="text-xs font-medium text-[#1E1710]">
+          <p className="text-xs font-medium text-slate-900">
             Rotating Greeting Messages ({ui.greetingMessagesBn.length})
           </p>
           <div className="space-y-2">
             {ui.greetingMessagesBn.map((msgBn, idx) => (
               <div
                 key={`greet_${idx}`}
-                className="grid grid-cols-1 gap-2 rounded-xl border border-[#E5DCCB] bg-[#FAF7F2]/60 p-2.5 sm:grid-cols-[1fr_1fr_auto]"
+                className="grid grid-cols-1 gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-2.5 sm:grid-cols-[1fr_1fr_auto]"
               >
                 <input
                   type="text"
@@ -796,7 +796,7 @@ export function AdminAssistantStudioTab({
                     patchConfig({ greetingMessagesBn: next });
                   }}
                   placeholder="বাংলা শুভেচ্ছা বার্তা"
-                  className="rounded-lg border border-[rgba(30,23,16,0.15)] bg-white px-2.5 py-1.5 text-xs"
+                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
                 />
                 <input
                   type="text"
@@ -807,7 +807,7 @@ export function AdminAssistantStudioTab({
                     patchConfig({ greetingMessagesEn: next });
                   }}
                   placeholder="English greeting message"
-                  className="rounded-lg border border-[rgba(30,23,16,0.15)] bg-white px-2.5 py-1.5 text-xs"
+                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
                 />
                 <button
                   type="button"
@@ -828,19 +828,19 @@ export function AdminAssistantStudioTab({
               value={newGreetingBn}
               onChange={(e) => setNewGreetingBn(e.target.value)}
               placeholder="নতুন বাংলা শুভেচ্ছা যোগ করুন..."
-              className="rounded-lg border border-[rgba(30,23,16,0.18)] bg-white px-3 py-2 text-xs"
+              className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
             />
             <input
               type="text"
               value={newGreetingEn}
               onChange={(e) => setNewGreetingEn(e.target.value)}
               placeholder="Add English greeting..."
-              className="rounded-lg border border-[rgba(30,23,16,0.18)] bg-white px-3 py-2 text-xs"
+              className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
             />
             <button
               type="button"
               onClick={handleAddGreeting}
-              className="inline-flex min-h-[38px] items-center justify-center gap-1 rounded-lg bg-[#155B3B] px-3.5 py-2 text-xs font-medium text-white hover:opacity-95"
+              className="inline-flex min-h-[38px] items-center justify-center gap-1 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-medium text-white hover:opacity-95"
             >
               <Plus className="h-3.5 w-3.5" />
               Add
@@ -850,38 +850,38 @@ export function AdminAssistantStudioTab({
       </section>
 
       {/* D. ANIMATION SETTINGS */}
-      <section className="rounded-2xl border border-[rgba(30,23,16,0.12)] bg-[#FFFDF9] p-5 space-y-4">
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-sm font-semibold text-[#1E1710]">
-            <Sparkles className="h-4 w-4 text-[#B47B2B]" />
+          <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+            <Sparkles className="h-4 w-4 text-emerald-600" />
             <h3>D. Animation Controls</h3>
           </div>
           <button
             type="button"
             onClick={() => patchConfig({ animations: { ...DEFAULT_ASSISTANT_ANIMATIONS } })}
-            className="text-[11px] font-medium text-[#635647] hover:text-[#1E1710]"
+            className="text-[11px] font-medium text-slate-600 hover:text-slate-900"
           >
             Reset Animations
           </button>
         </div>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <label className="flex items-start gap-2.5 rounded-xl border border-[#E5DCCB] bg-[#FAF7F2] p-3 text-xs text-[#1E1710]">
+          <label className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-900">
             <input
               type="checkbox"
               checked={ui.animations.enabled}
               onChange={(e) => patchAnimations({ enabled: e.target.checked })}
-              className="mt-0.5 h-4 w-4 accent-[#155B3B]"
+              className="mt-0.5 h-4 w-4 accent-emerald-600"
             />
             <span>
               <strong>Master Animations Switch</strong>
-              <span className="block text-[11px] text-[#635647]">
+              <span className="block text-[11px] text-slate-600">
                 Enables lightweight CSS motion (automatically paused for prefers-reduced-motion users).
               </span>
             </span>
           </label>
-          <div className="rounded-xl border border-[#E5DCCB] bg-[#FAF7F2] p-3">
-            <label className="block text-xs font-medium text-[#1E1710]">Animation Intensity</label>
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+            <label className="block text-xs font-medium text-slate-900">Animation Intensity</label>
             <select
               value={ui.animations.intensity}
               onChange={(e) =>
@@ -889,12 +889,12 @@ export function AdminAssistantStudioTab({
                   intensity: e.target.value === 'normal' ? 'normal' : 'subtle',
                 })
               }
-              className="mt-1 w-full rounded-lg border border-[rgba(30,23,16,0.16)] bg-white px-2.5 py-1.5 text-xs"
+              className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
             >
               <option value="subtle">Subtle &amp; Calm (Recommended)</option>
               <option value="normal">Normal Expressive</option>
             </select>
-            <p className="mt-1 text-[10.5px] text-[#635647]">
+            <p className="mt-1 text-[10.5px] text-slate-600">
               Adjusts floating amplitude without distracting shoppers.
             </p>
           </div>
@@ -904,8 +904,8 @@ export function AdminAssistantStudioTab({
           {ANIMATION_TOGGLES.map((item) => (
             <label
               key={item.key}
-              className={`flex items-start gap-2.5 rounded-xl border border-[rgba(30,23,16,0.1)] p-3 text-xs ${
-                ui.animations.enabled ? 'bg-white text-[#1E1710]' : 'bg-[#FAF7F2] opacity-55'
+              className={`flex items-start gap-2.5 rounded-xl border border-slate-200 p-3 text-xs ${
+                ui.animations.enabled ? 'bg-white text-slate-900' : 'bg-slate-50 opacity-55'
               }`}
             >
               <input
@@ -913,11 +913,11 @@ export function AdminAssistantStudioTab({
                 disabled={!ui.animations.enabled}
                 checked={ui.animations[item.key]}
                 onChange={(e) => patchAnimations({ [item.key]: e.target.checked })}
-                className="mt-0.5 h-4 w-4 accent-[#155B3B]"
+                className="mt-0.5 h-4 w-4 accent-emerald-600"
               />
               <span>
                 <strong>{item.label}</strong>
-                <span className="block text-[11px] text-[#635647]">{item.desc}</span>
+                <span className="block text-[11px] text-slate-600">{item.desc}</span>
               </span>
             </label>
           ))}
@@ -925,21 +925,21 @@ export function AdminAssistantStudioTab({
       </section>
 
       {/* E. SUGGESTED QUESTIONS */}
-      <section className="rounded-2xl border border-[rgba(30,23,16,0.12)] bg-[#FFFDF9] p-5 space-y-4">
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="text-sm font-semibold text-[#1E1710]">E. Smart Suggested Questions</h3>
-            <p className="text-[11px] text-[#635647]">
+            <h3 className="text-sm font-semibold text-slate-900">E. Smart Suggested Questions</h3>
+            <p className="text-[11px] text-slate-600">
               Shown compactly when a customer opens a fresh chat. Reorder, toggle, edit, or add questions.
             </p>
           </div>
           <div className="flex items-center gap-3">
-            <label className="inline-flex items-center gap-2 text-xs font-medium text-[#1E1710]">
+            <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-900">
               <input
                 type="checkbox"
                 checked={ui.suggestedQuestionsEnabled}
                 onChange={(e) => patchConfig({ suggestedQuestionsEnabled: e.target.checked })}
-                className="h-4 w-4 accent-[#155B3B]"
+                className="h-4 w-4 accent-emerald-600"
               />
               Show Suggestions
             </label>
@@ -948,7 +948,7 @@ export function AdminAssistantStudioTab({
               onClick={() =>
                 updateSuggestedQuestions(DEFAULT_SUGGESTED_QUESTIONS.map((q) => ({ ...q })))
               }
-              className="rounded-lg border border-[rgba(30,23,16,0.16)] px-2.5 py-1 text-[11px] text-[#635647] hover:bg-[#F2ECE1]"
+              className="rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] text-slate-600 hover:bg-slate-100"
             >
               Restore Defaults
             </button>
@@ -959,7 +959,7 @@ export function AdminAssistantStudioTab({
           {ui.suggestedQuestions.map((item, idx) => (
             <div
               key={item.id}
-              className="grid grid-cols-1 items-center gap-2 rounded-xl border border-[#E5DCCB] bg-[#FAF7F2]/60 p-2.5 md:grid-cols-[auto_1fr_1fr_auto]"
+              className="grid grid-cols-1 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-2.5 md:grid-cols-[auto_1fr_1fr_auto]"
             >
               <input
                 type="checkbox"
@@ -971,7 +971,7 @@ export function AdminAssistantStudioTab({
                   );
                   updateSuggestedQuestions(next);
                 }}
-                className="h-4 w-4 accent-[#155B3B]"
+                className="h-4 w-4 accent-emerald-600"
               />
               <input
                 type="text"
@@ -983,7 +983,7 @@ export function AdminAssistantStudioTab({
                   updateSuggestedQuestions(next);
                 }}
                 placeholder="বাংলা প্রশ্ন"
-                className="rounded-lg border border-[rgba(30,23,16,0.15)] bg-white px-2.5 py-1.5 text-xs"
+                className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
               />
               <input
                 type="text"
@@ -995,7 +995,7 @@ export function AdminAssistantStudioTab({
                   updateSuggestedQuestions(next);
                 }}
                 placeholder="English question"
-                className="rounded-lg border border-[rgba(30,23,16,0.15)] bg-white px-2.5 py-1.5 text-xs"
+                className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
               />
               <div className="flex items-center gap-1">
                 <button
@@ -1003,7 +1003,7 @@ export function AdminAssistantStudioTab({
                   disabled={idx === 0}
                   onClick={() => handleMoveQuestion(idx, -1)}
                   aria-label="Move question up"
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[rgba(30,23,16,0.14)] bg-white text-[#635647] hover:text-[#1E1710] disabled:opacity-35"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-slate-900 disabled:opacity-35"
                 >
                   <ArrowUp className="h-3.5 w-3.5" />
                 </button>
@@ -1012,7 +1012,7 @@ export function AdminAssistantStudioTab({
                   disabled={idx === ui.suggestedQuestions.length - 1}
                   onClick={() => handleMoveQuestion(idx, 1)}
                   aria-label="Move question down"
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[rgba(30,23,16,0.14)] bg-white text-[#635647] hover:text-[#1E1710] disabled:opacity-35"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-slate-900 disabled:opacity-35"
                 >
                   <ArrowDown className="h-3.5 w-3.5" />
                 </button>
@@ -1038,19 +1038,19 @@ export function AdminAssistantStudioTab({
             value={newQuestionBn}
             onChange={(e) => setNewQuestionBn(e.target.value)}
             placeholder="নতুন বাংলা সাজেশন প্রশ্ন..."
-            className="rounded-lg border border-[rgba(30,23,16,0.18)] bg-white px-3 py-2 text-xs"
+            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
           />
           <input
             type="text"
             value={newQuestionEn}
             onChange={(e) => setNewQuestionEn(e.target.value)}
             placeholder="New English suggested question..."
-            className="rounded-lg border border-[rgba(30,23,16,0.18)] bg-white px-3 py-2 text-xs"
+            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
           />
           <button
             type="button"
             onClick={handleAddSuggestedQuestion}
-            className="inline-flex min-h-[38px] items-center justify-center gap-1 rounded-lg bg-[#155B3B] px-3.5 py-2 text-xs font-medium text-white hover:opacity-95"
+            className="inline-flex min-h-[38px] items-center justify-center gap-1 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-medium text-white hover:opacity-95"
           >
             <Plus className="h-3.5 w-3.5" />
             Add Question
@@ -1059,20 +1059,20 @@ export function AdminAssistantStudioTab({
       </section>
 
       {/* F. INTELLIGENT AI BEHAVIOURS */}
-      <section className="rounded-2xl border border-[rgba(30,23,16,0.12)] bg-[#FFFDF9] p-5 space-y-4">
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="text-sm font-semibold text-[#1E1710]">
+            <h3 className="text-sm font-semibold text-slate-900">
               F. Intelligent AI Behaviour Modes
             </h3>
-            <p className="text-[11px] text-[#635647]">
+            <p className="text-[11px] text-slate-600">
               Controls how Surmi adapts her tone and guidance across different customer intents while always enforcing verified Desi Ghee rules.
             </p>
           </div>
           <button
             type="button"
             onClick={() => patchConfig({ behaviours: { ...DEFAULT_ASSISTANT_BEHAVIOURS } })}
-            className="text-[11px] font-medium text-[#635647] hover:text-[#1E1710]"
+            className="text-[11px] font-medium text-slate-600 hover:text-slate-900"
           >
             Enable All Modes
           </button>
@@ -1082,17 +1082,17 @@ export function AdminAssistantStudioTab({
           {BEHAVIOUR_META.map((item) => (
             <label
               key={item.key}
-              className="flex items-start gap-2.5 rounded-xl border border-[rgba(30,23,16,0.1)] bg-white p-3 text-xs text-[#1E1710]"
+              className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-white p-3 text-xs text-slate-900"
             >
               <input
                 type="checkbox"
                 checked={behaviours[item.key]}
                 onChange={(e) => patchBehaviours({ [item.key]: e.target.checked })}
-                className="mt-0.5 h-4 w-4 accent-[#155B3B]"
+                className="mt-0.5 h-4 w-4 accent-emerald-600"
               />
               <span>
                 <strong>{item.label}</strong>
-                <span className="block text-[11px] text-[#635647]">{item.desc}</span>
+                <span className="block text-[11px] text-slate-600">{item.desc}</span>
               </span>
             </label>
           ))}
@@ -1100,36 +1100,36 @@ export function AdminAssistantStudioTab({
       </section>
 
       {/* G. NOTIFICATIONS */}
-      <section className="rounded-2xl border border-[rgba(30,23,16,0.12)] bg-[#FFFDF9] p-5 space-y-4">
-        <div className="flex items-center gap-2 text-sm font-semibold text-[#1E1710]">
-          <Bell className="h-4 w-4 text-[#B47B2B]" />
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
+        <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+          <Bell className="h-4 w-4 text-emerald-600" />
           <h3>G. Notification Preferences</h3>
         </div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <label className="flex items-start gap-2.5 rounded-xl border border-[rgba(30,23,16,0.1)] bg-white p-3 text-xs text-[#1E1710]">
+          <label className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-white p-3 text-xs text-slate-900">
             <input
               type="checkbox"
               checked={ui.notificationSoundEnabled}
               onChange={(e) => patchConfig({ notificationSoundEnabled: e.target.checked })}
-              className="mt-0.5 h-4 w-4 accent-[#155B3B]"
+              className="mt-0.5 h-4 w-4 accent-emerald-600"
             />
             <span>
               <strong>Soft Reply Chime Sound</strong>
-              <span className="block text-[11px] text-[#635647]">
+              <span className="block text-[11px] text-slate-600">
                 Plays a gentle soft tone when Surmi finishes a reply (off by default to keep browsing quiet).
               </span>
             </span>
           </label>
-          <label className="flex items-start gap-2.5 rounded-xl border border-[rgba(30,23,16,0.1)] bg-white p-3 text-xs text-[#1E1710]">
+          <label className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-white p-3 text-xs text-slate-900">
             <input
               type="checkbox"
               checked={ui.notificationBadgeEnabled}
               onChange={(e) => patchConfig({ notificationBadgeEnabled: e.target.checked })}
-              className="mt-0.5 h-4 w-4 accent-[#155B3B]"
+              className="mt-0.5 h-4 w-4 accent-emerald-600"
             />
             <span>
               <strong>Minimized Unread Indicator</strong>
-              <span className="block text-[11px] text-[#635647]">
+              <span className="block text-[11px] text-slate-600">
                 Shows a small subtle gold dot on the floating avatar if a reply arrives while chat is minimized.
               </span>
             </span>

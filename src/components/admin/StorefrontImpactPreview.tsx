@@ -137,15 +137,15 @@ export function StorefrontImpactPreview({
   const weights: WeightKey[] = ['500g', '1kg'];
 
   return (
-    <div className="rounded-2xl border border-[rgba(30,23,16,0.14)] bg-[#FAF7F2] p-4 sm:p-5 md:col-span-3">
+    <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:p-5 md:col-span-3">
       {/* Preview Header */}
-      <div className="flex flex-col gap-2 border-b border-[rgba(30,23,16,0.10)] pb-3.5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-2 border-b border-slate-200 pb-3.5 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#8A5A17]">
+          <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-emerald-700">
             <Eye className="h-3.5 w-3.5" />
             <span>Live Frontend Impact Preview</span>
           </p>
-          <p className="mt-0.5 text-xs text-[#635647]">
+          <p className="mt-0.5 text-xs text-slate-600">
             Shows exactly how your edits will appear on the live customer storefront once saved.
           </p>
         </div>
@@ -153,7 +153,7 @@ export function StorefrontImpactPreview({
         <div className="flex flex-wrap items-center gap-2">
           <span
             className={`font-mono text-xs font-semibold ${
-              diffs.length > 0 ? 'text-[#8A5A17]' : 'text-[#635647]'
+              diffs.length > 0 ? 'text-emerald-700' : 'text-slate-600'
             }`}
           >
             {diffs.length > 0 ? `${diffs.length} unsaved change(s)` : 'In sync with live store'}
@@ -163,7 +163,7 @@ export function StorefrontImpactPreview({
               <button
                 type="button"
                 onClick={() => setConfirmingDiscard(true)}
-                className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-[rgba(30,23,16,0.16)] bg-[#FFFDF9] px-2.5 py-1 text-[11px] font-medium text-[#1E1710] hover:bg-[#F2ECE1]"
+                className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-900 hover:bg-slate-100"
               >
                 <RotateCcw className="h-3 w-3" />
                 <span>Discard Draft</span>
@@ -177,7 +177,7 @@ export function StorefrontImpactPreview({
                     onResetDraft();
                     setConfirmingDiscard(false);
                   }}
-                  className="rounded bg-[#1E1710] px-2 py-0.5 font-medium text-[#FAF7F2]"
+                  className="rounded bg-emerald-600 px-2 py-0.5 font-medium text-white"
                 >
                   Confirm
                 </button>
@@ -195,23 +195,23 @@ export function StorefrontImpactPreview({
 
       {/* Before → After Diff Table (shown when there are unsaved changes) */}
       {diffs.length > 0 && (
-        <div className="mt-4 rounded-xl border border-amber-200 bg-[#FFFDF9] p-3.5">
-          <p className="text-xs font-semibold text-[#1E1710]">
+        <div className="mt-4 rounded-xl border border-amber-200 bg-white p-3.5">
+          <p className="text-xs font-semibold text-slate-900">
             Pending Changes (Before → After) · Goes live immediately on Save
           </p>
-          <div className="mt-2.5 divide-y divide-[rgba(30,23,16,0.08)] text-xs">
+          <div className="mt-2.5 divide-y divide-slate-200 text-xs">
             {diffs.map((d) => (
               <div
                 key={d.label}
                 className="flex flex-col gap-1 py-2 sm:flex-row sm:items-center sm:justify-between"
               >
                 <div>
-                  <span className="font-medium text-[#1E1710]">{d.label}</span>
-                  <span className="ml-2 text-[11px] text-[#635647]">· {d.section}</span>
+                  <span className="font-medium text-slate-900">{d.label}</span>
+                  <span className="ml-2 text-[11px] text-slate-600">· {d.section}</span>
                 </div>
                 <div className="flex items-center gap-2 font-mono text-[11px] tabular-nums">
-                  <span className="text-[#635647] line-through">{d.before}</span>
-                  <ArrowRight className="h-3 w-3 text-[#8A5A17]" />
+                  <span className="text-slate-600 line-through">{d.before}</span>
+                  <ArrowRight className="h-3 w-3 text-emerald-700" />
                   <span className="font-semibold text-emerald-800">{d.after}</span>
                 </div>
               </div>
@@ -223,10 +223,10 @@ export function StorefrontImpactPreview({
       {/* Miniature Storefront Preview Grid */}
       <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-3">
         {/* 1. Ordering Readiness & Product Jar Cards */}
-        <div className="rounded-xl border border-[rgba(30,23,16,0.12)] bg-[#FFFDF9] p-4">
+        <div className="rounded-xl border border-slate-200 bg-white p-4">
           <div className="flex items-center justify-between gap-2">
-            <p className="flex items-center gap-1.5 text-xs font-semibold text-[#1E1710]">
-              <ShoppingBag className="h-3.5 w-3.5 text-[#8A5A17]" />
+            <p className="flex items-center gap-1.5 text-xs font-semibold text-slate-900">
+              <ShoppingBag className="h-3.5 w-3.5 text-emerald-700" />
               <span>Storefront Pricing &amp; Stock</span>
             </p>
             <span
@@ -251,10 +251,10 @@ export function StorefrontImpactPreview({
               return (
                 <div
                   key={w}
-                  className="rounded-lg border border-[rgba(30,23,16,0.10)] bg-[#FAF7F2] p-2.5 text-center"
+                  className="rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-center"
                 >
-                  <p className="font-mono text-[11px] font-semibold text-[#1E1710]">{w}</p>
-                  <p className="font-mono mt-1 text-xs font-semibold tabular-nums text-[#8A5A17]">
+                  <p className="font-mono text-[11px] font-semibold text-slate-900">{w}</p>
+                  <p className="font-mono mt-1 text-xs font-semibold tabular-nums text-emerald-700">
                     {price ? formatBdt(price) : 'Unset'}
                   </p>
                   <p
@@ -278,29 +278,29 @@ export function StorefrontImpactPreview({
         </div>
 
         {/* 2. Announcement Bar & Checkout Payment Methods */}
-        <div className="rounded-xl border border-[rgba(30,23,16,0.12)] bg-[#FFFDF9] p-4 space-y-3">
+        <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
           <div>
-            <p className="flex items-center gap-1.5 text-xs font-semibold text-[#1E1710]">
-              <Truck className="h-3.5 w-3.5 text-[#8A5A17]" />
+            <p className="flex items-center gap-1.5 text-xs font-semibold text-slate-900">
+              <Truck className="h-3.5 w-3.5 text-emerald-700" />
               <span>Announcement Bar &amp; Delivery</span>
             </p>
-            <div className="mt-2 rounded-lg bg-[#1E1710] px-3 py-2 text-[11px] text-[#FAF7F2]">
+            <div className="mt-2 rounded-lg bg-emerald-600 px-3 py-2 text-[11px] text-white">
               {previewSettings.freeDeliveryThreshold > 0
                 ? `Free delivery on orders above ${formatBdt(previewSettings.freeDeliveryThreshold)}`
                 : 'Free delivery banner hidden (threshold is 0)'}
             </div>
-            <p className="mt-1.5 font-mono text-[11px] tabular-nums text-[#635647]">
+            <p className="mt-1.5 font-mono text-[11px] tabular-nums text-slate-600">
               Dhaka: {dhakaFee !== null ? formatBdt(dhakaFee) : 'Unset'} · Nationwide:{' '}
               {outsideFee !== null ? formatBdt(outsideFee) : 'Unset'}
             </p>
           </div>
 
-          <div className="border-t border-[rgba(30,23,16,0.08)] pt-2.5">
-            <p className="flex items-center gap-1.5 text-xs font-semibold text-[#1E1710]">
-              <Wallet className="h-3.5 w-3.5 text-[#8A5A17]" />
+          <div className="border-t border-slate-200 pt-2.5">
+            <p className="flex items-center gap-1.5 text-xs font-semibold text-slate-900">
+              <Wallet className="h-3.5 w-3.5 text-emerald-700" />
               <span>Checkout Payment Options Shown</span>
             </p>
-            <p className="mt-1 text-[11px] text-[#635647]">
+            <p className="mt-1 text-[11px] text-slate-600">
               {[
                 'Cash on Delivery (COD)',
                 hasBkash ? 'bKash' : null,
@@ -318,33 +318,33 @@ export function StorefrontImpactPreview({
         </div>
 
         {/* 3. Public Contact, WhatsApp & Provenance Visibility */}
-        <div className="rounded-xl border border-[rgba(30,23,16,0.12)] bg-[#FFFDF9] p-4">
-          <p className="flex items-center gap-1.5 text-xs font-semibold text-[#1E1710]">
-            <Phone className="h-3.5 w-3.5 text-[#8A5A17]" />
+        <div className="rounded-xl border border-slate-200 bg-white p-4">
+          <p className="flex items-center gap-1.5 text-xs font-semibold text-slate-900">
+            <Phone className="h-3.5 w-3.5 text-emerald-700" />
             <span>Footer &amp; Support Contact Visibility</span>
           </p>
           <dl className="mt-2.5 space-y-1.5 text-[11px]">
             <div className="flex justify-between gap-2">
-              <dt className="text-[#635647]">WhatsApp Button</dt>
-              <dd className={`font-mono ${hasWhatsapp ? 'text-emerald-800' : 'text-[#635647]'}`}>
+              <dt className="text-slate-600">WhatsApp Button</dt>
+              <dd className={`font-mono ${hasWhatsapp ? 'text-emerald-800' : 'text-slate-600'}`}>
                 {hasWhatsapp ? previewSettings.whatsappNumber : 'Hidden (unset)'}
               </dd>
             </div>
             <div className="flex justify-between gap-2">
-              <dt className="text-[#635647]">Support Phone</dt>
-              <dd className={`font-mono ${hasSupportPhone ? 'text-emerald-800' : 'text-[#635647]'}`}>
+              <dt className="text-slate-600">Support Phone</dt>
+              <dd className={`font-mono ${hasSupportPhone ? 'text-emerald-800' : 'text-slate-600'}`}>
                 {hasSupportPhone ? previewSettings.supportPhone : 'Hidden (unset)'}
               </dd>
             </div>
             <div className="flex justify-between gap-2">
-              <dt className="text-[#635647]">Support Email</dt>
-              <dd className={`truncate font-mono ${hasSupportEmail ? 'text-emerald-800' : 'text-[#635647]'}`}>
+              <dt className="text-slate-600">Support Email</dt>
+              <dd className={`truncate font-mono ${hasSupportEmail ? 'text-emerald-800' : 'text-slate-600'}`}>
                 {hasSupportEmail ? previewSettings.supportEmail : 'Hidden (unset)'}
               </dd>
             </div>
             <div className="flex justify-between gap-2">
-              <dt className="text-[#635647]">Active Batch</dt>
-              <dd className="font-mono text-[#1E1710]">
+              <dt className="text-slate-600">Active Batch</dt>
+              <dd className="font-mono text-slate-900">
                 {previewSettings.activeBatchCode || 'Unset'}
               </dd>
             </div>

@@ -105,24 +105,40 @@ export async function fetchAdminAuthStatus(): Promise<AdminAuthStatusResponse> {
   };
 }
 
-export async function verifyAdminSessionWithServer(
+export async function verifyAdminSessionWithPermissions(
   user: AdminSessionUser | null
-): Promise<boolean> {
-  if (!user) return false;
+): Promise<{ ok: boolean; permissions: Permission[] | null }> {
+  if (!user) return { ok: false, permissions: null };
   try {
     const token = await user.getIdToken();
-    if (!token) return false;
+    if (!token) return { ok: false, permissions: null };
     const res = await fetch('/api/admin/me', {
       method: 'GET',
       headers: { Authorization: `Bearer ${token}` },
       cache: 'no-store',
     });
-    if (!res.ok) return false;
-    const data = (await res.json().catch(() => ({}))) as { ok?: boolean };
-    return data.ok === true;
+    if (!res.ok) return { ok: false, permissions: null };
+    const data = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
+      permissions?: Permission[];
+    };
+    if (data.ok !== true) return { ok: false, permissions: null };
+    const permissions = Array.isArray(data.permissions)
+      ? data.permissions
+      : user.permissions.length > 0
+        ? user.permissions
+        : null;
+    return { ok: true, permissions };
   } catch {
-    return false;
+    return { ok: false, permissions: null };
   }
+}
+
+export async function verifyAdminSessionWithServer(
+  user: AdminSessionUser | null
+): Promise<boolean> {
+  const result = await verifyAdminSessionWithPermissions(user);
+  return result.ok;
 }
 
 export async function setupFirstOwnerAccount(input: {

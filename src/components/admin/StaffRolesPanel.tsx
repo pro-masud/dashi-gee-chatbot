@@ -210,7 +210,7 @@ export function StaffRolesPanel({ getIdToken }: { getIdToken: () => Promise<stri
         >
           <form onSubmit={add} className="space-y-4">
             <label className="block">
-              <span className="block text-xs font-medium text-[#3F3328]">Full Name</span>
+              <span className="block text-xs font-medium text-slate-700">Full Name</span>
               <input
                 type="text"
                 required
@@ -218,11 +218,11 @@ export function StaffRolesPanel({ getIdToken }: { getIdToken: () => Promise<stri
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="e.g. Rahim Uddin"
-                className="mt-1 w-full rounded-lg border border-[rgba(30,23,16,0.16)] bg-white px-3 py-2 text-base sm:text-sm"
+                className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-base sm:text-sm"
               />
             </label>
             <label className="block">
-              <span className="block text-xs font-medium text-[#3F3328]">Login Email</span>
+              <span className="block text-xs font-medium text-slate-700">Login Email</span>
               <input
                 type="email"
                 required
@@ -230,11 +230,11 @@ export function StaffRolesPanel({ getIdToken }: { getIdToken: () => Promise<stri
                 onChange={(e) => setEmail(e.target.value)}
                 autoComplete="off"
                 placeholder="$1@desighee.com"
-                className="mt-1 w-full rounded-lg border border-[rgba(30,23,16,0.16)] bg-white px-3 py-2 text-base sm:text-sm"
+                className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-base sm:text-sm"
               />
             </label>
             <label className="block">
-              <span className="block text-xs font-medium text-[#3F3328]">
+              <span className="block text-xs font-medium text-slate-700">
                 Initial Password (min 8 characters)
               </span>
               <input
@@ -245,15 +245,15 @@ export function StaffRolesPanel({ getIdToken }: { getIdToken: () => Promise<stri
                 onChange={(e) => setPassword(e.target.value)}
                 autoComplete="new-password"
                 placeholder="At least 8 characters"
-                className="mt-1 w-full rounded-lg border border-[rgba(30,23,16,0.16)] bg-white px-3 py-2 text-base sm:text-sm"
+                className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-base sm:text-sm"
               />
             </label>
             <label className="block">
-              <span className="block text-xs font-medium text-[#3F3328]">Role</span>
+              <span className="block text-xs font-medium text-slate-700">Role</span>
               <select
                 value={role}
                 onChange={(e) => setRole(e.target.value as Role)}
-                className="mt-1 w-full rounded-lg border border-[rgba(30,23,16,0.16)] bg-white px-3 py-2 text-base sm:text-sm"
+                className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-base sm:text-sm"
               >
                 {ROLES.map((r) => (
                   <option key={r} value={r}>
@@ -261,20 +261,20 @@ export function StaffRolesPanel({ getIdToken }: { getIdToken: () => Promise<stri
                   </option>
                 ))}
               </select>
-              <span className="mt-1 block text-[11px] text-[#635647]">
+              <span className="mt-1 block text-[11px] text-slate-600">
                 {ROLE_LABELS[role].description}
               </span>
             </label>
             <div className="flex flex-col gap-2">
               {msg && (
-                <span role="status" className="text-xs font-medium text-[#8A5A17]">
+                <span role="status" className="text-xs font-medium text-emerald-700">
                   {msg}
                 </span>
               )}
               <button
                 type="submit"
                 disabled={saving || !email || !name || password.length < 8}
-                className="inline-flex min-h-[40px] w-full items-center justify-center gap-2 rounded-lg bg-[#B47B2B] px-5 text-sm font-medium text-white hover:bg-[#96621B] disabled:opacity-50"
+                className="inline-flex min-h-[40px] w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 px-5 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
               >
                 {saving ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -294,7 +294,7 @@ export function StaffRolesPanel({ getIdToken }: { getIdToken: () => Promise<stri
           bodyClassName="p-0"
         >
           {loading && staff.length === 0 ? (
-            <div className="flex items-center gap-2 p-5 text-sm text-[#635647]">
+            <div className="flex items-center gap-2 p-5 text-sm text-slate-600">
               <Loader2 className="h-4 w-4 animate-spin" /> Loading…
             </div>
           ) : staff.length === 0 ? (
@@ -305,23 +305,23 @@ export function StaffRolesPanel({ getIdToken }: { getIdToken: () => Promise<stri
               />
             </div>
           ) : (
-            <ul className="divide-y divide-[rgba(30,23,16,0.06)]">
+            <ul className="divide-y divide-slate-100">
               {staff.map((s) => {
                 const isSelf = s.uid === currentUid;
                 return (
                   <li key={s.uid} className="space-y-3 px-5 py-4">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold text-[#1E1710]">
+                        <p className="truncate text-sm font-semibold text-slate-900">
                           {s.name}{' '}
                           {isSelf && (
-                            <span className="ml-1 rounded bg-[#F2ECE1] px-1.5 py-0.5 text-[10px] font-medium text-[#8A5A17]">
+                            <span className="ml-1 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700">
                               You
                             </span>
                           )}
                         </p>
-                        <p className="truncate text-xs text-[#635647]">{s.email}</p>
-                        <p className="text-[11px] text-[#8B7E6F]">
+                        <p className="truncate text-xs text-slate-600">{s.email}</p>
+                        <p className="text-[11px] text-slate-500">
                           Added by {s.createdByEmail || 'setup'}
                         </p>
                       </div>
@@ -335,7 +335,7 @@ export function StaffRolesPanel({ getIdToken }: { getIdToken: () => Promise<stri
                           disabled={isSelf}
                           onChange={(e) => void patch(s.uid, { role: e.target.value as Role })}
                           aria-label={`Role for ${s.email}`}
-                          className="rounded-lg border border-[rgba(30,23,16,0.16)] bg-white px-2.5 py-1.5 text-xs disabled:opacity-60"
+                          className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs disabled:opacity-60"
                         >
                           {ROLES.map((r) => (
                             <option key={r} value={r}>
@@ -349,7 +349,7 @@ export function StaffRolesPanel({ getIdToken }: { getIdToken: () => Promise<stri
                             setResetTargetUid(resetTargetUid === s.uid ? null : s.uid);
                             setResetPasswordVal('');
                           }}
-                          className="inline-flex items-center gap-1 rounded-lg border border-[rgba(30,23,16,0.16)] px-2.5 py-1.5 text-xs font-medium hover:bg-[#F4EFE6]"
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium hover:bg-slate-100"
                         >
                           <KeyRound className="h-3.5 w-3.5" />
                           <span>Reset PW</span>
@@ -359,7 +359,7 @@ export function StaffRolesPanel({ getIdToken }: { getIdToken: () => Promise<stri
                             <button
                               type="button"
                               onClick={() => void patch(s.uid, { active: !s.active })}
-                              className="rounded-lg border border-[rgba(30,23,16,0.16)] px-3 py-1.5 text-xs font-medium hover:bg-[#F4EFE6]"
+                              className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium hover:bg-slate-100"
                             >
                               {s.active ? 'Disable' : 'Enable'}
                             </button>
@@ -379,7 +379,7 @@ export function StaffRolesPanel({ getIdToken }: { getIdToken: () => Promise<stri
                     {resetTargetUid === s.uid && (
                       <form
                         onSubmit={(e) => void handleResetPassword(e, s.uid)}
-                        className="flex flex-wrap items-center gap-2 rounded-lg bg-[#FAF7F2] p-3"
+                        className="flex flex-wrap items-center gap-2 rounded-lg bg-slate-50 p-3"
                       >
                         <input
                           type="password"
@@ -389,19 +389,19 @@ export function StaffRolesPanel({ getIdToken }: { getIdToken: () => Promise<stri
                           onChange={(e) => setResetPasswordVal(e.target.value)}
                           placeholder="New password (min 8 chars)"
                           autoComplete="new-password"
-                          className="min-w-[200px] flex-1 rounded-lg border border-[rgba(30,23,16,0.16)] bg-white px-3 py-1.5 text-xs"
+                          className="min-w-[200px] flex-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs"
                         />
                         <button
                           type="submit"
                           disabled={resetBusy || resetPasswordVal.length < 8}
-                          className="rounded-lg bg-[#1E1710] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#35291E] disabled:opacity-50"
+                          className="rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
                         >
                           {resetBusy ? 'Saving…' : 'Set Password'}
                         </button>
                         <button
                           type="button"
                           onClick={() => setResetTargetUid(null)}
-                          className="rounded-lg border border-[rgba(30,23,16,0.16)] px-3 py-1.5 text-xs text-[#635647]"
+                          className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs text-slate-600"
                         >
                           Cancel
                         </button>
@@ -419,18 +419,18 @@ export function StaffRolesPanel({ getIdToken }: { getIdToken: () => Promise<stri
         <Card title="Change Your Password" description="Update the password for your current session account.">
           <form onSubmit={handleChangeOwnPassword} className="space-y-3">
             <label className="block">
-              <span className="block text-xs font-medium text-[#3F3328]">Current Password</span>
+              <span className="block text-xs font-medium text-slate-700">Current Password</span>
               <input
                 type="password"
                 required
                 value={currentPassword}
                 onChange={(e) => setCurrentPassword(e.target.value)}
                 autoComplete="current-password"
-                className="mt-1 w-full rounded-lg border border-[rgba(30,23,16,0.16)] bg-white px-3 py-2 text-sm"
+                className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"
               />
             </label>
             <label className="block">
-              <span className="block text-xs font-medium text-[#3F3328]">New Password (min 8 characters)</span>
+              <span className="block text-xs font-medium text-slate-700">New Password (min 8 characters)</span>
               <input
                 type="password"
                 required
@@ -438,17 +438,17 @@ export function StaffRolesPanel({ getIdToken }: { getIdToken: () => Promise<stri
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
                 autoComplete="new-password"
-                className="mt-1 w-full rounded-lg border border-[rgba(30,23,16,0.16)] bg-white px-3 py-2 text-sm"
+                className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"
               />
             </label>
             <div className="flex items-center justify-between gap-3 pt-1">
-              <span role="status" className="text-xs font-medium text-[#8A5A17]">
+              <span role="status" className="text-xs font-medium text-emerald-700">
                 {pwMsg}
               </span>
               <button
                 type="submit"
                 disabled={pwBusy || !currentPassword || newPassword.length < 8}
-                className="rounded-lg bg-[#1E1710] px-4 py-2 text-xs font-medium text-white hover:bg-[#35291E] disabled:opacity-50"
+                className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
               >
                 {pwBusy ? 'Updating…' : 'Update Password'}
               </button>
@@ -461,10 +461,10 @@ export function StaffRolesPanel({ getIdToken }: { getIdToken: () => Promise<stri
             {ROLES.map((r) => (
               <div
                 key={r}
-                className="rounded-xl border border-[rgba(30,23,16,0.08)] bg-[#FAF7F2] p-3.5"
+                className="rounded-xl border border-slate-200 bg-slate-50 p-3.5"
               >
-                <p className="text-sm font-semibold text-[#1E1710]">{ROLE_LABELS[r].label}</p>
-                <p className="mt-1 text-xs leading-relaxed text-[#635647]">
+                <p className="text-sm font-semibold text-slate-900">{ROLE_LABELS[r].label}</p>
+                <p className="mt-1 text-xs leading-relaxed text-slate-600">
                   {ROLE_LABELS[r].description}
                 </p>
               </div>

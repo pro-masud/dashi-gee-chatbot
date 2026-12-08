@@ -134,7 +134,7 @@ export function MarketingPanel({ getIdToken }: { getIdToken: () => Promise<strin
             <TextField label="Google Analytics 4 ID" mono value={draft.ga4Id} onChange={(v) => setDraft({ ...draft, ga4Id: v })} placeholder="G-XXXXXXXXXX" />
             <TextField label="Google Tag Manager ID" mono value={draft.gtmId} onChange={(v) => setDraft({ ...draft, gtmId: v })} placeholder="GTM-XXXXXXX" />
             <TextField label="Google Ads ID" mono value={draft.googleAdsId} onChange={(v) => setDraft({ ...draft, googleAdsId: v })} placeholder="AW-123456789" />
-            <p className="text-xs text-[#635647]">Events sent from the browser: ViewContent, AddToCart, InitiateCheckout and Purchase. Each carries an event id for de-duplication.</p>
+            <p className="text-xs text-slate-600">Events sent from the browser: ViewContent, AddToCart, InitiateCheckout and Purchase. Each carries an event id for de-duplication.</p>
           </div>
         </Card>
 
@@ -143,13 +143,13 @@ export function MarketingPanel({ getIdToken }: { getIdToken: () => Promise<strin
             <ToggleField label="Send server events" description="Purchase on order, plus OrderConfirmed and OrderDelivered when you update the order." checked={draft.capiEnabled} onChange={(v) => setDraft({ ...draft, capiEnabled: v })} />
 
             <div>
-              <span className="block text-xs font-medium text-[#3F3328]">Access token</span>
+              <span className="block text-xs font-medium text-slate-700">Access token</span>
               {state?.hasToken ? (
                 <p className="mt-1 flex items-center gap-2 text-xs text-emerald-800">
                   <ShieldCheck className="h-4 w-4" /> Saved ({state.tokenHint}). Stored encrypted — it cannot be read back.
                 </p>
               ) : (
-                <p className="mt-1 text-xs text-[#8A7867]">No token saved yet.</p>
+                <p className="mt-1 text-xs text-slate-500">No token saved yet.</p>
               )}
               <input
                 type="password"
@@ -158,7 +158,7 @@ export function MarketingPanel({ getIdToken }: { getIdToken: () => Promise<strin
                 value={newToken}
                 onChange={(e) => setNewToken(e.target.value)}
                 placeholder={state?.hasToken ? 'Paste a new token to replace it' : 'Paste your Conversions API access token'}
-                className="mt-2 w-full rounded-lg border border-[rgba(30,23,16,0.16)] bg-white px-3 py-2 font-mono text-base sm:text-sm"
+                className="mt-2 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-base sm:text-sm"
               />
               {state && !state.encryptionConfigured && (
                 <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
@@ -170,18 +170,18 @@ export function MarketingPanel({ getIdToken }: { getIdToken: () => Promise<strin
             <TextField label="Test event code (optional)" mono value={draft.testEventCode} onChange={(v) => setDraft({ ...draft, testEventCode: v })} placeholder="TEST12345" hint="from Events Manager → Test events" />
 
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <span role="status" className="text-xs font-medium text-[#8A5A17]">{msg}</span>
+              <span role="status" className="text-xs font-medium text-emerald-700">{msg}</span>
               <div className="flex gap-2">
                 {state?.hasToken && (
                   <button type="button" disabled={saving} onClick={(e) => {
                     if (window.confirm('Remove the saved access token? Server-side conversion events stop until a new one is saved.')) {
                       void save(e as unknown as FormEvent, true);
                     }
-                  }} className="rounded-lg border border-[rgba(30,23,16,0.14)] px-3 py-2 text-xs font-medium hover:bg-[#F4EFE6] disabled:opacity-50">
+                  }} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium hover:bg-slate-100 disabled:opacity-50">
                     Remove token
                   </button>
                 )}
-                <button type="submit" disabled={saving || !dirty} className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-[#B47B2B] px-5 text-sm font-medium text-white hover:bg-[#96621B] disabled:opacity-50">
+                <button type="submit" disabled={saving || !dirty} className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-emerald-600 px-5 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50">
                   {saving && <Loader2 className="h-4 w-4 animate-spin" />}
                   <span>Save</span>
                 </button>
@@ -193,7 +193,7 @@ export function MarketingPanel({ getIdToken }: { getIdToken: () => Promise<strin
 
       <Card title="Send a test event" description="Uses the saved Pixel ID and token against Meta for real. Success is shown only if Meta confirms it received the event.">
         <div className="flex flex-wrap items-center gap-3">
-          <button type="button" onClick={() => void runTest()} disabled={testing || !state?.hasToken || !state?.settings.pixelId} className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-[#1E1710] px-5 text-sm font-medium text-[#FAF7F2] hover:bg-[#35291E] disabled:opacity-50">
+          <button type="button" onClick={() => void runTest()} disabled={testing || !state?.hasToken || !state?.settings.pixelId} className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-emerald-600 px-5 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50">
             {testing && <Loader2 className="h-4 w-4 animate-spin" />}
             <span>Send test event</span>
           </button>
@@ -204,7 +204,7 @@ export function MarketingPanel({ getIdToken }: { getIdToken: () => Promise<strin
             </span>
           )}
         </div>
-        <p className="mt-3 text-xs text-[#635647]">Save your changes first. Nothing here is verified until a test succeeds — an empty log means no event has been sent yet.</p>
+        <p className="mt-3 text-xs text-slate-600">Save your changes first. Nothing here is verified until a test succeeds — an empty log means no event has been sent yet.</p>
       </Card>
 
       <Card title="Server event log" description={loading ? 'Loading…' : `${logs.length} recent events`} bodyClassName="p-0">
@@ -213,17 +213,17 @@ export function MarketingPanel({ getIdToken }: { getIdToken: () => Promise<strin
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[720px] text-left text-xs">
-              <thead className="bg-[#FAF7F2] uppercase tracking-wide text-[#8A7867]">
+              <thead className="bg-slate-50 uppercase tracking-wide text-slate-500">
                 <tr>{['Time', 'Event', 'Order', 'Result', 'Detail'].map((h) => <th key={h} className="px-4 py-2.5 font-semibold">{h}</th>)}</tr>
               </thead>
-              <tbody className="divide-y divide-[rgba(30,23,16,0.06)]">
+              <tbody className="divide-y divide-slate-100">
                 {logs.map((l) => (
-                  <tr key={l.id} className="hover:bg-[#FAF7F2]">
+                  <tr key={l.id} className="hover:bg-slate-50">
                     <td className="px-4 py-2.5 tabular-nums">{dhaka.format(new Date(l.atIso))}</td>
                     <td className="px-4 py-2.5 font-mono">{l.eventName}{l.test ? ' · test' : ''}</td>
                     <td className="px-4 py-2.5 font-mono">{l.orderNumber || '—'}</td>
                     <td className="px-4 py-2.5"><StatusBadge status={l.ok ? 'verified' : 'failed'} label={l.ok ? 'Received' : `Failed ${l.httpStatus || ''}`} /></td>
-                    <td className="max-w-[320px] truncate px-4 py-2.5 text-[#635647]" title={l.detail}>{l.detail}</td>
+                    <td className="max-w-[320px] truncate px-4 py-2.5 text-slate-600" title={l.detail}>{l.detail}</td>
                   </tr>
                 ))}
               </tbody>

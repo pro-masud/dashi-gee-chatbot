@@ -178,7 +178,7 @@ export function CodSettlementPanel({ getIdToken }: { getIdToken: () => Promise<s
             type="button"
             onClick={() => void load()}
             disabled={loading}
-            className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-[rgba(30,23,16,0.14)] bg-white px-3.5 text-xs font-medium text-[#1E1710] hover:bg-[#F4EFE6] disabled:opacity-60"
+            className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 text-xs font-medium text-slate-900 hover:bg-slate-100 disabled:opacity-60"
           >
             {loading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
             <span>Refresh</span>
@@ -225,27 +225,27 @@ export function CodSettlementPanel({ getIdToken }: { getIdToken: () => Promise<s
           </div>
         ) : (
           <form onSubmit={handleSubmit}>
-            <div className="flex items-center justify-between border-b border-[rgba(30,23,16,0.06)] px-5 py-3 text-xs">
-              <span className="text-[#635647]">
+            <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3 text-xs">
+              <span className="text-slate-600">
                 {selected.size} of {eligible.length} selected
               </span>
-              <button type="button" onClick={selectAll} className="font-medium text-[#8A5A17] hover:underline">
+              <button type="button" onClick={selectAll} className="font-medium text-emerald-700 hover:underline">
                 Select all
               </button>
             </div>
-            <ul className="max-h-72 divide-y divide-[rgba(30,23,16,0.06)] overflow-y-auto">
+            <ul className="max-h-72 divide-y divide-slate-100 overflow-y-auto">
               {eligible.map((o) => (
                 <li key={o.orderNumber}>
-                  <label className="flex cursor-pointer items-center gap-3 px-5 py-3 hover:bg-[#FAF7F2]">
+                  <label className="flex cursor-pointer items-center gap-3 px-5 py-3 hover:bg-slate-50">
                     <input
                       type="checkbox"
                       checked={selected.has(o.orderNumber)}
                       onChange={() => toggle(o.orderNumber)}
-                      className="h-4 w-4 accent-[#B47B2B]"
+                      className="h-4 w-4 accent-emerald-600"
                     />
                     <span className="min-w-0 flex-1">
                       <span className="block font-mono text-xs font-semibold">{o.orderNumber}</span>
-                      <span className="block truncate text-xs text-[#635647]">
+                      <span className="block truncate text-xs text-slate-600">
                         {o.customerName}
                         {o.courierPartner ? ` · ${o.courierPartner}` : ''}
                         {o.consignmentId ? ` · ${o.consignmentId}` : ''}
@@ -258,14 +258,14 @@ export function CodSettlementPanel({ getIdToken }: { getIdToken: () => Promise<s
               ))}
             </ul>
 
-            <div className="space-y-4 border-t border-[rgba(30,23,16,0.08)] p-5">
+            <div className="space-y-4 border-t border-slate-200 p-5">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
                 <label className="block">
-                  <span className="block text-xs font-medium text-[#3F3328]">Courier</span>
+                  <span className="block text-xs font-medium text-slate-700">Courier</span>
                   <select
                     value={courier}
                     onChange={(e) => setCourier(e.target.value as CourierPartner)}
-                    className="mt-1 w-full rounded-lg border border-[rgba(30,23,16,0.16)] bg-white px-3 py-2 text-base capitalize sm:text-sm"
+                    className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-base capitalize sm:text-sm"
                   >
                     {SETTLEMENT_COURIERS.map((c) => (
                       <option key={c} value={c}>
@@ -275,45 +275,45 @@ export function CodSettlementPanel({ getIdToken }: { getIdToken: () => Promise<s
                   </select>
                 </label>
                 <label className="block sm:col-span-1">
-                  <span className="block text-xs font-medium text-[#3F3328]">Settlement reference *</span>
+                  <span className="block text-xs font-medium text-slate-700">Settlement reference *</span>
                   <input
                     required
                     value={reference}
                     onChange={(e) => setReference(e.target.value)}
                     placeholder="e.g. SF-PAY-10442"
-                    className="mt-1 w-full rounded-lg border border-[rgba(30,23,16,0.16)] bg-white px-3 py-2 font-mono text-base sm:text-sm"
+                    className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-base sm:text-sm"
                   />
                 </label>
                 <label className="block">
-                  <span className="block text-xs font-medium text-[#3F3328]">Amount received (৳) *</span>
+                  <span className="block text-xs font-medium text-slate-700">Amount received (৳) *</span>
                   <input
                     required
                     type="number"
                     min={1}
                     value={amount}
                     onChange={(e) => setAmount(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-[rgba(30,23,16,0.16)] bg-white px-3 py-2 font-mono text-base sm:text-sm"
+                    className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-base sm:text-sm"
                   />
                 </label>
                 <label className="block">
-                  <span className="block text-xs font-medium text-[#3F3328]">Date received</span>
+                  <span className="block text-xs font-medium text-slate-700">Date received</span>
                   <input
                     type="date"
                     required
                     max={today}
                     value={date}
                     onChange={(e) => setDate(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-[rgba(30,23,16,0.16)] bg-white px-3 py-2 text-base sm:text-sm"
+                    className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-base sm:text-sm"
                   />
                 </label>
               </div>
               <label className="block">
-                <span className="block text-xs font-medium text-[#3F3328]">Note (optional)</span>
+                <span className="block text-xs font-medium text-slate-700">Note (optional)</span>
                 <input
                   value={note}
                   maxLength={300}
                   onChange={(e) => setNote(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-[rgba(30,23,16,0.16)] bg-white px-3 py-2 text-base sm:text-sm"
+                  className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-base sm:text-sm"
                 />
               </label>
 
@@ -334,13 +334,13 @@ export function CodSettlementPanel({ getIdToken }: { getIdToken: () => Promise<s
               )}
 
               <div className="flex items-center justify-between gap-3">
-                <span role="status" className="text-xs font-medium text-[#8A5A17]">
+                <span role="status" className="text-xs font-medium text-emerald-700">
                   {msg}
                 </span>
                 <button
                   type="submit"
                   disabled={saving || selected.size === 0 || !reference || !amount}
-                  className="inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-[#B47B2B] px-6 text-sm font-medium text-white hover:bg-[#96621B] disabled:opacity-50"
+                  className="inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-emerald-600 px-6 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
                 >
                   {saving && <Loader2 className="h-4 w-4 animate-spin" />}
                   <span>Record settlement</span>
@@ -367,7 +367,7 @@ export function CodSettlementPanel({ getIdToken }: { getIdToken: () => Promise<s
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[720px] text-left text-sm">
-              <thead className="bg-[#FAF7F2] text-[11px] uppercase tracking-wide text-[#8A7867]">
+              <thead className="bg-slate-50 text-[11px] uppercase tracking-wide text-slate-500">
                 <tr>
                   {['Date', 'Courier', 'Reference', 'Orders', 'Expected', 'Received', 'Difference', 'Status'].map((h) => (
                     <th key={h} className="px-4 py-2.5 font-semibold">
@@ -376,9 +376,9 @@ export function CodSettlementPanel({ getIdToken }: { getIdToken: () => Promise<s
                   ))}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[rgba(30,23,16,0.06)] text-xs">
+              <tbody className="divide-y divide-slate-100 text-xs">
                 {history.map((h) => (
-                  <tr key={h.id} className="hover:bg-[#FAF7F2]">
+                  <tr key={h.id} className="hover:bg-slate-50">
                     <td className="px-4 py-2.5">{h.date}</td>
                     <td className="px-4 py-2.5 capitalize">{h.courier}</td>
                     <td className="px-4 py-2.5 font-mono">{h.reference}</td>
@@ -400,7 +400,7 @@ export function CodSettlementPanel({ getIdToken }: { getIdToken: () => Promise<s
       </Card>
 
       <Card title="How COD money is tracked">
-        <ul className="list-disc space-y-1.5 pl-5 text-sm text-[#635647]">
+        <ul className="list-disc space-y-1.5 pl-5 text-sm text-slate-600">
           <li><strong>Delivered ≠ cash received.</strong> After delivery, mark the order “Collected by courier” in Orders when you can confirm it.</li>
           <li><strong>Collected ≠ paid to you.</strong> Record the courier payout here with its reference; the same reference can never be entered twice.</li>
           <li>If the amount you received does not match what was collected, the orders are marked <strong>Disputed</strong> and the gap stays visible.</li>

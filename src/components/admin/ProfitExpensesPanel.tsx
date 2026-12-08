@@ -202,7 +202,7 @@ export function ProfitExpensesPanel({ getIdToken }: { getIdToken: () => Promise<
             type="button"
             onClick={() => void load()}
             disabled={loading}
-            className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-[rgba(30,23,16,0.14)] bg-white px-3.5 text-xs font-medium text-[#1E1710] hover:bg-[#F4EFE6] disabled:opacity-60"
+            className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 text-xs font-medium text-slate-900 hover:bg-slate-100 disabled:opacity-60"
           >
             {loading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
             <span>Refresh</span>
@@ -232,7 +232,7 @@ export function ProfitExpensesPanel({ getIdToken }: { getIdToken: () => Promise<
               max={custom.to}
               onChange={(e) => setCustom((c) => ({ ...c, from: e.target.value }))}
               aria-label="From date"
-              className="min-h-[36px] rounded-lg border border-[rgba(30,23,16,0.16)] bg-white px-2.5"
+              className="min-h-[36px] rounded-lg border border-slate-200 bg-white px-2.5"
             />
             <span>to</span>
             <input
@@ -242,11 +242,11 @@ export function ProfitExpensesPanel({ getIdToken }: { getIdToken: () => Promise<
               max={today}
               onChange={(e) => setCustom((c) => ({ ...c, to: e.target.value }))}
               aria-label="To date"
-              className="min-h-[36px] rounded-lg border border-[rgba(30,23,16,0.16)] bg-white px-2.5"
+              className="min-h-[36px] rounded-lg border border-slate-200 bg-white px-2.5"
             />
           </div>
         )}
-        <span className="ml-auto text-xs text-[#8A7867]">
+        <span className="ml-auto text-xs text-slate-500">
           {range.from} → {range.to} · Asia/Dhaka
         </span>
       </div>
@@ -298,7 +298,7 @@ export function ProfitExpensesPanel({ getIdToken }: { getIdToken: () => Promise<
         bodyClassName="p-0"
       >
         {loading && !report ? (
-          <div className="flex items-center gap-2 p-6 text-sm text-[#635647]">
+          <div className="flex items-center gap-2 p-6 text-sm text-slate-600">
             <Loader2 className="h-4 w-4 animate-spin" /> Loading…
           </div>
         ) : rowsDesc.length === 0 ? (
@@ -308,7 +308,7 @@ export function ProfitExpensesPanel({ getIdToken }: { getIdToken: () => Promise<
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[860px] text-left text-sm">
-              <thead className="bg-[#FAF7F2] text-[11px] uppercase tracking-wide text-[#8A7867]">
+              <thead className="bg-slate-50 text-[11px] uppercase tracking-wide text-slate-500">
                 <tr>
                   {['Date', 'Orders', 'Delivered', 'Revenue', 'COGS', 'Ads', 'Packaging', 'Courier', 'Other', 'Net profit', 'Margin'].map((h) => (
                     <th key={h} className="px-4 py-2.5 font-semibold">
@@ -317,10 +317,10 @@ export function ProfitExpensesPanel({ getIdToken }: { getIdToken: () => Promise<
                   ))}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[rgba(30,23,16,0.06)] font-mono text-xs tabular-nums">
+              <tbody className="divide-y divide-slate-100 font-mono text-xs tabular-nums">
                 {rowsDesc.map((r) => (
-                  <tr key={r.date} className="hover:bg-[#FAF7F2]">
-                    <td className="px-4 py-2.5 font-sans font-medium text-[#1E1710]">{r.date}</td>
+                  <tr key={r.date} className="hover:bg-slate-50">
+                    <td className="px-4 py-2.5 font-sans font-medium text-slate-900">{r.date}</td>
                     <td className="px-4 py-2.5">{r.totalOrders}</td>
                     <td className="px-4 py-2.5">{r.deliveredOrders}</td>
                     <td className="px-4 py-2.5">{money(r.deliveredRevenue)}</td>
@@ -347,22 +347,22 @@ export function ProfitExpensesPanel({ getIdToken }: { getIdToken: () => Promise<
           <form onSubmit={handleAddExpense} className="space-y-4">
             <div className="grid grid-cols-2 gap-3">
               <label className="block">
-                <span className="block text-xs font-medium text-[#3F3328]">Date</span>
+                <span className="block text-xs font-medium text-slate-700">Date</span>
                 <input
                   type="date"
                   required
                   max={today}
                   value={form.date}
                   onChange={(e) => setForm({ ...form, date: e.target.value })}
-                  className="mt-1 w-full rounded-lg border border-[rgba(30,23,16,0.16)] bg-white px-3 py-2 text-base sm:text-sm"
+                  className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-base sm:text-sm"
                 />
               </label>
               <label className="block">
-                <span className="block text-xs font-medium text-[#3F3328]">Type</span>
+                <span className="block text-xs font-medium text-slate-700">Type</span>
                 <select
                   value={form.type}
                   onChange={(e) => setForm({ ...form, type: e.target.value as ExpenseType })}
-                  className="mt-1 w-full rounded-lg border border-[rgba(30,23,16,0.16)] bg-white px-3 py-2 text-base sm:text-sm"
+                  className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-base sm:text-sm"
                 >
                   {EXPENSE_TYPES.map((t) => (
                     <option key={t} value={t}>
@@ -380,14 +380,14 @@ export function ProfitExpensesPanel({ getIdToken }: { getIdToken: () => Promise<
               onChange={(n) => setForm({ ...form, amountBdt: n ? String(n) : '' })}
             />
             <label className="block">
-              <span className="block text-xs font-medium text-[#3F3328]">Note (optional)</span>
+              <span className="block text-xs font-medium text-slate-700">Note (optional)</span>
               <input
                 type="text"
                 maxLength={200}
                 value={form.description}
                 onChange={(e) => setForm({ ...form, description: e.target.value })}
                 placeholder="e.g. Boost – winter campaign"
-                className="mt-1 w-full rounded-lg border border-[rgba(30,23,16,0.16)] bg-white px-3 py-2 text-base sm:text-sm"
+                className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-base sm:text-sm"
               />
             </label>
             {form.type === 'procurement' && (
@@ -396,13 +396,13 @@ export function ProfitExpensesPanel({ getIdToken }: { getIdToken: () => Promise<
               </p>
             )}
             <div className="flex items-center justify-between gap-3">
-              <span role="status" className="text-xs font-medium text-[#8A5A17]">
+              <span role="status" className="text-xs font-medium text-emerald-700">
                 {formMsg}
               </span>
               <button
                 type="submit"
                 disabled={savingExpense || !form.amountBdt}
-                className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-[#B47B2B] px-5 text-sm font-medium text-white hover:bg-[#96621B] disabled:opacity-50"
+                className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-emerald-600 px-5 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
               >
                 {savingExpense && <Loader2 className="h-4 w-4 animate-spin" />}
                 <span>Save expense</span>
@@ -417,17 +417,17 @@ export function ProfitExpensesPanel({ getIdToken }: { getIdToken: () => Promise<
               <NumberField label="500g" prefix="৳" value={settingsDraft.cogs500g} onChange={(n) => setSettingsDraft({ ...settingsDraft, cogs500g: n })} />
               <NumberField label="1kg" prefix="৳" value={settingsDraft.cogs1kg} onChange={(n) => setSettingsDraft({ ...settingsDraft, cogs1kg: n })} />
             </div>
-            <p className="text-xs text-[#635647]">
+            <p className="text-xs text-slate-600">
               Changing a cost affects <strong>new orders only</strong>. Past orders keep the cost they were created with, so history stays accurate.
             </p>
             <div className="flex items-center justify-between gap-3">
-              <span role="status" className="text-xs font-medium text-[#8A5A17]">
+              <span role="status" className="text-xs font-medium text-emerald-700">
                 {settingsMsg}
               </span>
               <button
                 type="submit"
                 disabled={savingSettings || !settingsDirty}
-                className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-[#1E1710] px-5 text-sm font-medium text-[#FAF7F2] hover:bg-[#35291E] disabled:opacity-50"
+                className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-emerald-600 px-5 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
               >
                 {savingSettings && <Loader2 className="h-4 w-4 animate-spin" />}
                 <span>Save costs</span>
@@ -443,15 +443,15 @@ export function ProfitExpensesPanel({ getIdToken }: { getIdToken: () => Promise<
             <EmptyState title="No expenses recorded" description="Add your daily Facebook ad spend above." />
           </div>
         ) : (
-          <ul className="divide-y divide-[rgba(30,23,16,0.06)]">
+          <ul className="divide-y divide-slate-100">
             {expenses.map((exp) => (
               <li key={exp.id} className="flex items-center justify-between gap-3 px-5 py-3">
                 <div className="min-w-0">
-                  <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-[#1E1710]">
+                  <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-slate-900">
                     {EXPENSE_LABELS[exp.type].en}
                     {exp.type === 'procurement' && <StatusBadge status="reference" label="Reference only" tone="neutral" />}
                   </p>
-                  <p className="truncate text-xs text-[#635647]">
+                  <p className="truncate text-xs text-slate-600">
                     {exp.date}
                     {exp.description ? ` · ${exp.description}` : ''} · by {exp.createdByEmail || 'admin'}
                   </p>
@@ -470,7 +470,7 @@ export function ProfitExpensesPanel({ getIdToken }: { getIdToken: () => Promise<
                       <button
                         type="button"
                         onClick={() => setConfirmDeleteId(null)}
-                        className="rounded-lg border border-[rgba(30,23,16,0.14)] px-2.5 py-1.5 text-xs font-medium text-[#635647] hover:bg-[#F4EFE6]"
+                        className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100"
                       >
                         Cancel
                       </button>
@@ -480,7 +480,7 @@ export function ProfitExpensesPanel({ getIdToken }: { getIdToken: () => Promise<
                       type="button"
                       onClick={() => setConfirmDeleteId(exp.id)}
                       aria-label={`Delete ${EXPENSE_LABELS[exp.type].en} expense`}
-                      className="flex h-9 w-9 items-center justify-center rounded-lg border border-[rgba(30,23,16,0.14)] text-[#635647] hover:border-red-300 hover:text-red-700"
+                      className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:border-red-300 hover:text-red-700"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
@@ -493,11 +493,11 @@ export function ProfitExpensesPanel({ getIdToken }: { getIdToken: () => Promise<
       </Card>
 
       <Card title="How profit is calculated">
-        <div className="space-y-3 text-sm leading-relaxed text-[#3F3328]">
-          <p className="rounded-lg bg-[#FAF7F2] px-4 py-3 font-mono text-xs">
+        <div className="space-y-3 text-sm leading-relaxed text-slate-700">
+          <p className="rounded-lg bg-slate-50 px-4 py-3 font-mono text-xs">
             Net profit = Delivered revenue − Product cost (COGS) − Packaging − Courier − Advertising − Other
           </p>
-          <ul className="list-disc space-y-1.5 pl-5 text-[#635647]">
+          <ul className="list-disc space-y-1.5 pl-5 text-slate-600">
             <li>Only orders marked <strong>Delivered</strong> count as revenue. Pending, confirmed, shipped and cancelled orders never do.</li>
             <li>Product cost comes from the cost snapshot saved on each order, so later price or cost changes do not rewrite history.</li>
             <li>“Product Procurement” expenses are shown for reference but not subtracted — COGS already covers them (no double counting).</li>

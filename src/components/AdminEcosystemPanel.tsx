@@ -517,7 +517,7 @@ export function AdminEcosystemPanel({
   ) => {
     if (!configured) {
       return (
-        <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#635647]">
+        <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600">
           <XCircle className="h-3.5 w-3.5" />
           Not Configured
         </span>
@@ -540,7 +540,7 @@ export function AdminEcosystemPanel({
       );
     }
     return (
-      <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#8A5A17]">
+      <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700">
         <CheckCircle2 className="h-3.5 w-3.5" />
         Test Required
       </span>
@@ -572,18 +572,18 @@ export function AdminEcosystemPanel({
   return (
     <div className="mt-8 space-y-6">
       {/* Header Row */}
-      <div className="flex flex-col gap-3 border-b border-[rgba(30,23,16,0.12)] pb-5 sm:flex-row sm:items-end sm:justify-between">
+      <div className="flex flex-col gap-3 border-b border-slate-200 pb-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#8A5A17]">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-emerald-700">
             AI Support, Credentials &amp; Notification Ecosystem
           </p>
           <div className="mt-1 flex items-center gap-2">
-            <h2 className="font-display text-2xl font-semibold tracking-tight text-[#1E1710]">
+            <h2 className="font-display text-2xl font-semibold tracking-tight text-slate-900">
               Integrations, Templates &amp; Diagnostics
             </h2>
             <HelpInfoButton section="integrations_overview" />
           </div>
-          <p className="mt-1 text-xs text-[#635647]">
+          <p className="mt-1 text-xs text-slate-600">
             Server-side secrets only · Custom per-event templates · Durable PostgreSQL job queue ·
             Live verification checks
           </p>
@@ -593,24 +593,24 @@ export function AdminEcosystemPanel({
           <button
             type="button"
             onClick={() => setSubTab('diagnostics')}
-            className="inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-lg border border-[rgba(30,23,16,0.18)] bg-[#FFFDF9] px-3.5 py-2 text-xs font-medium text-[#1E1710] hover:bg-[#F2ECE1]"
+            className="inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-900 hover:bg-slate-100"
           >
-            <Wrench className="h-3.5 w-3.5 text-[#8A5A17]" />
+            <Wrench className="h-3.5 w-3.5 text-emerald-700" />
             <span>Diagnostics</span>
           </button>
           <button
             type="button"
             onClick={onOpenChatbot}
-            className="inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-lg border border-[rgba(30,23,16,0.18)] bg-[#FFFDF9] px-3.5 py-2 text-xs font-medium text-[#1E1710] hover:bg-[#F2ECE1]"
+            className="inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-900 hover:bg-slate-100"
           >
-            <Bot className="h-3.5 w-3.5 text-[#8A5A17]" />
+            <Bot className="h-3.5 w-3.5 text-emerald-700" />
             <span>AI Chatbot &amp; Inbox</span>
           </button>
           <button
             type="button"
             onClick={() => void refreshAll()}
             disabled={loading}
-            className="inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#1E1710] px-3.5 py-2 text-xs font-medium text-[#FAF7F2] hover:bg-[#35291E] disabled:opacity-50"
+            className="inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
             <span>Refresh</span>
@@ -619,7 +619,7 @@ export function AdminEcosystemPanel({
       </div>
 
       {/* Sub-tab Strip */}
-      <div className="flex flex-wrap gap-1.5 border-b border-[rgba(30,23,16,0.10)] pb-3">
+      <div className="flex flex-wrap gap-1.5 border-b border-slate-200 pb-3">
         {subTabs.map((item) => (
           <button
             key={item.id}
@@ -627,8 +627,8 @@ export function AdminEcosystemPanel({
             onClick={() => setSubTab(item.id)}
             className={`min-h-[38px] shrink-0 whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-medium transition-colors ${
               subTab === item.id
-                ? 'bg-[#B47B2B] text-[#FFFDF9]'
-                : 'border border-[rgba(30,23,16,0.12)] bg-[#FFFDF9] text-[#635647] hover:text-[#1E1710]'
+                ? 'bg-emerald-600 text-white'
+                : 'border border-slate-200 bg-white text-slate-600 hover:text-slate-900'
             }`}
           >
             {item.label}
@@ -690,7 +690,7 @@ export function AdminEcosystemPanel({
           {[1, 2, 3, 4].map((i) => (
             <div
               key={i}
-              className="h-44 animate-pulse rounded-xl border border-[rgba(30,23,16,0.10)] bg-[#FFFDF9] p-5"
+              className="h-44 animate-pulse rounded-xl border border-slate-200 bg-white p-5"
             />
           ))}
         </div>
@@ -701,26 +701,26 @@ export function AdminEcosystemPanel({
             <div className="space-y-6">
               {/* Queue KPI Strip */}
               <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-                <div className="rounded-xl border border-[rgba(30,23,16,0.12)] bg-[#FFFDF9] p-4">
-                  <p className="text-xs text-[#635647]">Delivered</p>
+                <div className="rounded-xl border border-slate-200 bg-white p-4">
+                  <p className="text-xs text-slate-600">Delivered</p>
                   <p className="font-mono mt-1.5 text-2xl font-semibold tabular-nums text-emerald-800">
                     {stats.sent}
                   </p>
                 </div>
-                <div className="rounded-xl border border-[rgba(30,23,16,0.12)] bg-[#FFFDF9] p-4">
-                  <p className="text-xs text-[#635647]">Queued</p>
-                  <p className="font-mono mt-1.5 text-2xl font-semibold tabular-nums text-[#1E1710]">
+                <div className="rounded-xl border border-slate-200 bg-white p-4">
+                  <p className="text-xs text-slate-600">Queued</p>
+                  <p className="font-mono mt-1.5 text-2xl font-semibold tabular-nums text-slate-900">
                     {stats.queued}
                   </p>
                 </div>
-                <div className="rounded-xl border border-[rgba(30,23,16,0.12)] bg-[#FFFDF9] p-4">
-                  <p className="text-xs text-[#635647]">Retrying</p>
-                  <p className="font-mono mt-1.5 text-2xl font-semibold tabular-nums text-[#8A5A17]">
+                <div className="rounded-xl border border-slate-200 bg-white p-4">
+                  <p className="text-xs text-slate-600">Retrying</p>
+                  <p className="font-mono mt-1.5 text-2xl font-semibold tabular-nums text-emerald-700">
                     {stats.failedRetrying}
                   </p>
                 </div>
-                <div className="rounded-xl border border-[rgba(30,23,16,0.12)] bg-[#FFFDF9] p-4">
-                  <p className="text-xs text-[#635647]">Dead Letter</p>
+                <div className="rounded-xl border border-slate-200 bg-white p-4">
+                  <p className="text-xs text-slate-600">Dead Letter</p>
                   <p className="font-mono mt-1.5 text-2xl font-semibold tabular-nums text-red-700">
                     {stats.deadLetter}
                   </p>
@@ -730,18 +730,18 @@ export function AdminEcosystemPanel({
               {/* Primary 4 AI & Notification Channel Cards */}
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 {/* Telegram Card */}
-                <div className="rounded-xl border border-[rgba(30,23,16,0.12)] bg-[#FFFDF9] p-5">
+                <div className="rounded-xl border border-slate-200 bg-white p-5">
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-center gap-2.5">
-                      <Send className="h-4 w-4 text-[#8A5A17]" />
+                      <Send className="h-4 w-4 text-emerald-700" />
                       <div>
                         <div className="flex items-center gap-1.5">
-                          <h3 className="text-sm font-semibold text-[#1E1710]">
+                          <h3 className="text-sm font-semibold text-slate-900">
                             Telegram Admin Bot
                           </h3>
                           <HelpInfoButton section="telegram_bot" />
                         </div>
-                        <p className="text-xs text-[#635647]">
+                        <p className="text-xs text-slate-600">
                           {readiness?.telegram.configured
                             ? `Configured · ${readiness.telegram.chatIdCount} chat target(s)`
                             : 'Set TELEGRAM_BOT_TOKEN & TELEGRAM_CHAT_ID in server env'}
@@ -751,7 +751,7 @@ export function AdminEcosystemPanel({
                     {getChannelStatusBadge(readiness?.telegram.configured, settings.telegram)}
                   </div>
 
-                  <p className="mt-3 text-[11px] text-[#635647]">
+                  <p className="mt-3 text-[11px] text-slate-600">
                     Routing: {settings.telegram.enabled ? 'Enabled' : 'Disabled'} · Last connected:{' '}
                     {formatTimestamp(settings.telegram.lastConnectedAtIso)}
                   </p>
@@ -766,7 +766,7 @@ export function AdminEcosystemPanel({
                       type="button"
                       onClick={() => void handleTestProvider('telegram')}
                       disabled={testingKey === 'telegram'}
-                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#1E1710] px-3 py-1.5 text-xs font-medium text-[#FAF7F2] hover:bg-[#35291E] disabled:opacity-50"
+                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
                     >
                       {testingKey === 'telegram' && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                       <span>Test Connection</span>
@@ -774,7 +774,7 @@ export function AdminEcosystemPanel({
                     <button
                       type="button"
                       onClick={() => setSubTab('telegram')}
-                      className="min-h-[36px] rounded-lg border border-[rgba(30,23,16,0.16)] px-3 py-1.5 text-xs font-medium text-[#1E1710] hover:bg-[#F2ECE1]"
+                      className="min-h-[36px] rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-900 hover:bg-slate-100"
                     >
                       Configure
                     </button>
@@ -782,18 +782,18 @@ export function AdminEcosystemPanel({
                 </div>
 
                 {/* Discord Card */}
-                <div className="rounded-xl border border-[rgba(30,23,16,0.12)] bg-[#FFFDF9] p-5">
+                <div className="rounded-xl border border-slate-200 bg-white p-5">
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-center gap-2.5">
-                      <Hash className="h-4 w-4 text-[#8A5A17]" />
+                      <Hash className="h-4 w-4 text-emerald-700" />
                       <div>
                         <div className="flex items-center gap-1.5">
-                          <h3 className="text-sm font-semibold text-[#1E1710]">
+                          <h3 className="text-sm font-semibold text-slate-900">
                             Discord Ops Webhooks
                           </h3>
                           <HelpInfoButton section="discord_webhooks" />
                         </div>
-                        <p className="text-xs text-[#635647]">
+                        <p className="text-xs text-slate-600">
                           {readiness?.discord.configured
                             ? `${readiness.discord.channels.filter((c) => c.configured).length} / 6 channels configured`
                             : 'Set DISCORD_WEBHOOK_URL or per-channel env vars'}
@@ -803,7 +803,7 @@ export function AdminEcosystemPanel({
                     {getChannelStatusBadge(readiness?.discord.configured, settings.discord)}
                   </div>
 
-                  <p className="mt-3 text-[11px] text-[#635647]">
+                  <p className="mt-3 text-[11px] text-slate-600">
                     Routing: {settings.discord.enabled ? 'Enabled' : 'Disabled'} · Last connected:{' '}
                     {formatTimestamp(settings.discord.lastConnectedAtIso)}
                   </p>
@@ -818,7 +818,7 @@ export function AdminEcosystemPanel({
                       type="button"
                       onClick={() => void handleTestProvider('discord', { channelKey: 'system-alerts' })}
                       disabled={testingKey === 'discord:system-alerts'}
-                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#1E1710] px-3 py-1.5 text-xs font-medium text-[#FAF7F2] hover:bg-[#35291E] disabled:opacity-50"
+                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
                     >
                       {testingKey === 'discord:system-alerts' && (
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -828,7 +828,7 @@ export function AdminEcosystemPanel({
                     <button
                       type="button"
                       onClick={() => setSubTab('discord')}
-                      className="min-h-[36px] rounded-lg border border-[rgba(30,23,16,0.16)] px-3 py-1.5 text-xs font-medium text-[#1E1710] hover:bg-[#F2ECE1]"
+                      className="min-h-[36px] rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-900 hover:bg-slate-100"
                     >
                       Manage 6 Channels
                     </button>
@@ -836,18 +836,18 @@ export function AdminEcosystemPanel({
                 </div>
 
                 {/* WhatsApp Business Card */}
-                <div className="rounded-xl border border-[rgba(30,23,16,0.12)] bg-[#FFFDF9] p-5">
+                <div className="rounded-xl border border-slate-200 bg-white p-5">
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-center gap-2.5">
-                      <MessageSquare className="h-4 w-4 text-[#8A5A17]" />
+                      <MessageSquare className="h-4 w-4 text-emerald-700" />
                       <div>
                         <div className="flex items-center gap-1.5">
-                          <h3 className="text-sm font-semibold text-[#1E1710]">
+                          <h3 className="text-sm font-semibold text-slate-900">
                             WhatsApp Business Cloud API
                           </h3>
                           <HelpInfoButton section="whatsapp_cloud" />
                         </div>
-                        <p className="text-xs text-[#635647]">
+                        <p className="text-xs text-slate-600">
                           {readiness?.whatsapp.configured
                             ? 'Configured · Meta Cloud Graph API ready'
                             : 'Set WHATSAPP_ACCESS_TOKEN & WHATSAPP_PHONE_NUMBER_ID'}
@@ -857,7 +857,7 @@ export function AdminEcosystemPanel({
                     {getChannelStatusBadge(readiness?.whatsapp.configured, settings.whatsapp)}
                   </div>
 
-                  <p className="mt-3 text-[11px] text-[#635647]">
+                  <p className="mt-3 text-[11px] text-slate-600">
                     Verify token: {readiness?.whatsapp.hasVerifyToken ? 'Set' : 'Unset'} · App
                     Secret: {readiness?.whatsapp.hasAppSecret ? 'Set' : 'Unset'} · Last connected:{' '}
                     {formatTimestamp(settings.whatsapp.lastConnectedAtIso)}
@@ -873,7 +873,7 @@ export function AdminEcosystemPanel({
                       type="button"
                       onClick={() => void handleTestProvider('whatsapp')}
                       disabled={testingKey === 'whatsapp'}
-                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#1E1710] px-3 py-1.5 text-xs font-medium text-[#FAF7F2] hover:bg-[#35291E] disabled:opacity-50"
+                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
                     >
                       {testingKey === 'whatsapp' && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                       <span>Test Connection</span>
@@ -881,7 +881,7 @@ export function AdminEcosystemPanel({
                     <button
                       type="button"
                       onClick={() => setSubTab('whatsapp')}
-                      className="min-h-[36px] rounded-lg border border-[rgba(30,23,16,0.16)] px-3 py-1.5 text-xs font-medium text-[#1E1710] hover:bg-[#F2ECE1]"
+                      className="min-h-[36px] rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-900 hover:bg-slate-100"
                     >
                       Templates &amp; Opt-In
                     </button>
@@ -889,18 +889,18 @@ export function AdminEcosystemPanel({
                 </div>
 
                 {/* AI Customer Support Card */}
-                <div className="rounded-xl border border-[rgba(30,23,16,0.12)] bg-[#FFFDF9] p-5">
+                <div className="rounded-xl border border-slate-200 bg-white p-5">
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-center gap-2.5">
-                      <Bot className="h-4 w-4 text-[#8A5A17]" />
+                      <Bot className="h-4 w-4 text-emerald-700" />
                       <div>
                         <div className="flex items-center gap-1.5">
-                          <h3 className="text-sm font-semibold text-[#1E1710]">
+                          <h3 className="text-sm font-semibold text-slate-900">
                             AI Customer Support Engine
                           </h3>
                           <HelpInfoButton section="chatbot_studio" />
                         </div>
-                        <p className="text-xs text-[#635647]">
+                        <p className="text-xs text-slate-600">
                           {readiness?.aiSupport.configured
                             ? `${readiness.aiSupport.provider} · ${readiness.aiSupport.model}`
                             : 'GEMINI_API_KEY not set · Deterministic grounded fallback active'}
@@ -909,7 +909,7 @@ export function AdminEcosystemPanel({
                     </div>
                     <span
                       className={`inline-flex items-center gap-1 text-xs font-semibold ${
-                        readiness?.aiSupport.configured ? 'text-emerald-800' : 'text-[#8A5A17]'
+                        readiness?.aiSupport.configured ? 'text-emerald-800' : 'text-emerald-700'
                       }`}
                     >
                       {readiness?.aiSupport.configured ? (
@@ -921,7 +921,7 @@ export function AdminEcosystemPanel({
                     </span>
                   </div>
 
-                  <p className="mt-3 text-[11px] text-[#635647]">
+                  <p className="mt-3 text-[11px] text-slate-600">
                     Shared across Website Widget &amp; WhatsApp/Meta Webhooks · Human takeover
                     supported
                   </p>
@@ -931,7 +931,7 @@ export function AdminEcosystemPanel({
                       type="button"
                       onClick={() => void handleTestProvider('ai')}
                       disabled={testingKey === 'ai'}
-                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#1E1710] px-3 py-1.5 text-xs font-medium text-[#FAF7F2] hover:bg-[#35291E] disabled:opacity-50"
+                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
                     >
                       {testingKey === 'ai' && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                       <span>Test Gemini Key</span>
@@ -939,7 +939,7 @@ export function AdminEcosystemPanel({
                     <button
                       type="button"
                       onClick={onOpenChatbot}
-                      className="min-h-[36px] rounded-lg border border-[rgba(30,23,16,0.16)] px-3 py-1.5 text-xs font-medium text-[#1E1710] hover:bg-[#F2ECE1]"
+                      className="min-h-[36px] rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-900 hover:bg-slate-100"
                     >
                       Open Chatbot Studio
                     </button>
@@ -948,16 +948,16 @@ export function AdminEcosystemPanel({
               </div>
 
               {/* Server-Side Credentials, Webhook URLs & External Gateways Inspector */}
-              <div className="rounded-2xl border border-[rgba(30,23,16,0.12)] bg-[#FFFDF9] p-6 space-y-5">
-                <div className="flex flex-col gap-2 border-b border-[rgba(30,23,16,0.10)] pb-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="rounded-2xl border border-slate-200 bg-white p-6 space-y-5">
+                <div className="flex flex-col gap-2 border-b border-slate-200 pb-4 sm:flex-row sm:items-center sm:justify-between">
                   <div>
                     <div className="flex items-center gap-2">
-                      <KeyRound className="h-4 w-4 text-[#8A5A17]" />
-                      <h3 className="font-display text-lg font-semibold text-[#1E1710]">
+                      <KeyRound className="h-4 w-4 text-emerald-700" />
+                      <h3 className="font-display text-lg font-semibold text-slate-900">
                         All Server Integrations, Credentials &amp; Webhook Endpoints
                       </h3>
                     </div>
-                    <p className="mt-0.5 text-xs text-[#635647]">
+                    <p className="mt-0.5 text-xs text-slate-600">
                       Private API keys &amp; secrets live exclusively in Cloud Run / Server
                       Environment Variables and are never exposed to the browser.
                     </p>
@@ -965,7 +965,7 @@ export function AdminEcosystemPanel({
                   <button
                     type="button"
                     onClick={() => setSubTab('diagnostics')}
-                    className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#1E1710] px-3.5 py-1.5 text-xs font-medium text-[#FAF7F2] hover:bg-[#35291E]"
+                    className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-emerald-700"
                   >
                     <Wrench className="h-3.5 w-3.5" />
                     <span>Run All Diagnostics</span>
@@ -974,30 +974,30 @@ export function AdminEcosystemPanel({
 
                 <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                   {/* Meta Messenger & Instagram */}
-                  <div className="rounded-xl border border-[rgba(30,23,16,0.10)] bg-[#FAF7F2] p-4 text-xs space-y-2.5">
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5">
-                        <MessageSquare className="h-4 w-4 text-[#8A5A17]" />
-                        <p className="font-semibold text-[#1E1710]">
+                        <MessageSquare className="h-4 w-4 text-emerald-700" />
+                        <p className="font-semibold text-slate-900">
                           Meta Messenger &amp; Instagram DM
                         </p>
                         <HelpInfoButton section="meta_channels" />
                       </div>
                       <span
                         className={`font-mono text-[11px] font-semibold ${
-                          readiness?.meta?.configured ? 'text-emerald-800' : 'text-[#635647]'
+                          readiness?.meta?.configured ? 'text-emerald-800' : 'text-slate-600'
                         }`}
                       >
                         {readiness?.meta?.configured ? 'Configured' : 'Not Configured'}
                       </span>
                     </div>
-                    <p className="text-[#635647]">
-                      App Secret: <strong className="font-mono text-[#1E1710]">{readiness?.meta?.hasAppSecret ? 'Set' : 'Missing'}</strong> ·
-                      Verify Token: <strong className="font-mono text-[#1E1710]">{readiness?.meta?.hasVerifyToken ? 'Set' : 'Missing'}</strong> ·
-                      Page Token: <strong className="font-mono text-[#1E1710]">{readiness?.meta?.hasPageAccessToken ? 'Set' : 'Optional'}</strong>
+                    <p className="text-slate-600">
+                      App Secret: <strong className="font-mono text-slate-900">{readiness?.meta?.hasAppSecret ? 'Set' : 'Missing'}</strong> ·
+                      Verify Token: <strong className="font-mono text-slate-900">{readiness?.meta?.hasVerifyToken ? 'Set' : 'Missing'}</strong> ·
+                      Page Token: <strong className="font-mono text-slate-900">{readiness?.meta?.hasPageAccessToken ? 'Set' : 'Optional'}</strong>
                     </p>
-                    <div className="flex items-center justify-between gap-2 rounded-lg border border-[rgba(30,23,16,0.10)] bg-[#FFFDF9] px-2.5 py-1.5">
-                      <code className="truncate font-mono text-[11px] text-[#1E1710]">
+                    <div className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5">
+                      <code className="truncate font-mono text-[11px] text-slate-900">
                         {buildWebhookUrl(readiness?.meta?.webhookPath || '/api/channels/webhook')}
                       </code>
                       <button
@@ -1008,7 +1008,7 @@ export function AdminEcosystemPanel({
                             buildWebhookUrl(readiness?.meta?.webhookPath || '/api/channels/webhook')
                           )
                         }
-                        className="inline-flex shrink-0 items-center gap-1 rounded border border-[rgba(30,23,16,0.14)] px-2 py-1 text-[10px] font-medium hover:bg-[#F2ECE1]"
+                        className="inline-flex shrink-0 items-center gap-1 rounded border border-slate-200 px-2 py-1 text-[10px] font-medium hover:bg-slate-100"
                       >
                         {copiedKey === 'meta_webhook' ? (
                           <Check className="h-3 w-3 text-emerald-700" />
@@ -1021,26 +1021,26 @@ export function AdminEcosystemPanel({
                   </div>
 
                   {/* Payment Gateways */}
-                  <div className="rounded-xl border border-[rgba(30,23,16,0.10)] bg-[#FAF7F2] p-4 text-xs space-y-2.5">
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5">
-                        <CreditCard className="h-4 w-4 text-[#8A5A17]" />
-                        <p className="font-semibold text-[#1E1710]">
+                        <CreditCard className="h-4 w-4 text-emerald-700" />
+                        <p className="font-semibold text-slate-900">
                           Online Payments (SSLCommerz &amp; bKash)
                         </p>
                         <HelpInfoButton section="payment_gateways" />
                       </div>
                       <span
                         className={`font-mono text-[11px] font-semibold ${
-                          readiness?.payments?.anyConfigured ? 'text-emerald-800' : 'text-[#635647]'
+                          readiness?.payments?.anyConfigured ? 'text-emerald-800' : 'text-slate-600'
                         }`}
                       >
                         {readiness?.payments?.anyConfigured ? 'Configured' : 'Not Configured'}
                       </span>
                     </div>
-                    <p className="text-[#635647]">
+                    <p className="text-slate-600">
                       SSLCommerz:{' '}
-                      <strong className="font-mono text-[#1E1710]">
+                      <strong className="font-mono text-slate-900">
                         {readiness?.payments?.sslcommerz.configured
                           ? readiness.payments.sslcommerz.liveMode
                             ? 'Live'
@@ -1048,7 +1048,7 @@ export function AdminEcosystemPanel({
                           : 'Unset'}
                       </strong>{' '}
                       · bKash PGW:{' '}
-                      <strong className="font-mono text-[#1E1710]">
+                      <strong className="font-mono text-slate-900">
                         {readiness?.payments?.bkash.configured
                           ? readiness.payments.bkash.liveMode
                             ? 'Live'
@@ -1056,8 +1056,8 @@ export function AdminEcosystemPanel({
                           : 'Unset'}
                       </strong>
                     </p>
-                    <div className="flex items-center justify-between gap-2 rounded-lg border border-[rgba(30,23,16,0.10)] bg-[#FFFDF9] px-2.5 py-1.5">
-                      <code className="truncate font-mono text-[11px] text-[#1E1710]">
+                    <div className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5">
+                      <code className="truncate font-mono text-[11px] text-slate-900">
                         {buildWebhookUrl(
                           readiness?.payments?.callbackPath || '/api/payments/callback'
                         )}
@@ -1072,7 +1072,7 @@ export function AdminEcosystemPanel({
                             )
                           )
                         }
-                        className="inline-flex shrink-0 items-center gap-1 rounded border border-[rgba(30,23,16,0.14)] px-2 py-1 text-[10px] font-medium hover:bg-[#F2ECE1]"
+                        className="inline-flex shrink-0 items-center gap-1 rounded border border-slate-200 px-2 py-1 text-[10px] font-medium hover:bg-slate-100"
                       >
                         {copiedKey === 'pay_callback' ? (
                           <Check className="h-3 w-3 text-emerald-700" />
@@ -1085,43 +1085,43 @@ export function AdminEcosystemPanel({
                   </div>
 
                   {/* Courier APIs */}
-                  <div className="rounded-xl border border-[rgba(30,23,16,0.10)] bg-[#FAF7F2] p-4 text-xs space-y-2.5">
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5">
-                        <Truck className="h-4 w-4 text-[#8A5A17]" />
-                        <p className="font-semibold text-[#1E1710]">
+                        <Truck className="h-4 w-4 text-emerald-700" />
+                        <p className="font-semibold text-slate-900">
                           Couriers (Steadfast, Pathao, RedX)
                         </p>
                         <HelpInfoButton section="courier_partners" />
                       </div>
                       <span
                         className={`font-mono text-[11px] font-semibold ${
-                          readiness?.couriers?.anyLiveCourier ? 'text-emerald-800' : 'text-[#635647]'
+                          readiness?.couriers?.anyLiveCourier ? 'text-emerald-800' : 'text-slate-600'
                         }`}
                       >
                         {readiness?.couriers?.anyLiveCourier ? 'Configured' : 'Not Configured'}
                       </span>
                     </div>
-                    <p className="text-[#635647]">
+                    <p className="text-slate-600">
                       Steadfast:{' '}
-                      <strong className="font-mono text-[#1E1710]">
+                      <strong className="font-mono text-slate-900">
                         {readiness?.couriers?.steadfast ? 'Set' : 'Unset'}
                       </strong>{' '}
                       · Pathao:{' '}
-                      <strong className="font-mono text-[#1E1710]">
+                      <strong className="font-mono text-slate-900">
                         {readiness?.couriers?.pathao ? 'Set' : 'Unset'}
                       </strong>{' '}
                       · RedX:{' '}
-                      <strong className="font-mono text-[#1E1710]">
+                      <strong className="font-mono text-slate-900">
                         {readiness?.couriers?.redx ? 'Set' : 'Unset'}
                       </strong>{' '}
                       · Webhook Secret:{' '}
-                      <strong className="font-mono text-[#1E1710]">
+                      <strong className="font-mono text-slate-900">
                         {readiness?.couriers?.webhookSecret ? 'Set' : 'Unset'}
                       </strong>
                     </p>
-                    <div className="flex items-center justify-between gap-2 rounded-lg border border-[rgba(30,23,16,0.10)] bg-[#FFFDF9] px-2.5 py-1.5">
-                      <code className="truncate font-mono text-[11px] text-[#1E1710]">
+                    <div className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5">
+                      <code className="truncate font-mono text-[11px] text-slate-900">
                         {buildWebhookUrl(
                           readiness?.couriers?.webhookPath || '/api/courier/webhook'
                         )}
@@ -1136,7 +1136,7 @@ export function AdminEcosystemPanel({
                             )
                           )
                         }
-                        className="inline-flex shrink-0 items-center gap-1 rounded border border-[rgba(30,23,16,0.14)] px-2 py-1 text-[10px] font-medium hover:bg-[#F2ECE1]"
+                        className="inline-flex shrink-0 items-center gap-1 rounded border border-slate-200 px-2 py-1 text-[10px] font-medium hover:bg-slate-100"
                       >
                         {copiedKey === 'courier_webhook' ? (
                           <Check className="h-3 w-3 text-emerald-700" />
@@ -1149,11 +1149,11 @@ export function AdminEcosystemPanel({
                   </div>
 
                   {/* Direct SMS, Email & Worker Security */}
-                  <div className="rounded-xl border border-[rgba(30,23,16,0.10)] bg-[#FAF7F2] p-4 text-xs space-y-2.5">
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5">
-                        <Mail className="h-4 w-4 text-[#8A5A17]" />
-                        <p className="font-semibold text-[#1E1710]">
+                        <Mail className="h-4 w-4 text-emerald-700" />
+                        <p className="font-semibold text-slate-900">
                           Direct SMS, Email &amp; Queue Worker
                         </p>
                         <HelpInfoButton section="sms_email_gateways" />
@@ -1162,7 +1162,7 @@ export function AdminEcosystemPanel({
                         className={`font-mono text-[11px] font-semibold ${
                           readiness?.messaging?.anyDirectEmail || readiness?.messaging?.anyDirectSms
                             ? 'text-emerald-800'
-                            : 'text-[#635647]'
+                            : 'text-slate-600'
                         }`}
                       >
                         {readiness?.messaging?.anyDirectEmail || readiness?.messaging?.anyDirectSms
@@ -1170,26 +1170,26 @@ export function AdminEcosystemPanel({
                           : 'Not Configured'}
                       </span>
                     </div>
-                    <p className="text-[#635647]">
+                    <p className="text-slate-600">
                       Resend Email:{' '}
-                      <strong className="font-mono text-[#1E1710]">
+                      <strong className="font-mono text-slate-900">
                         {readiness?.messaging?.resendEmail ? 'Set' : 'Unset'}
                       </strong>{' '}
                       · BulkSMSBD:{' '}
-                      <strong className="font-mono text-[#1E1710]">
+                      <strong className="font-mono text-slate-900">
                         {readiness?.messaging?.bulksmsbd ? 'Set' : 'Unset'}
                       </strong>{' '}
                       · Twilio:{' '}
-                      <strong className="font-mono text-[#1E1710]">
+                      <strong className="font-mono text-slate-900">
                         {readiness?.messaging?.twilioSms ? 'Set' : 'Unset'}
                       </strong>{' '}
                       · Worker Secret:{' '}
-                      <strong className="font-mono text-[#1E1710]">
+                      <strong className="font-mono text-slate-900">
                         {readiness?.security?.workerSecretConfigured ? 'Set' : 'Unset'}
                       </strong>
                     </p>
-                    <div className="flex items-center justify-between gap-2 rounded-lg border border-[rgba(30,23,16,0.10)] bg-[#FFFDF9] px-2.5 py-1.5">
-                      <code className="truncate font-mono text-[11px] text-[#1E1710]">
+                    <div className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5">
+                      <code className="truncate font-mono text-[11px] text-slate-900">
                         {buildWebhookUrl('/api/notifications/worker')}
                       </code>
                       <button
@@ -1197,7 +1197,7 @@ export function AdminEcosystemPanel({
                         onClick={() =>
                           copyText('worker_url', buildWebhookUrl('/api/notifications/worker'))
                         }
-                        className="inline-flex shrink-0 items-center gap-1 rounded border border-[rgba(30,23,16,0.14)] px-2 py-1 text-[10px] font-medium hover:bg-[#F2ECE1]"
+                        className="inline-flex shrink-0 items-center gap-1 rounded border border-slate-200 px-2 py-1 text-[10px] font-medium hover:bg-slate-100"
                       >
                         {copiedKey === 'worker_url' ? (
                           <Check className="h-3 w-3 text-emerald-700" />
@@ -1215,7 +1215,7 @@ export function AdminEcosystemPanel({
 
           {/* SUB-TAB 2: TELEGRAM */}
           {subTab === 'telegram' && (
-            <div className="rounded-2xl border border-[rgba(30,23,16,0.12)] bg-[#FFFDF9] p-6 space-y-5">
+            <div className="rounded-2xl border border-slate-200 bg-white p-6 space-y-5">
               <div>
                 <div className="flex items-center gap-2">
                   <h3 className="font-display text-lg font-semibold">
@@ -1223,24 +1223,24 @@ export function AdminEcosystemPanel({
                   </h3>
                   <HelpInfoButton section="telegram_bot" />
                 </div>
-                <p className="mt-1 text-xs text-[#635647]">
+                <p className="mt-1 text-xs text-slate-600">
                   Bot token stays strictly in server secret <code>TELEGRAM_BOT_TOKEN</code>. Default
                   chat IDs come from <code>TELEGRAM_CHAT_ID</code>.
                 </p>
               </div>
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div className="rounded-xl border border-[rgba(30,23,16,0.10)] bg-[#FAF7F2] p-4 text-xs">
-                  <p className="font-semibold text-[#1E1710]">Server Secret Readiness</p>
-                  <p className="mt-1 text-[#635647]">
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs">
+                  <p className="font-semibold text-slate-900">Server Secret Readiness</p>
+                  <p className="mt-1 text-slate-600">
                     TELEGRAM_BOT_TOKEN:{' '}
-                    <span className="font-mono font-semibold text-[#1E1710]">
+                    <span className="font-mono font-semibold text-slate-900">
                       {readiness?.telegram.hasBotToken ? 'Configured in server env' : 'Not set'}
                     </span>
                   </p>
-                  <p className="mt-1 text-[#635647]">
+                  <p className="mt-1 text-slate-600">
                     Resolved Chat Targets:{' '}
-                    <span className="font-mono font-semibold text-[#1E1710]">
+                    <span className="font-mono font-semibold text-slate-900">
                       {readiness?.telegram.maskedChatIds.length
                         ? readiness.telegram.maskedChatIds.join(', ')
                         : 'None'}
@@ -1248,10 +1248,10 @@ export function AdminEcosystemPanel({
                   </p>
                 </div>
 
-                <label className="flex items-center justify-between rounded-xl border border-[rgba(30,23,16,0.10)] bg-[#FAF7F2] p-4 text-xs">
+                <label className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs">
                   <div>
-                    <span className="font-semibold text-[#1E1710]">Enable Telegram Dispatch</span>
-                    <p className="mt-0.5 text-[#635647]">
+                    <span className="font-semibold text-slate-900">Enable Telegram Dispatch</span>
+                    <p className="mt-0.5 text-slate-600">
                       Pause or resume all outgoing Telegram admin alerts
                     </p>
                   </div>
@@ -1264,13 +1264,13 @@ export function AdminEcosystemPanel({
                         telegram: { ...prev.telegram, enabled: e.target.checked },
                       }))
                     }
-                    className="h-4 w-4 accent-[#B47B2B]"
+                    className="h-4 w-4 accent-emerald-600"
                   />
                 </label>
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#1E1710]">
+                <label className="block text-xs font-medium text-slate-900">
                   Optional Non-Secret Chat ID Override (comma-separated numeric IDs)
                 </label>
                 <input
@@ -1283,7 +1283,7 @@ export function AdminEcosystemPanel({
                     }))
                   }
                   placeholder="Leave blank to use server TELEGRAM_CHAT_ID (e.g. -1001234567890)"
-                  className="mt-1.5 min-h-[42px] w-full rounded-lg border border-[rgba(30,23,16,0.18)] bg-white px-3.5 py-2 font-mono text-xs focus:border-[#B47B2B] focus:outline-none"
+                  className="mt-1.5 min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 font-mono text-xs focus:border-emerald-600 focus:outline-none"
                 />
               </div>
 
@@ -1292,7 +1292,7 @@ export function AdminEcosystemPanel({
                   type="button"
                   disabled={saving || !settingsLoaded}
                   onClick={() => void handleSave({ settings: { telegram: settings.telegram } })}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#1E1710] px-4 py-2 text-xs font-medium text-[#FAF7F2] hover:bg-[#35291E] disabled:opacity-50"
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
                 >
                   {saving ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1305,12 +1305,12 @@ export function AdminEcosystemPanel({
                   type="button"
                   disabled={testingKey === 'telegram'}
                   onClick={() => void handleTestProvider('telegram')}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[rgba(30,23,16,0.18)] bg-[#FFFDF9] px-4 py-2 text-xs font-medium text-[#1E1710] hover:bg-[#F2ECE1] disabled:opacity-50"
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-900 hover:bg-slate-100 disabled:opacity-50"
                 >
                   {testingKey === 'telegram' ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   ) : (
-                    <Send className="h-3.5 w-3.5 text-[#8A5A17]" />
+                    <Send className="h-3.5 w-3.5 text-emerald-700" />
                   )}
                   <span>Send Test Ping</span>
                 </button>
@@ -1320,7 +1320,7 @@ export function AdminEcosystemPanel({
                     <button
                       type="button"
                       onClick={() => confirmResetSection('telegram')}
-                      className="rounded-md bg-[#1E1710] px-2.5 py-1 text-[11px] font-medium text-[#FAF7F2]"
+                      className="rounded-md bg-emerald-600 px-2.5 py-1 text-[11px] font-medium text-white"
                     >
                       Confirm Reset
                     </button>
@@ -1336,7 +1336,7 @@ export function AdminEcosystemPanel({
                   <button
                     type="button"
                     onClick={() => setPendingReset('telegram')}
-                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[rgba(30,23,16,0.14)] bg-[#FAF7F2] px-3.5 py-2 text-xs font-medium text-[#635647] hover:text-[#1E1710]"
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-medium text-slate-600 hover:text-slate-900"
                   >
                     <RotateCcw className="h-3.5 w-3.5" />
                     <span>Reset</span>
@@ -1348,19 +1348,19 @@ export function AdminEcosystemPanel({
 
           {/* SUB-TAB 3: DISCORD */}
           {subTab === 'discord' && (
-            <div className="rounded-2xl border border-[rgba(30,23,16,0.12)] bg-[#FFFDF9] p-6 space-y-5">
+            <div className="rounded-2xl border border-slate-200 bg-white p-6 space-y-5">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <div className="flex items-center gap-2">
                     <h3 className="font-display text-lg font-semibold">Discord Channel Webhooks</h3>
                     <HelpInfoButton section="discord_webhooks" />
                   </div>
-                  <p className="mt-1 text-xs text-[#635647]">
+                  <p className="mt-1 text-xs text-slate-600">
                     Webhook URLs stay exclusively in server env vars (<code>DISCORD_WEBHOOK_*</code>{' '}
                     or fallback <code>DISCORD_WEBHOOK_URL</code>).
                   </p>
                 </div>
-                <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#1E1710]">
+                <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-900">
                   <input
                     type="checkbox"
                     checked={settings.discord.enabled}
@@ -1370,7 +1370,7 @@ export function AdminEcosystemPanel({
                         discord: { ...prev.discord, enabled: e.target.checked },
                       }))
                     }
-                    className="h-4 w-4 accent-[#B47B2B]"
+                    className="h-4 w-4 accent-emerald-600"
                   />
                   <span>Discord Enabled</span>
                 </label>
@@ -1379,7 +1379,7 @@ export function AdminEcosystemPanel({
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead>
-                    <tr className="border-b border-[rgba(30,23,16,0.12)] text-[#635647]">
+                    <tr className="border-b border-slate-200 text-slate-600">
                       <th className="py-2.5 pr-4 font-semibold">Channel</th>
                       <th className="py-2.5 pr-4 font-semibold">Server Env Variable</th>
                       <th className="py-2.5 pr-4 font-semibold">Webhook Status</th>
@@ -1387,16 +1387,16 @@ export function AdminEcosystemPanel({
                       <th className="py-2.5 text-right font-semibold">Test</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[rgba(30,23,16,0.08)]">
+                  <tbody className="divide-y divide-slate-200">
                     {DISCORD_CHANNEL_KEYS.map((key) => {
                       const chStatus = readiness?.discord.channels.find((c) => c.channelKey === key);
                       const testId = `discord:${key}`;
                       return (
                         <tr key={key}>
-                          <td className="py-3 pr-4 font-mono font-semibold text-[#1E1710]">
+                          <td className="py-3 pr-4 font-mono font-semibold text-slate-900">
                             {DISCORD_LABELS[key].channel}
                           </td>
-                          <td className="py-3 pr-4 font-mono text-[11px] text-[#635647]">
+                          <td className="py-3 pr-4 font-mono text-[11px] text-slate-600">
                             {DISCORD_LABELS[key].env}
                           </td>
                           <td className="py-3 pr-4">
@@ -1405,7 +1405,7 @@ export function AdminEcosystemPanel({
                                 {chStatus.usesDedicatedWebhook ? 'Dedicated' : 'Default Fallback'}
                               </span>
                             ) : (
-                              <span className="text-[#635647]">Not configured</span>
+                              <span className="text-slate-600">Not configured</span>
                             )}
                           </td>
                           <td className="py-3 pr-4">
@@ -1424,7 +1424,7 @@ export function AdminEcosystemPanel({
                                   },
                                 }))
                               }
-                              className="h-4 w-4 accent-[#B47B2B]"
+                              className="h-4 w-4 accent-emerald-600"
                             />
                           </td>
                           <td className="py-3 text-right">
@@ -1432,7 +1432,7 @@ export function AdminEcosystemPanel({
                               type="button"
                               disabled={testingKey === testId}
                               onClick={() => void handleTestProvider('discord', { channelKey: key })}
-                              className="inline-flex min-h-[32px] items-center gap-1 rounded-md border border-[rgba(30,23,16,0.16)] bg-[#FAF7F2] px-2.5 py-1 text-[11px] font-medium text-[#1E1710] hover:bg-[#F2ECE1] disabled:opacity-50"
+                              className="inline-flex min-h-[32px] items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-900 hover:bg-slate-100 disabled:opacity-50"
                             >
                               {testingKey === testId && (
                                 <Loader2 className="h-3 w-3 animate-spin" />
@@ -1452,7 +1452,7 @@ export function AdminEcosystemPanel({
                   type="button"
                   disabled={saving || !settingsLoaded}
                   onClick={() => void handleSave({ settings: { discord: settings.discord } })}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#1E1710] px-4 py-2 text-xs font-medium text-[#FAF7F2] hover:bg-[#35291E] disabled:opacity-50"
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
                 >
                   {saving ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1467,7 +1467,7 @@ export function AdminEcosystemPanel({
                     <button
                       type="button"
                       onClick={() => confirmResetSection('discord')}
-                      className="rounded-md bg-[#1E1710] px-2.5 py-1 text-[11px] font-medium text-[#FAF7F2]"
+                      className="rounded-md bg-emerald-600 px-2.5 py-1 text-[11px] font-medium text-white"
                     >
                       Confirm Reset
                     </button>
@@ -1483,7 +1483,7 @@ export function AdminEcosystemPanel({
                   <button
                     type="button"
                     onClick={() => setPendingReset('discord')}
-                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[rgba(30,23,16,0.14)] bg-[#FAF7F2] px-3.5 py-2 text-xs font-medium text-[#635647] hover:text-[#1E1710]"
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-medium text-slate-600 hover:text-slate-900"
                   >
                     <RotateCcw className="h-3.5 w-3.5" />
                     <span>Reset</span>
@@ -1495,7 +1495,7 @@ export function AdminEcosystemPanel({
 
           {/* SUB-TAB 4: WHATSAPP */}
           {subTab === 'whatsapp' && (
-            <div className="rounded-2xl border border-[rgba(30,23,16,0.12)] bg-[#FFFDF9] p-6 space-y-5">
+            <div className="rounded-2xl border border-slate-200 bg-white p-6 space-y-5">
               <div>
                 <div className="flex items-center gap-2">
                   <h3 className="font-display text-lg font-semibold">
@@ -1503,24 +1503,24 @@ export function AdminEcosystemPanel({
                   </h3>
                   <HelpInfoButton section="whatsapp_cloud" />
                 </div>
-                <p className="mt-1 text-xs text-[#635647]">
+                <p className="mt-1 text-xs text-slate-600">
                   Proactive messages outside the 24-hour customer care window require verified opt-in
                   and a Meta-approved utility template.
                 </p>
               </div>
 
               {/* Copyable Webhook URL */}
-              <div className="flex flex-col gap-2 rounded-xl border border-[rgba(30,23,16,0.10)] bg-[#FAF7F2] p-3.5 text-xs sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0">
-                  <p className="font-semibold text-[#1E1710]">Inbound Meta Webhook Callback URL</p>
-                  <code className="mt-0.5 block truncate font-mono text-[11px] text-[#635647]">
+                  <p className="font-semibold text-slate-900">Inbound Meta Webhook Callback URL</p>
+                  <code className="mt-0.5 block truncate font-mono text-[11px] text-slate-600">
                     {buildWebhookUrl('/api/channels/webhook')}
                   </code>
                 </div>
                 <button
                   type="button"
                   onClick={() => copyText('wa_webhook', buildWebhookUrl('/api/channels/webhook'))}
-                  className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-lg border border-[rgba(30,23,16,0.16)] bg-[#FFFDF9] px-3 py-1.5 text-xs font-medium hover:bg-[#F2ECE1]"
+                  className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium hover:bg-slate-100"
                 >
                   {copiedKey === 'wa_webhook' ? (
                     <Check className="h-3.5 w-3.5 text-emerald-700" />
@@ -1531,33 +1531,33 @@ export function AdminEcosystemPanel({
                 </button>
               </div>
 
-              <div className="grid grid-cols-2 gap-3 rounded-xl border border-[rgba(30,23,16,0.10)] bg-[#FAF7F2] p-4 text-xs sm:grid-cols-5">
+              <div className="grid grid-cols-2 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs sm:grid-cols-5">
                 <div>
-                  <p className="text-[#635647]">Access Token</p>
+                  <p className="text-slate-600">Access Token</p>
                   <p className="mt-0.5 font-mono font-semibold">
                     {readiness?.whatsapp.hasAccessToken ? 'Set' : 'Missing'}
                   </p>
                 </div>
                 <div>
-                  <p className="text-[#635647]">Phone Number ID</p>
+                  <p className="text-slate-600">Phone Number ID</p>
                   <p className="mt-0.5 font-mono font-semibold">
                     {readiness?.whatsapp.hasPhoneNumberId ? 'Set' : 'Missing'}
                   </p>
                 </div>
                 <div>
-                  <p className="text-[#635647]">WABA ID</p>
+                  <p className="text-slate-600">WABA ID</p>
                   <p className="mt-0.5 font-mono font-semibold">
                     {readiness?.whatsapp.hasBusinessAccountId ? 'Set' : 'Missing'}
                   </p>
                 </div>
                 <div>
-                  <p className="text-[#635647]">Verify Token</p>
+                  <p className="text-slate-600">Verify Token</p>
                   <p className="mt-0.5 font-mono font-semibold">
                     {readiness?.whatsapp.hasVerifyToken ? 'Set' : 'Missing'}
                   </p>
                 </div>
                 <div>
-                  <p className="text-[#635647]">App Secret</p>
+                  <p className="text-slate-600">App Secret</p>
                   <p className="mt-0.5 font-mono font-semibold">
                     {readiness?.whatsapp.hasAppSecret ? 'Set' : 'Missing'}
                   </p>
@@ -1575,7 +1575,7 @@ export function AdminEcosystemPanel({
                 ).map(([field, label]) => (
                   <label
                     key={field}
-                    className="flex items-center justify-between rounded-xl border border-[rgba(30,23,16,0.10)] bg-[#FAF7F2] px-4 py-3 text-xs font-medium"
+                    className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs font-medium"
                   >
                     <span>{label}</span>
                     <input
@@ -1587,7 +1587,7 @@ export function AdminEcosystemPanel({
                           whatsapp: { ...prev.whatsapp, [field]: e.target.checked },
                         }))
                       }
-                      className="h-4 w-4 accent-[#B47B2B]"
+                      className="h-4 w-4 accent-emerald-600"
                     />
                   </label>
                 ))}
@@ -1595,7 +1595,7 @@ export function AdminEcosystemPanel({
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                 <div>
-                  <label className="block text-xs font-medium text-[#1E1710]">
+                  <label className="block text-xs font-medium text-slate-900">
                     Order Confirmation Template Name
                   </label>
                   <input
@@ -1611,11 +1611,11 @@ export function AdminEcosystemPanel({
                       }))
                     }
                     placeholder="e.g. order_confirmed_utility"
-                    className="mt-1 min-h-[40px] w-full rounded-lg border border-[rgba(30,23,16,0.18)] bg-white px-3 py-2 font-mono text-xs"
+                    className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-[#1E1710]">
+                  <label className="block text-xs font-medium text-slate-900">
                     Order Status Template Name
                   </label>
                   <input
@@ -1631,11 +1631,11 @@ export function AdminEcosystemPanel({
                       }))
                     }
                     placeholder="e.g. order_status_update"
-                    className="mt-1 min-h-[40px] w-full rounded-lg border border-[rgba(30,23,16,0.18)] bg-white px-3 py-2 font-mono text-xs"
+                    className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-[#1E1710]">
+                  <label className="block text-xs font-medium text-slate-900">
                     Template Language Code
                   </label>
                   <input
@@ -1648,7 +1648,7 @@ export function AdminEcosystemPanel({
                       }))
                     }
                     placeholder="en_US"
-                    className="mt-1 min-h-[40px] w-full rounded-lg border border-[rgba(30,23,16,0.18)] bg-white px-3 py-2 font-mono text-xs"
+                    className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs"
                   />
                 </div>
               </div>
@@ -1658,7 +1658,7 @@ export function AdminEcosystemPanel({
                   type="button"
                   disabled={saving || !settingsLoaded}
                   onClick={() => void handleSave({ settings: { whatsapp: settings.whatsapp } })}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#1E1710] px-4 py-2 text-xs font-medium text-[#FAF7F2] hover:bg-[#35291E] disabled:opacity-50"
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
                 >
                   {saving ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1671,7 +1671,7 @@ export function AdminEcosystemPanel({
                   type="button"
                   disabled={testingKey === 'whatsapp'}
                   onClick={() => void handleTestProvider('whatsapp')}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[rgba(30,23,16,0.18)] bg-[#FFFDF9] px-4 py-2 text-xs font-medium text-[#1E1710] hover:bg-[#F2ECE1] disabled:opacity-50"
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-900 hover:bg-slate-100 disabled:opacity-50"
                 >
                   {testingKey === 'whatsapp' && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                   <span>Verify Meta Graph Connection</span>
@@ -1682,7 +1682,7 @@ export function AdminEcosystemPanel({
                     <button
                       type="button"
                       onClick={() => confirmResetSection('whatsapp')}
-                      className="rounded-md bg-[#1E1710] px-2.5 py-1 text-[11px] font-medium text-[#FAF7F2]"
+                      className="rounded-md bg-emerald-600 px-2.5 py-1 text-[11px] font-medium text-white"
                     >
                       Confirm Reset
                     </button>
@@ -1698,7 +1698,7 @@ export function AdminEcosystemPanel({
                   <button
                     type="button"
                     onClick={() => setPendingReset('whatsapp')}
-                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[rgba(30,23,16,0.14)] bg-[#FAF7F2] px-3.5 py-2 text-xs font-medium text-[#635647] hover:text-[#1E1710]"
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-medium text-slate-600 hover:text-slate-900"
                   >
                     <RotateCcw className="h-3.5 w-3.5" />
                     <span>Reset</span>
@@ -1711,10 +1711,10 @@ export function AdminEcosystemPanel({
           {/* SUB-TAB 5: RULES & MESSAGE TEMPLATES */}
           {subTab === 'rules' && (
             <div className="space-y-6">
-              <div className="rounded-2xl border border-[rgba(30,23,16,0.12)] bg-[#FFFDF9] p-6 space-y-6">
+              <div className="rounded-2xl border border-slate-200 bg-white p-6 space-y-6">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <SlidersHorizontal className="h-4 w-4 text-[#8A5A17]" />
+                    <SlidersHorizontal className="h-4 w-4 text-emerald-700" />
                     <h3 className="font-display text-lg font-semibold">
                       Event Routing Matrix &amp; Retry Policy
                     </h3>
@@ -1726,7 +1726,7 @@ export function AdminEcosystemPanel({
                       <button
                         type="button"
                         onClick={() => confirmResetSection('rules')}
-                        className="rounded-md bg-[#1E1710] px-2.5 py-1 text-[11px] font-medium text-[#FAF7F2]"
+                        className="rounded-md bg-emerald-600 px-2.5 py-1 text-[11px] font-medium text-white"
                       >
                         Confirm Reset
                       </button>
@@ -1742,7 +1742,7 @@ export function AdminEcosystemPanel({
                     <button
                       type="button"
                       onClick={() => setPendingReset('rules')}
-                      className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-[rgba(30,23,16,0.14)] bg-[#FAF7F2] px-3 py-1.5 text-xs font-medium text-[#635647] hover:text-[#1E1710]"
+                      className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900"
                     >
                       <RotateCcw className="h-3.5 w-3.5" />
                       <span>Reset Matrix to Default</span>
@@ -1753,7 +1753,7 @@ export function AdminEcosystemPanel({
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs">
                     <thead>
-                      <tr className="border-b border-[rgba(30,23,16,0.12)] text-[#635647]">
+                      <tr className="border-b border-slate-200 text-slate-600">
                         <th className="py-2.5 pr-4 font-semibold">Business Event</th>
                         <th className="py-2.5 px-3 text-center font-semibold">Enabled</th>
                         <th className="py-2.5 px-3 text-center font-semibold">Telegram</th>
@@ -1761,14 +1761,14 @@ export function AdminEcosystemPanel({
                         <th className="py-2.5 px-3 text-center font-semibold">WhatsApp</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[rgba(30,23,16,0.08)]">
+                    <tbody className="divide-y divide-slate-200">
                       {BUSINESS_EVENT_TYPES.map((evt) => {
                         const row = rules.events[evt];
                         return (
                           <tr key={evt}>
                             <td className="py-3 pr-4">
-                              <p className="font-medium text-[#1E1710]">{EVENT_LABELS[evt]}</p>
-                              <p className="font-mono text-[10px] text-[#635647]">{evt}</p>
+                              <p className="font-medium text-slate-900">{EVENT_LABELS[evt]}</p>
+                              <p className="font-mono text-[10px] text-slate-600">{evt}</p>
                             </td>
                             {(['enabled', 'telegram', 'discord', 'whatsapp'] as const).map((col) => (
                               <td key={col} className="py-3 px-3 text-center">
@@ -1787,7 +1787,7 @@ export function AdminEcosystemPanel({
                                       },
                                     }))
                                   }
-                                  className="h-4 w-4 accent-[#B47B2B]"
+                                  className="h-4 w-4 accent-emerald-600"
                                 />
                               </td>
                             ))}
@@ -1798,9 +1798,9 @@ export function AdminEcosystemPanel({
                   </table>
                 </div>
 
-                <div className="grid grid-cols-1 gap-4 border-t border-[rgba(30,23,16,0.10)] pt-5 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="grid grid-cols-1 gap-4 border-t border-slate-200 pt-5 sm:grid-cols-2 lg:grid-cols-4">
                   <div>
-                    <label className="block text-xs font-medium text-[#1E1710]">
+                    <label className="block text-xs font-medium text-slate-900">
                       Owner Alert Email Override
                     </label>
                     <input
@@ -1815,11 +1815,11 @@ export function AdminEcosystemPanel({
                       placeholder={
                         readiness?.messaging?.maskedOwnerEmail || 'Leave blank for server env'
                       }
-                      className="mt-1 min-h-[40px] w-full rounded-lg border border-[rgba(30,23,16,0.18)] bg-white px-3 py-2 text-xs"
+                      className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-[#1E1710]">
+                    <label className="block text-xs font-medium text-slate-900">
                       Max Retry Attempts (1–8)
                     </label>
                     <input
@@ -1830,11 +1830,11 @@ export function AdminEcosystemPanel({
                       onChange={(e) =>
                         setRules((prev) => ({ ...prev, maxRetries: Number(e.target.value || 4) }))
                       }
-                      className="mt-1 min-h-[40px] w-full rounded-lg border border-[rgba(30,23,16,0.18)] bg-white px-3 py-2 font-mono text-xs tabular-nums"
+                      className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs tabular-nums"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-[#1E1710]">
+                    <label className="block text-xs font-medium text-slate-900">
                       Base Backoff Seconds (5–600)
                     </label>
                     <input
@@ -1848,11 +1848,11 @@ export function AdminEcosystemPanel({
                           baseBackoffSeconds: Number(e.target.value || 30),
                         }))
                       }
-                      className="mt-1 min-h-[40px] w-full rounded-lg border border-[rgba(30,23,16,0.18)] bg-white px-3 py-2 font-mono text-xs tabular-nums"
+                      className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs tabular-nums"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-[#1E1710]">
+                    <label className="block text-xs font-medium text-slate-900">
                       Low Stock Alert Threshold (jars)
                     </label>
                     <input
@@ -1866,7 +1866,7 @@ export function AdminEcosystemPanel({
                           lowStockThreshold: Number(e.target.value || 5),
                         }))
                       }
-                      className="mt-1 min-h-[40px] w-full rounded-lg border border-[rgba(30,23,16,0.18)] bg-white px-3 py-2 font-mono text-xs tabular-nums"
+                      className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs tabular-nums"
                     />
                   </div>
                 </div>
@@ -1875,7 +1875,7 @@ export function AdminEcosystemPanel({
                   type="button"
                   disabled={saving || !settingsLoaded}
                   onClick={() => void handleSave({ rules })}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#1E1710] px-4 py-2 text-xs font-medium text-[#FAF7F2] hover:bg-[#35291E] disabled:opacity-50"
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
                 >
                   {saving ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1910,7 +1910,7 @@ export function AdminEcosystemPanel({
           {subTab === 'history' && (
             <div className="space-y-6">
               {/* Filter & Worker Controls */}
-              <div className="flex flex-col gap-3 rounded-xl border border-[rgba(30,23,16,0.12)] bg-[#FFFDF9] p-4 lg:flex-row lg:items-center lg:justify-between">
+              <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 lg:flex-row lg:items-center lg:justify-between">
                 <div className="flex flex-wrap items-center gap-2">
                   <HelpInfoButton section="notification_history_dlq" />
                   <select
@@ -1919,7 +1919,7 @@ export function AdminEcosystemPanel({
                       setFilterChannel(e.target.value);
                       setPageOffset(0);
                     }}
-                    className="min-h-[38px] rounded-lg border border-[rgba(30,23,16,0.16)] bg-white px-3 text-xs"
+                    className="min-h-[38px] rounded-lg border border-slate-200 bg-white px-3 text-xs"
                   >
                     <option value="">All Channels</option>
                     <option value="telegram">Telegram</option>
@@ -1932,7 +1932,7 @@ export function AdminEcosystemPanel({
                       setFilterStatus(e.target.value);
                       setPageOffset(0);
                     }}
-                    className="min-h-[38px] rounded-lg border border-[rgba(30,23,16,0.16)] bg-white px-3 text-xs"
+                    className="min-h-[38px] rounded-lg border border-slate-200 bg-white px-3 text-xs"
                   >
                     <option value="">All Statuses</option>
                     <option value="sent">Sent</option>
@@ -1947,7 +1947,7 @@ export function AdminEcosystemPanel({
                       setFilterEvent(e.target.value);
                       setPageOffset(0);
                     }}
-                    className="min-h-[38px] rounded-lg border border-[rgba(30,23,16,0.16)] bg-white px-3 text-xs"
+                    className="min-h-[38px] rounded-lg border border-slate-200 bg-white px-3 text-xs"
                   >
                     <option value="">All Events</option>
                     {BUSINESS_EVENT_TYPES.map((evt) => (
@@ -1963,7 +1963,7 @@ export function AdminEcosystemPanel({
                     type="button"
                     disabled={queueBusy}
                     onClick={() => void handleQueueAction('process_queue')}
-                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#1E1710] px-3 py-1.5 text-xs font-medium text-[#FAF7F2] hover:bg-[#35291E] disabled:opacity-50"
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
                   >
                     <Play className="h-3.5 w-3.5" />
                     <span>Process Queue</span>
@@ -1972,25 +1972,25 @@ export function AdminEcosystemPanel({
                     type="button"
                     disabled={queueBusy}
                     onClick={() => void handleQueueAction('daily_summary')}
-                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[rgba(30,23,16,0.18)] bg-[#FAF7F2] px-3 py-1.5 text-xs font-medium text-[#1E1710] hover:bg-[#F2ECE1] disabled:opacity-50"
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-900 hover:bg-slate-100 disabled:opacity-50"
                   >
-                    <Bell className="h-3.5 w-3.5 text-[#8A5A17]" />
+                    <Bell className="h-3.5 w-3.5 text-emerald-700" />
                     <span>Send Daily Summary</span>
                   </button>
                   <button
                     type="button"
                     disabled={queueBusy}
                     onClick={() => void handleQueueAction('publish_test_event')}
-                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[rgba(30,23,16,0.18)] bg-[#FAF7F2] px-3 py-1.5 text-xs font-medium text-[#1E1710] hover:bg-[#F2ECE1] disabled:opacity-50"
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-900 hover:bg-slate-100 disabled:opacity-50"
                   >
-                    <ShieldAlert className="h-3.5 w-3.5 text-[#8A5A17]" />
+                    <ShieldAlert className="h-3.5 w-3.5 text-emerald-700" />
                     <span>Test Alert</span>
                   </button>
                 </div>
               </div>
 
               {/* Jobs & Dead-Letter Queue Table */}
-              <div className="rounded-2xl border border-[rgba(30,23,16,0.12)] bg-[#FFFDF9] p-5">
+              <div className="rounded-2xl border border-slate-200 bg-white p-5">
                 <div className="flex items-center justify-between">
                   <h3 className="font-display text-base font-semibold">
                     Notification Queue &amp; Dead-Letter Jobs ({totalJobs})
@@ -2000,7 +2000,7 @@ export function AdminEcosystemPanel({
                       type="button"
                       disabled={pageOffset === 0}
                       onClick={() => setPageOffset((o) => Math.max(0, o - pageLimit))}
-                      className="rounded border border-[rgba(30,23,16,0.16)] px-2.5 py-1 disabled:opacity-40"
+                      className="rounded border border-slate-200 px-2.5 py-1 disabled:opacity-40"
                     >
                       Prev
                     </button>
@@ -2008,7 +2008,7 @@ export function AdminEcosystemPanel({
                       type="button"
                       disabled={pageOffset + pageLimit >= totalJobs}
                       onClick={() => setPageOffset((o) => o + pageLimit)}
-                      className="rounded border border-[rgba(30,23,16,0.16)] px-2.5 py-1 disabled:opacity-40"
+                      className="rounded border border-slate-200 px-2.5 py-1 disabled:opacity-40"
                     >
                       Next
                     </button>
@@ -2018,7 +2018,7 @@ export function AdminEcosystemPanel({
                 <div className="mt-4 overflow-x-auto">
                   <table className="w-full text-left text-xs">
                     <thead>
-                      <tr className="border-b border-[rgba(30,23,16,0.10)] text-[#635647]">
+                      <tr className="border-b border-slate-200 text-slate-600">
                         <th className="py-2 pr-3 font-semibold">Channel</th>
                         <th className="py-2 pr-3 font-semibold">Event &amp; Summary</th>
                         <th className="py-2 pr-3 font-semibold">Status</th>
@@ -2027,15 +2027,15 @@ export function AdminEcosystemPanel({
                         <th className="py-2 text-right font-semibold">Action</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[rgba(30,23,16,0.08)]">
+                    <tbody className="divide-y divide-slate-200">
                       {jobs.map((job) => (
                         <tr key={job.jobId}>
-                          <td className="py-3 pr-3 font-mono uppercase text-[#1E1710]">
+                          <td className="py-3 pr-3 font-mono uppercase text-slate-900">
                             {job.channel}
                             {job.discordChannelKey ? ` · ${job.discordChannelKey}` : ''}
                           </td>
                           <td className="py-3 pr-3 max-w-md">
-                            <p className="font-medium text-[#1E1710]">{job.messageSummary}</p>
+                            <p className="font-medium text-slate-900">{job.messageSummary}</p>
                             {job.lastError && (
                               <p className="mt-0.5 text-[11px] text-red-700">{job.lastError}</p>
                             )}
@@ -2047,7 +2047,7 @@ export function AdminEcosystemPanel({
                                   ? 'text-emerald-800 font-semibold'
                                   : job.status === 'dead_letter'
                                     ? 'text-red-700 font-semibold'
-                                    : 'text-[#8A5A17] font-semibold'
+                                    : 'text-emerald-700 font-semibold'
                               }
                             >
                               {job.status}
@@ -2056,7 +2056,7 @@ export function AdminEcosystemPanel({
                           <td className="py-3 pr-3 font-mono tabular-nums">
                             {job.attemptCount}/{job.maxAttempts}
                           </td>
-                          <td className="py-3 pr-3 font-mono text-[11px] text-[#635647]">
+                          <td className="py-3 pr-3 font-mono text-[11px] text-slate-600">
                             {formatTimestamp(job.sentAtIso || job.updatedAtIso)}
                           </td>
                           <td className="py-3 text-right">
@@ -2067,7 +2067,7 @@ export function AdminEcosystemPanel({
                                 type="button"
                                 disabled={retryingJobId === job.jobId}
                                 onClick={() => void handleRetryJob(job.jobId)}
-                                className="inline-flex min-h-[30px] items-center gap-1 rounded border border-[rgba(30,23,16,0.18)] bg-[#FAF7F2] px-2.5 py-1 text-[11px] font-medium text-[#1E1710] hover:bg-[#F2ECE1] disabled:opacity-50"
+                                className="inline-flex min-h-[30px] items-center gap-1 rounded border border-slate-300 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-900 hover:bg-slate-100 disabled:opacity-50"
                               >
                                 {retryingJobId === job.jobId ? (
                                   <Loader2 className="h-3 w-3 animate-spin" />
@@ -2082,7 +2082,7 @@ export function AdminEcosystemPanel({
                       ))}
                       {jobs.length === 0 && (
                         <tr>
-                          <td colSpan={6} className="py-8 text-center text-[#635647]">
+                          <td colSpan={6} className="py-8 text-center text-slate-600">
                             No notification jobs match the selected filters yet.
                           </td>
                         </tr>
@@ -2093,22 +2093,22 @@ export function AdminEcosystemPanel({
               </div>
 
               {/* Delivery Attempt Audit Log */}
-              <div className="rounded-2xl border border-[rgba(30,23,16,0.12)] bg-[#FFFDF9] p-5">
+              <div className="rounded-2xl border border-slate-200 bg-white p-5">
                 <h3 className="font-display text-base font-semibold">
                   Delivery Attempt Logs ({totalLogs})
                 </h3>
-                <div className="mt-3 divide-y divide-[rgba(30,23,16,0.08)] text-xs">
+                <div className="mt-3 divide-y divide-slate-200 text-xs">
                   {logs.map((log) => (
                     <div
                       key={log.logId}
                       className="flex flex-col gap-1 py-2.5 sm:flex-row sm:items-center sm:justify-between"
                     >
                       <div className="min-w-0">
-                        <p className="font-medium text-[#1E1710]">
+                        <p className="font-medium text-slate-900">
                           <span className="font-mono uppercase">{log.channel}</span> ·{' '}
                           {log.eventType} · Attempt #{log.attemptNumber}
                         </p>
-                        <p className="truncate text-[#635647]">{log.messageSummary}</p>
+                        <p className="truncate text-slate-600">{log.messageSummary}</p>
                         {log.errorDetail && (
                           <p className="text-[11px] text-red-700">{log.errorDetail}</p>
                         )}
@@ -2120,17 +2120,17 @@ export function AdminEcosystemPanel({
                               ? 'font-semibold text-emerald-800'
                               : log.status === 'dead_letter' || log.status === 'failed'
                                 ? 'font-semibold text-red-700'
-                                : 'text-[#8A5A17]'
+                                : 'text-emerald-700'
                           }
                         >
                           {log.status}
                         </span>
-                        <p className="text-[#635647]">{formatTimestamp(log.createdAtIso)}</p>
+                        <p className="text-slate-600">{formatTimestamp(log.createdAtIso)}</p>
                       </div>
                     </div>
                   ))}
                   {logs.length === 0 && (
-                    <p className="py-6 text-center text-[#635647]">
+                    <p className="py-6 text-center text-slate-600">
                       No delivery attempt logs recorded yet.
                     </p>
                   )}

@@ -376,13 +376,13 @@ export function AdminChatbotPanel({
 
   const loadOlderButton = (kind: AdminListKind, count: number, label: string) =>
     count >= listMax[kind] ? (
-      <div className="flex flex-wrap items-center gap-2 text-xs text-[#635647]">
+      <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
         <span>Showing the latest {count} only.</span>
         <button
           type="button"
           disabled={olderBusy !== ''}
           onClick={() => void loadOlderList(kind)}
-          className="min-h-[32px] rounded-lg border border-[rgba(30,23,16,0.18)] bg-[#FFFDF9] px-3 font-medium text-[#1E1710] disabled:opacity-60"
+          className="min-h-[32px] rounded-lg border border-slate-300 bg-white px-3 font-medium text-slate-900 disabled:opacity-60"
         >
           {olderBusy === kind ? 'Loading…' : label}
         </button>
@@ -1501,8 +1501,8 @@ export function AdminChatbotPanel({
 
   if (loading) {
     return (
-      <div className="mt-8 flex items-center gap-2 text-xs text-[#635647]">
-        <Loader2 className="h-4 w-4 animate-spin text-[#B47B2B]" />
+      <div className="mt-8 flex items-center gap-2 text-xs text-slate-600">
+        <Loader2 className="h-4 w-4 animate-spin text-emerald-600" />
         <span>Loading AI Chatbot Management...</span>
       </div>
     );
@@ -1520,7 +1520,7 @@ export function AdminChatbotPanel({
             setStatusMsg('');
             void loadChatbotAdminData();
           }}
-          className="min-h-[40px] rounded-lg bg-[#1E1710] px-4 py-2 text-xs font-medium text-[#FAF7F2]"
+          className="min-h-[40px] rounded-lg bg-emerald-600 px-4 py-2 text-xs font-medium text-white"
         >
           Try again
         </button>
@@ -1531,19 +1531,19 @@ export function AdminChatbotPanel({
   return (
     <div className="mt-8 space-y-6">
       {/* Top Status & Publish Ribbon */}
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[rgba(30,23,16,0.12)] bg-[#FFFDF9] p-4 sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <Bot className="h-5 w-5 text-[#B47B2B]" />
-            <h2 className="font-display text-lg font-semibold text-[#1E1710]">
+            <Bot className="h-5 w-5 text-emerald-600" />
+            <h2 className="font-display text-lg font-semibold text-slate-900">
               Desi Ghee AI Chatbot Studio
             </h2>
             <HelpInfoButton section="chatbot_studio" />
-            <span className="rounded-md bg-[#F2ECE1] px-2 py-0.5 font-mono text-[11px] font-medium text-[#8A5A17]">
+            <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-medium text-emerald-700">
               v{draftConfig.version} · {draftConfig.lastSyncStatus}
             </span>
           </div>
-          <p className="text-xs text-[#635647]">
+          <p className="text-xs text-slate-600">
             Server Gemini Engine:{' '}
             {serverStatus?.health && !serverStatus.health.supportedModelConfigured ? (
               <span className="font-semibold text-red-700">
@@ -1570,7 +1570,7 @@ export function AdminChatbotPanel({
             type="button"
             onClick={() => handleSaveDraft()}
             disabled={saving}
-            className="min-h-[40px] rounded-lg border border-[rgba(30,23,16,0.2)] bg-[#FAF7F2] px-4 py-2 text-xs font-medium text-[#1E1710] hover:bg-[#F2ECE1]"
+            className="min-h-[40px] rounded-lg border border-slate-300 bg-slate-50 px-4 py-2 text-xs font-medium text-slate-900 hover:bg-slate-100"
           >
             Save Draft
           </button>
@@ -1578,16 +1578,16 @@ export function AdminChatbotPanel({
             type="button"
             onClick={() => handlePublishLive()}
             disabled={saving}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#1E1710] px-4 py-2 text-xs font-medium text-[#FAF7F2] hover:bg-[#35291E]"
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-medium text-white hover:bg-emerald-700"
           >
-            <Sparkles className="h-3.5 w-3.5 text-[#D89B2B]" />
+            <Sparkles className="h-3.5 w-3.5 text-emerald-600" />
             <span>{saving ? 'Publishing...' : 'Publish Live Changes'}</span>
           </button>
           <button
             type="button"
             onClick={() => loadChatbotAdminData(true)}
             aria-label="Refresh chatbot telemetry"
-            className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-[rgba(30,23,16,0.16)] text-[#635647] hover:bg-[#F2ECE1]"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100"
           >
             <RefreshCw className="h-3.5 w-3.5" />
           </button>
@@ -1633,29 +1633,29 @@ export function AdminChatbotPanel({
                 {serverStatus.health && (
                   <div className="grid grid-cols-2 gap-2 rounded-xl border border-black/10 bg-white/70 p-2.5 font-mono text-[11px] sm:grid-cols-5">
                     <div>
-                      <span className="block text-[10px] text-[#635647]">GEMINI_API_KEY</span>
+                      <span className="block text-[10px] text-slate-600">GEMINI_API_KEY</span>
                       <strong>{serverStatus.health.checks.geminiApiKeyConfigured}</strong>
                     </div>
                     <div>
-                      <span className="block text-[10px] text-[#635647]">Primary Model</span>
+                      <span className="block text-[10px] text-slate-600">Primary Model</span>
                       <strong>
                         {serverStatus.health.checks.primaryModel.name || 'unset'} (
                         {serverStatus.health.checks.primaryModel.reachable})
                       </strong>
                     </div>
                     <div>
-                      <span className="block text-[10px] text-[#635647]">Fallback Model</span>
+                      <span className="block text-[10px] text-slate-600">Fallback Model</span>
                       <strong>
                         {serverStatus.health.checks.fallbackModel.name || 'unset'} (
                         {serverStatus.health.checks.fallbackModel.reachable})
                       </strong>
                     </div>
                     <div>
-                      <span className="block text-[10px] text-[#635647]">ORDER_TOKEN_SECRET</span>
+                      <span className="block text-[10px] text-slate-600">ORDER_TOKEN_SECRET</span>
                       <strong>{serverStatus.health.checks.tokenSecretConfigured}</strong>
                     </div>
                     <div>
-                      <span className="block text-[10px] text-[#635647]">PostgreSQL</span>
+                      <span className="block text-[10px] text-slate-600">PostgreSQL</span>
                       <strong>{serverStatus.health.checks.firestoreReachable}</strong>
                     </div>
                   </div>
@@ -1674,7 +1674,7 @@ export function AdminChatbotPanel({
         )}
 
       {statusMsg && (
-        <div className="rounded-xl border border-[rgba(180,123,43,0.35)] bg-[#F2ECE1] px-4 py-2.5 text-xs font-medium text-[#1E1710]">
+        <div className="rounded-xl border border-[rgba(180,123,43,0.35)] bg-slate-100 px-4 py-2.5 text-xs font-medium text-slate-900">
           {statusMsg}
         </div>
       )}
@@ -1703,8 +1703,8 @@ export function AdminChatbotPanel({
             onClick={() => setSubTab(id)}
             className={`min-h-[44px] shrink-0 rounded-lg px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap ${
               subTab === id
-                ? 'bg-[#B47B2B] text-[#FFFDF9]'
-                : 'border border-[rgba(30,23,16,0.14)] bg-[#FFFDF9] text-[#635647] hover:text-[#1E1710]'
+                ? 'bg-emerald-600 text-white'
+                : 'border border-slate-200 bg-white text-slate-600 hover:text-slate-900'
             }`}
           >
             {label}
@@ -1731,75 +1731,75 @@ export function AdminChatbotPanel({
       {subTab === 'overview' && (
         <div className="space-y-6">
           <div className="grid grid-cols-2 gap-4 md:grid-cols-4 lg:grid-cols-6">
-            <div className="rounded-xl border border-[rgba(30,23,16,0.12)] bg-[#FFFDF9] p-4">
-              <p className="text-[11px] text-[#635647]">Live Chats</p>
+            <div className="rounded-xl border border-slate-200 bg-white p-4">
+              <p className="text-[11px] text-slate-600">Live Chats</p>
               <p className="font-mono mt-1.5 text-xl font-semibold tabular-nums">{analytics.totalChats}</p>
             </div>
-            <div className="rounded-xl border border-[rgba(30,23,16,0.12)] bg-[#FFFDF9] p-4">
-              <p className="text-[11px] text-[#635647]">AI Answered</p>
+            <div className="rounded-xl border border-slate-200 bg-white p-4">
+              <p className="text-[11px] text-slate-600">AI Answered</p>
               <p className="font-mono mt-1.5 text-xl font-semibold tabular-nums text-emerald-800">
                 {analytics.aiAnsweredCount}{' '}
-                <span className="text-xs font-normal text-[#635647]">({analytics.aiAnsweredRate}%)</span>
+                <span className="text-xs font-normal text-slate-600">({analytics.aiAnsweredRate}%)</span>
               </p>
             </div>
-            <div className="rounded-xl border border-[rgba(30,23,16,0.12)] bg-[#FFFDF9] p-4">
-              <p className="text-[11px] text-[#635647]">Containment Rate</p>
-              <p className="font-mono mt-1.5 text-xl font-semibold tabular-nums text-[#8A5A17]">
+            <div className="rounded-xl border border-slate-200 bg-white p-4">
+              <p className="text-[11px] text-slate-600">Containment Rate</p>
+              <p className="font-mono mt-1.5 text-xl font-semibold tabular-nums text-emerald-700">
                 {analytics.containmentRate}%
               </p>
             </div>
-            <div className="rounded-xl border border-[rgba(30,23,16,0.12)] bg-[#FFFDF9] p-4">
-              <p className="text-[11px] text-[#635647]">CSAT ({analytics.csatTotal} ratings)</p>
+            <div className="rounded-xl border border-slate-200 bg-white p-4">
+              <p className="text-[11px] text-slate-600">CSAT ({analytics.csatTotal} ratings)</p>
               <p className="font-mono mt-1.5 text-xl font-semibold tabular-nums text-emerald-800">
                 {analytics.csatPositiveRate}%
               </p>
             </div>
-            <div className="rounded-xl border border-[rgba(30,23,16,0.12)] bg-[#FFFDF9] p-4">
-              <p className="text-[11px] text-[#635647]">Fallback Replies</p>
+            <div className="rounded-xl border border-slate-200 bg-white p-4">
+              <p className="text-[11px] text-slate-600">Fallback Replies</p>
               <p className="font-mono mt-1.5 text-xl font-semibold tabular-nums text-amber-800">
                 {analytics.fallbackCount}{' '}
-                <span className="text-xs font-normal text-[#635647]">({analytics.fallbackRate}%)</span>
+                <span className="text-xs font-normal text-slate-600">({analytics.fallbackRate}%)</span>
               </p>
             </div>
-            <div className="rounded-xl border border-[rgba(30,23,16,0.12)] bg-[#FFFDF9] p-4">
-              <p className="text-[11px] text-[#635647]">Errors / Guard Blocks</p>
+            <div className="rounded-xl border border-slate-200 bg-white p-4">
+              <p className="text-[11px] text-slate-600">Errors / Guard Blocks</p>
               <p className="font-mono mt-1.5 text-xl font-semibold tabular-nums text-red-800">
                 {analytics.errorOrGuardCount}
               </p>
             </div>
-            <div className="rounded-xl border border-[rgba(30,23,16,0.12)] bg-[#FFFDF9] p-4">
-              <p className="text-[11px] text-[#635647]">Unanswered / Thumbs Down</p>
-              <p className="font-mono mt-1.5 text-xl font-semibold tabular-nums text-[#8A5A17]">
+            <div className="rounded-xl border border-slate-200 bg-white p-4">
+              <p className="text-[11px] text-slate-600">Unanswered / Thumbs Down</p>
+              <p className="font-mono mt-1.5 text-xl font-semibold tabular-nums text-emerald-700">
                 {analytics.unansweredCount} / {analytics.downFeedbackCount}
               </p>
             </div>
-            <div className="rounded-xl border border-[rgba(30,23,16,0.12)] bg-[#FFFDF9] p-4">
-              <p className="text-[11px] text-[#635647]">Avg / p95 Latency</p>
+            <div className="rounded-xl border border-slate-200 bg-white p-4">
+              <p className="text-[11px] text-slate-600">Avg / p95 Latency</p>
               <p className="font-mono mt-1.5 text-lg font-semibold tabular-nums">
                 {analytics.avgLatency}ms / {analytics.p95Latency}ms
               </p>
             </div>
-            <div className="rounded-xl border border-[rgba(30,23,16,0.12)] bg-[#FFFDF9] p-4">
-              <p className="text-[11px] text-[#635647]">Avg RAG / Model / Tool</p>
+            <div className="rounded-xl border border-slate-200 bg-white p-4">
+              <p className="text-[11px] text-slate-600">Avg RAG / Model / Tool</p>
               <p className="font-mono mt-1.5 text-sm font-semibold tabular-nums">
                 {analytics.avgRagMs} / {analytics.avgModelMs} / {analytics.avgToolMs} ms
               </p>
             </div>
-            <div className="rounded-xl border border-[rgba(30,23,16,0.12)] bg-[#FFFDF9] p-4">
-              <p className="text-[11px] text-[#635647]">Total Tokens</p>
+            <div className="rounded-xl border border-slate-200 bg-white p-4">
+              <p className="text-[11px] text-slate-600">Total Tokens</p>
               <p className="font-mono mt-1.5 text-lg font-semibold tabular-nums">
                 {analytics.totalTokens.toLocaleString()}
               </p>
             </div>
-            <div className="rounded-xl border border-[rgba(30,23,16,0.12)] bg-[#F2ECE1] p-4">
-              <p className="text-[11px] text-[#635647]">Est. Gemini Cost</p>
-              <p className="font-mono mt-1.5 text-lg font-semibold tabular-nums text-[#8A5A17]">
+            <div className="rounded-xl border border-slate-200 bg-slate-100 p-4">
+              <p className="text-[11px] text-slate-600">Est. Gemini Cost</p>
+              <p className="font-mono mt-1.5 text-lg font-semibold tabular-nums text-emerald-700">
                 ${analytics.totalCost.toFixed(4)}
               </p>
             </div>
-            <div className="rounded-xl border border-[rgba(30,23,16,0.12)] bg-[#FFFDF9] p-4">
-              <p className="text-[11px] text-[#635647]">Guard Breakdown</p>
-              <p className="font-mono mt-1.5 text-[11px] font-medium text-[#1E1710]">
+            <div className="rounded-xl border border-slate-200 bg-white p-4">
+              <p className="text-[11px] text-slate-600">Guard Breakdown</p>
+              <p className="font-mono mt-1.5 text-[11px] font-medium text-slate-900">
                 {Object.keys(analytics.guardBreakdown).length > 0
                   ? Object.entries(analytics.guardBreakdown)
                       .map(([k, v]) => `${k}:${v}`)
@@ -1811,59 +1811,59 @@ export function AdminChatbotPanel({
 
           {/* Phase 5: 6-Stage Chat-to-Order Funnel & Multi-Channel Attribution */}
           {attributionData && (
-            <div className="space-y-4 rounded-2xl border border-[rgba(30,23,16,0.12)] bg-[#FFFDF9] p-5">
+            <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="flex items-center gap-2 font-display text-base font-semibold text-[#1E1710]">
-                  <BarChart3 className="h-4 w-4 text-[#B47B2B]" />
+                <h3 className="flex items-center gap-2 font-display text-base font-semibold text-slate-900">
+                  <BarChart3 className="h-4 w-4 text-emerald-600" />
                   <span>Chat-to-Order Funnel &amp; Revenue Attribution</span>
                   <HelpInfoButton section="chatbot_funnel" />
                 </h3>
-                <span className="font-mono text-xs font-semibold text-[#8A5A17]">
+                <span className="font-mono text-xs font-semibold text-emerald-700">
                   Conversion: {attributionData.analytics.funnel.chatToOrderPct}% · AOV:{' '}
                   {formatBdt(attributionData.analytics.funnel.attributedAovBdt)}
                 </span>
               </div>
 
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-7">
-                <div className="rounded-xl border border-[rgba(30,23,16,0.1)] bg-[#FAF7F2] p-3">
-                  <p className="text-[10px] text-[#635647]">1. Chat Started</p>
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                  <p className="text-[10px] text-slate-600">1. Chat Started</p>
                   <p className="font-mono mt-1 text-base font-semibold tabular-nums">
                     {attributionData.analytics.funnel.chatStartedSessions}
                   </p>
                 </div>
-                <div className="rounded-xl border border-[rgba(30,23,16,0.1)] bg-[#FAF7F2] p-3">
-                  <p className="text-[10px] text-[#635647]">2. Product Info</p>
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                  <p className="text-[10px] text-slate-600">2. Product Info</p>
                   <p className="font-mono mt-1 text-base font-semibold tabular-nums">
                     {attributionData.analytics.funnel.productInfoSessions}
                   </p>
                 </div>
-                <div className="rounded-xl border border-[rgba(30,23,16,0.1)] bg-[#FAF7F2] p-3">
-                  <p className="text-[10px] text-[#635647]">3. Order Intent</p>
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                  <p className="text-[10px] text-slate-600">3. Order Intent</p>
                   <p className="font-mono mt-1 text-base font-semibold tabular-nums">
                     {attributionData.analytics.funnel.orderIntentSessions}
                   </p>
                 </div>
-                <div className="rounded-xl border border-[rgba(30,23,16,0.1)] bg-[#FAF7F2] p-3">
-                  <p className="text-[10px] text-[#635647]">4. Summary Shown</p>
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                  <p className="text-[10px] text-slate-600">4. Summary Shown</p>
                   <p className="font-mono mt-1 text-base font-semibold tabular-nums">
                     {attributionData.analytics.funnel.summaryShownSessions}
                   </p>
                 </div>
-                <div className="rounded-xl border border-[rgba(30,23,16,0.1)] bg-[#FAF7F2] p-3">
-                  <p className="text-[10px] text-[#635647]">5. Confirmed Orders</p>
-                  <p className="font-mono mt-1 text-base font-semibold tabular-nums text-[#8A5A17]">
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                  <p className="text-[10px] text-slate-600">5. Confirmed Orders</p>
+                  <p className="font-mono mt-1 text-base font-semibold tabular-nums text-emerald-700">
                     {attributionData.analytics.funnel.confirmedOrdersCount}
                   </p>
                 </div>
-                <div className="rounded-xl border border-[rgba(30,23,16,0.1)] bg-[#FAF7F2] p-3">
-                  <p className="text-[10px] text-[#635647]">6. Delivered</p>
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                  <p className="text-[10px] text-slate-600">6. Delivered</p>
                   <p className="font-mono mt-1 text-base font-semibold tabular-nums text-emerald-800">
                     {attributionData.analytics.funnel.deliveredOrdersCount}
                   </p>
                 </div>
-                <div className="rounded-xl border border-[rgba(180,123,43,0.3)] bg-[#F2ECE1] p-3">
-                  <p className="text-[10px] text-[#635647]">Attributed Revenue</p>
-                  <p className="font-mono mt-1 text-base font-semibold tabular-nums text-[#8A5A17]">
+                <div className="rounded-xl border border-[rgba(180,123,43,0.3)] bg-slate-100 p-3">
+                  <p className="text-[10px] text-slate-600">Attributed Revenue</p>
+                  <p className="font-mono mt-1 text-base font-semibold tabular-nums text-emerald-700">
                     {formatBdt(attributionData.analytics.funnel.attributedRevenueBdt)}
                   </p>
                 </div>
@@ -1873,7 +1873,7 @@ export function AdminChatbotPanel({
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs">
                     <thead>
-                      <tr className="border-b border-[rgba(30,23,16,0.1)] text-[10.5px] uppercase text-[#635647]">
+                      <tr className="border-b border-slate-200 text-[10.5px] uppercase text-slate-600">
                         <th className="py-2 pr-3">Channel</th>
                         <th className="py-2 pr-3">Sessions</th>
                         <th className="py-2 pr-3">Orders</th>
@@ -1882,15 +1882,15 @@ export function AdminChatbotPanel({
                         <th className="py-2">Support Tickets</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[rgba(30,23,16,0.08)] font-mono">
+                    <tbody className="divide-y divide-slate-200 font-mono">
                       {attributionData.analytics.channels.map((ch) => (
                         <tr key={ch.channel}>
-                          <td className="py-2 pr-3 font-semibold uppercase text-[#1E1710]">
+                          <td className="py-2 pr-3 font-semibold uppercase text-slate-900">
                             {ch.channel}
                           </td>
                           <td className="py-2 pr-3">{ch.sessions}</td>
                           <td className="py-2 pr-3">{ch.orders}</td>
-                          <td className="py-2 pr-3 text-[#8A5A17]">
+                          <td className="py-2 pr-3 text-emerald-700">
                             {formatBdt(ch.revenueBdt)}
                           </td>
                           <td className="py-2 pr-3">{ch.conversionPct}%</td>
@@ -1906,12 +1906,12 @@ export function AdminChatbotPanel({
 
           {/* Phase 5: Omnichannel Webhook Configuration & Consent Retention Campaigns */}
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-            <div className="space-y-3 rounded-2xl border border-[rgba(30,23,16,0.12)] bg-[#FFFDF9] p-5 text-xs">
-              <h3 className="flex items-center gap-2 font-display text-base font-semibold text-[#1E1710]">
-                <Globe className="h-4 w-4 text-[#B47B2B]" />
+            <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 text-xs">
+              <h3 className="flex items-center gap-2 font-display text-base font-semibold text-slate-900">
+                <Globe className="h-4 w-4 text-emerald-600" />
                 <span>Omnichannel Webhook Status</span>
               </h3>
-              <p className="text-[#635647]">
+              <p className="text-slate-600">
                 Read-only server environment status for Meta Messenger, Instagram DM, and WhatsApp Cloud webhooks (<code>/api/channels/webhook</code>).
               </p>
               <div className="grid grid-cols-2 gap-2.5 pt-1">
@@ -1926,12 +1926,12 @@ export function AdminChatbotPanel({
                 ).map(([label, ok]) => (
                   <div
                     key={label}
-                    className="flex items-center justify-between rounded-xl border border-[rgba(30,23,16,0.1)] bg-[#FAF7F2] px-3 py-2"
+                    className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 py-2"
                   >
-                    <span className="font-medium text-[#1E1710]">{label}</span>
+                    <span className="font-medium text-slate-900">{label}</span>
                     <span
                       className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold ${
-                        ok ? 'bg-emerald-100 text-emerald-900' : 'bg-[#F2ECE1] text-[#635647]'
+                        ok ? 'bg-emerald-100 text-emerald-900' : 'bg-slate-100 text-slate-600'
                       }`}
                     >
                       {ok ? 'Configured' : 'Not configured'}
@@ -1939,15 +1939,15 @@ export function AdminChatbotPanel({
                   </div>
                 ))}
               </div>
-              <p className="text-[11px] text-[#635647]">
+              <p className="text-[11px] text-slate-600">
                 Configure Meta &amp; WhatsApp tokens in server environment variables to activate automated outbound replies.
               </p>
             </div>
 
-            <div className="space-y-3 rounded-2xl border border-[rgba(30,23,16,0.12)] bg-[#FFFDF9] p-5 text-xs">
+            <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="flex items-center gap-2 font-display text-base font-semibold text-[#1E1710]">
-                  <Megaphone className="h-4 w-4 text-[#B47B2B]" />
+                <h3 className="flex items-center gap-2 font-display text-base font-semibold text-slate-900">
+                  <Megaphone className="h-4 w-4 text-emerald-600" />
                   <span>Consent Retention &amp; Draft Recovery</span>
                 </h3>
                 {retentionStatus && (
@@ -1966,23 +1966,23 @@ export function AdminChatbotPanel({
               </div>
 
               <div className="grid grid-cols-3 gap-2 font-mono">
-                <div className="rounded-xl bg-[#FAF7F2] p-2.5">
-                  <span className="block text-[10px] text-[#635647]">Opted-in</span>
+                <div className="rounded-xl bg-slate-50 p-2.5">
+                  <span className="block text-[10px] text-slate-600">Opted-in</span>
                   <strong>{retentionStatus?.optedInCount ?? 0}</strong>
                 </div>
-                <div className="rounded-xl bg-[#FAF7F2] p-2.5">
-                  <span className="block text-[10px] text-[#635647]">Unsubscribed</span>
+                <div className="rounded-xl bg-slate-50 p-2.5">
+                  <span className="block text-[10px] text-slate-600">Unsubscribed</span>
                   <strong>{retentionStatus?.suppressedCount ?? 0}</strong>
                 </div>
-                <div className="rounded-xl bg-[#FAF7F2] p-2.5">
-                  <span className="block text-[10px] text-[#635647]">Draft Candidates</span>
+                <div className="rounded-xl bg-slate-50 p-2.5">
+                  <span className="block text-[10px] text-slate-600">Draft Candidates</span>
                   <strong>{retentionStatus?.abandonedCandidates.length ?? 0}</strong>
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block text-[10.5px] text-[#635647]">Target Segment</label>
+                  <label className="block text-[10.5px] text-slate-600">Target Segment</label>
                   <select
                     value={retentionSegment}
                     onChange={(e) =>
@@ -1990,14 +1990,14 @@ export function AdminChatbotPanel({
                         e.target.value as 'abandoned_drafts' | 'subscribed_customers'
                       )
                     }
-                    className="mt-1 w-full rounded border border-[rgba(30,23,16,0.18)] bg-[#FAF7F2] px-2.5 py-1.5 text-xs"
+                    className="mt-1 w-full rounded border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs"
                   >
                     <option value="abandoned_drafts">Abandoned Order Drafts</option>
                     <option value="subscribed_customers">Opted-In Subscribers</option>
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[10.5px] text-[#635647]">Channel</label>
+                  <label className="block text-[10.5px] text-slate-600">Channel</label>
                   <select
                     value={retentionChannel}
                     onChange={(e) =>
@@ -2005,7 +2005,7 @@ export function AdminChatbotPanel({
                         e.target.value as 'whatsapp' | 'email' | 'sms' | 'messenger' | 'instagram'
                       )
                     }
-                    className="mt-1 w-full rounded border border-[rgba(30,23,16,0.18)] bg-[#FAF7F2] px-2.5 py-1.5 text-xs"
+                    className="mt-1 w-full rounded border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs"
                   >
                     <option value="whatsapp">WhatsApp</option>
                     <option value="messenger">Messenger</option>
@@ -2021,7 +2021,7 @@ export function AdminChatbotPanel({
                   type="button"
                   disabled={retentionBusy}
                   onClick={() => handleRunRetentionCampaign(true)}
-                  className="rounded-lg border border-[rgba(30,23,16,0.2)] bg-[#FAF7F2] px-3 py-1.5 text-[11px] font-medium text-[#1E1710] hover:bg-[#F2ECE1] disabled:opacity-50"
+                  className="rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-[11px] font-medium text-slate-900 hover:bg-slate-100 disabled:opacity-50"
                 >
                   Dry-Run Preview
                 </button>
@@ -2033,15 +2033,15 @@ export function AdminChatbotPanel({
                       void handleRunRetentionCampaign(false);
                     }
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#1E1710] px-3 py-1.5 text-[11px] font-medium text-[#FAF7F2] hover:bg-[#35291E] disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
                 >
-                  <Send className="h-3 w-3 text-[#D89B2B]" />
+                  <Send className="h-3 w-3 text-emerald-600" />
                   <span>{retentionBusy ? 'Running...' : 'Dispatch Eligible Now'}</span>
                 </button>
               </div>
 
               {campaignPreview && (
-                <div className="rounded-xl border border-[rgba(180,123,43,0.3)] bg-[#FAF7F2] p-2.5 font-mono text-[10.5px] text-[#1E1710]">
+                <div className="rounded-xl border border-[rgba(180,123,43,0.3)] bg-slate-50 p-2.5 font-mono text-[10.5px] text-slate-900">
                   <p className="font-semibold">
                     {campaignPreview.dryRun ? 'Dry-Run Summary' : 'Dispatch Summary'}:{' '}
                     {campaignPreview.eligibleCount}/{campaignPreview.totalCandidates} eligible · Sent{' '}
@@ -2065,11 +2065,11 @@ export function AdminChatbotPanel({
           )}
 
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-            <div className="space-y-4 rounded-2xl border border-[rgba(30,23,16,0.12)] bg-[#FFFDF9] p-5">
+            <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5">
               <h3 className="font-display text-base font-semibold">
                 Availability &amp; Maintenance Controls
               </h3>
-              <label className="flex items-center justify-between rounded-xl bg-[#FAF7F2] p-3 text-xs">
+              <label className="flex items-center justify-between rounded-xl bg-slate-50 p-3 text-xs">
                 <span className="font-medium">Show Floating AI Assistant on Storefront</span>
                 <input
                   type="checkbox"
@@ -2077,10 +2077,10 @@ export function AdminChatbotPanel({
                   onChange={(e) =>
                     setDraftConfig({ ...draftConfig, enabled: e.target.checked })
                   }
-                  className="h-4 w-4 accent-[#B47B2B]"
+                  className="h-4 w-4 accent-emerald-600"
                 />
               </label>
-              <label className="flex items-center justify-between rounded-xl bg-[#FAF7F2] p-3 text-xs">
+              <label className="flex items-center justify-between rounded-xl bg-slate-50 p-3 text-xs">
                 <span className="font-medium">Enable Maintenance Mode (Pauses Gemini)</span>
                 <input
                   type="checkbox"
@@ -2088,33 +2088,33 @@ export function AdminChatbotPanel({
                   onChange={(e) =>
                     setDraftConfig({ ...draftConfig, maintenanceMode: e.target.checked })
                   }
-                  className="h-4 w-4 accent-[#B47B2B]"
+                  className="h-4 w-4 accent-emerald-600"
                 />
               </label>
               <div>
-                <label className="block text-xs text-[#635647]">Maintenance Message (English)</label>
+                <label className="block text-xs text-slate-600">Maintenance Message (English)</label>
                 <input
                   type="text"
                   value={draftConfig.maintenanceMessageEn}
                   onChange={(e) =>
                     setDraftConfig({ ...draftConfig, maintenanceMessageEn: e.target.value })
                   }
-                  className="mt-1 w-full rounded border border-[rgba(30,23,16,0.18)] px-3 py-2 text-base sm:text-xs"
+                  className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-base sm:text-xs"
                 />
               </div>
               <div>
-                <label className="block text-xs text-[#635647]">Maintenance Message (বাংলা)</label>
+                <label className="block text-xs text-slate-600">Maintenance Message (বাংলা)</label>
                 <input
                   type="text"
                   value={draftConfig.maintenanceMessageBn}
                   onChange={(e) =>
                     setDraftConfig({ ...draftConfig, maintenanceMessageBn: e.target.value })
                   }
-                  className="mt-1 w-full rounded border border-[rgba(30,23,16,0.18)] px-3 py-2 text-base sm:text-xs"
+                  className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-base sm:text-xs"
                 />
               </div>
-              <div className="border-t border-[rgba(30,23,16,0.1)] pt-3 space-y-2.5">
-                <label className="flex items-center justify-between rounded-xl bg-[#FAF7F2] p-3 text-xs">
+              <div className="border-t border-slate-200 pt-3 space-y-2.5">
+                <label className="flex items-center justify-between rounded-xl bg-slate-50 p-3 text-xs">
                   <span className="font-medium">Enable Human Support Handover &amp; Ticket SLA</span>
                   <input
                     type="checkbox"
@@ -2122,12 +2122,12 @@ export function AdminChatbotPanel({
                     onChange={(e) =>
                       setDraftConfig({ ...draftConfig, humanSupportEnabled: e.target.checked })
                     }
-                    className="h-4 w-4 accent-[#B47B2B]"
+                    className="h-4 w-4 accent-emerald-600"
                   />
                 </label>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-[11px] text-[#635647]">
+                    <label className="block text-[11px] text-slate-600">
                       Standard SLA (minutes)
                     </label>
                     <input
@@ -2144,11 +2144,11 @@ export function AdminChatbotPanel({
                           ),
                         })
                       }
-                      className="mt-1 w-full rounded border border-[rgba(30,23,16,0.18)] px-3 py-1.5 font-mono text-base sm:text-xs"
+                      className="mt-1 w-full rounded border border-slate-300 px-3 py-1.5 font-mono text-base sm:text-xs"
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] text-[#635647]">
+                    <label className="block text-[11px] text-slate-600">
                       Urgent SLA (minutes)
                     </label>
                     <input
@@ -2165,52 +2165,52 @@ export function AdminChatbotPanel({
                           ),
                         })
                       }
-                      className="mt-1 w-full rounded border border-[rgba(30,23,16,0.18)] px-3 py-1.5 font-mono text-base sm:text-xs"
+                      className="mt-1 w-full rounded border border-slate-300 px-3 py-1.5 font-mono text-base sm:text-xs"
                     />
                   </div>
                 </div>
-                <p className="text-[11px] text-[#635647]">
+                <p className="text-[11px] text-slate-600">
                   Default BST targets: Standard 120m (2h) / Urgent 30m during business hours; out-of-hours tickets schedule from next opening.
                 </p>
               </div>
             </div>
 
-            <div className="space-y-3 rounded-2xl border border-[rgba(30,23,16,0.12)] bg-[#FFFDF9] p-5 text-xs">
+            <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 text-xs">
               <h3 className="font-display text-base font-semibold">
                 Live Storefront Sync (Read-Only Grounding)
               </h3>
-              <p className="text-[#635647]">
+              <p className="text-slate-600">
                 The chatbot automatically pulls real-time pricing, jar stock, delivery fees, MFS
                 numbers, and phone/WhatsApp details from your Store Settings tab.
               </p>
-              <div className="grid grid-cols-2 gap-2 rounded-xl bg-[#FAF7F2] p-3 font-mono">
+              <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-50 p-3 font-mono">
                 <div>
-                  <span className="text-[10px] text-[#635647]">500g</span>
+                  <span className="text-[10px] text-slate-600">500g</span>
                   <p className="font-semibold">
                     {formatBdt(settings.price500g)} ({settings.stock500g})
                   </p>
                 </div>
                 <div>
-                  <span className="text-[10px] text-[#635647]">1kg</span>
+                  <span className="text-[10px] text-slate-600">1kg</span>
                   <p className="font-semibold">
                     {formatBdt(settings.price1kg)} ({settings.stock1kg})
                   </p>
                 </div>
               </div>
-              <p className="text-[#635647]">
-                Support Phone: <strong className="text-[#1E1710]">{settings.supportPhone}</strong> ·
-                WhatsApp: <strong className="text-[#1E1710]">{settings.whatsappNumber}</strong>
+              <p className="text-slate-600">
+                Support Phone: <strong className="text-slate-900">{settings.supportPhone}</strong> ·
+                WhatsApp: <strong className="text-slate-900">{settings.whatsappNumber}</strong>
               </p>
-              <p className="text-[#635647]">
+              <p className="text-slate-600">
                 Free Delivery Threshold:{' '}
-                <strong className="font-mono text-[#8A5A17]">
+                <strong className="font-mono text-emerald-700">
                   {formatBdt(settings.freeDeliveryThreshold)}
                 </strong>
               </p>
 
               {/* Owner Notification Delivery & Failure Visibility */}
-              <div className="mt-2 rounded-xl border border-[rgba(30,23,16,0.1)] bg-[#FAF7F2] p-3">
-                <p className="font-semibold text-[#1E1710]">
+              <div className="mt-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
+                <p className="font-semibold text-slate-900">
                   Owner Order Notification Channels
                 </p>
                 {notificationStatus ? (
@@ -2243,14 +2243,14 @@ export function AdminChatbotPanel({
                     )}
                   </>
                 ) : (
-                  <p className="mt-1 text-[11px] text-[#635647]">Checking notification dispatch logs...</p>
+                  <p className="mt-1 text-[11px] text-slate-600">Checking notification dispatch logs...</p>
                 )}
               </div>
 
               {/* Read-Only Production Integrations Readiness Matrix */}
               {integrationReadiness && (
-                <div className="mt-2 rounded-xl border border-[rgba(30,23,16,0.1)] bg-[#FAF7F2] p-3">
-                  <p className="font-semibold text-[#1E1710]">
+                <div className="mt-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
+                  <p className="font-semibold text-slate-900">
                     Production Integrations Readiness (Read-Only Env Status)
                   </p>
                   <div className="mt-2 grid grid-cols-2 gap-1.5 text-[10.5px] sm:grid-cols-3">
@@ -2309,12 +2309,12 @@ export function AdminChatbotPanel({
                     ].map((row) => (
                       <div
                         key={row.label}
-                        className="flex items-center justify-between gap-1 rounded border border-[rgba(30,23,16,0.08)] bg-[#FFFDF9] px-2 py-1"
+                        className="flex items-center justify-between gap-1 rounded border border-slate-200 bg-white px-2 py-1"
                       >
-                        <span className="truncate text-[#1E1710]">{row.label}</span>
+                        <span className="truncate text-slate-900">{row.label}</span>
                         <span
                           className={`shrink-0 font-mono text-[9.5px] font-semibold ${
-                            row.ok ? 'text-emerald-800' : 'text-[#635647]'
+                            row.ok ? 'text-emerald-800' : 'text-slate-600'
                           }`}
                         >
                           {row.ok ? 'Configured' : 'Pending'}
@@ -2332,34 +2332,34 @@ export function AdminChatbotPanel({
       {/* 2. BRAND, PRODUCT, LOCATION & POLICIES */}
       {subTab === 'knowledge' && (
         <form onSubmit={handleSaveDraft} className="space-y-6">
-          <div className="grid grid-cols-1 gap-6 rounded-2xl border border-[rgba(30,23,16,0.12)] bg-[#FFFDF9] p-5 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-6 rounded-2xl border border-slate-200 bg-white p-5 md:grid-cols-2">
             <div className="space-y-3">
               <h3 className="font-display text-base font-semibold">Brand Story &amp; Origin</h3>
               <div>
-                <label className="block text-xs text-[#635647]">Brand Intro</label>
+                <label className="block text-xs text-slate-600">Brand Intro</label>
                 <textarea
                   rows={2}
                   value={draftConfig.brandIntro}
                   onChange={(e) => setDraftConfig({ ...draftConfig, brandIntro: e.target.value })}
-                  className="mt-1 w-full rounded border border-[rgba(30,23,16,0.18)] px-3 py-2 text-base sm:text-xs"
+                  className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-base sm:text-xs"
                 />
               </div>
               <div>
-                <label className="block text-xs text-[#635647]">Heritage Story</label>
+                <label className="block text-xs text-slate-600">Heritage Story</label>
                 <textarea
                   rows={3}
                   value={draftConfig.brandStory}
                   onChange={(e) => setDraftConfig({ ...draftConfig, brandStory: e.target.value })}
-                  className="mt-1 w-full rounded border border-[rgba(30,23,16,0.18)] px-3 py-2 text-base sm:text-xs"
+                  className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-base sm:text-xs"
                 />
               </div>
-              <div className="space-y-3 rounded-xl border border-[rgba(180,123,43,0.3)] bg-[#FAF7F2] p-3.5">
+              <div className="space-y-3 rounded-xl border border-[rgba(180,123,43,0.3)] bg-slate-50 p-3.5">
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <label className="block text-xs font-semibold text-[#1E1710]">
+                    <label className="block text-xs font-semibold text-slate-900">
                       Approved &amp; Blocked Claims Governance (T0.7 Source of Truth)
                     </label>
-                    <p className="mt-0.5 text-[11px] text-[#635647]">
+                    <p className="mt-0.5 text-[11px] text-slate-600">
                       Both Gemini and Live Fallback enforce this whitelist. Only list claims backed by real evidence.
                     </p>
                   </div>
@@ -2375,18 +2375,18 @@ export function AdminChatbotPanel({
                   </div>
                 </div>
                 <div>
-                  <label className="block text-xs text-[#635647]">Approved Claims Summary (Whitelist)</label>
+                  <label className="block text-xs text-slate-600">Approved Claims Summary (Whitelist)</label>
                   <textarea
                     rows={2}
                     value={draftConfig.approvedClaims}
                     onChange={(e) =>
                       setDraftConfig({ ...draftConfig, approvedClaims: e.target.value })
                     }
-                    className="mt-1 w-full rounded border border-[rgba(30,23,16,0.18)] bg-white px-3 py-2 text-base sm:text-xs"
+                    className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2 text-base sm:text-xs"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs text-[#635647]">Explicitly Blocked Claims (Semicolon-separated)</label>
+                  <label className="block text-xs text-slate-600">Explicitly Blocked Claims (Semicolon-separated)</label>
                   <textarea
                     rows={2}
                     value={draftConfig.blockedClaims || ''}
@@ -2394,14 +2394,14 @@ export function AdminChatbotPanel({
                       setDraftConfig({ ...draftConfig, blockedClaims: e.target.value })
                     }
                     placeholder="lab-verified; A2; organic; BSTI certified; 100% pure; cures disease"
-                    className="mt-1 w-full rounded border border-[rgba(30,23,16,0.18)] bg-white px-3 py-2 text-base sm:text-xs"
+                    className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2 text-base sm:text-xs"
                   />
                 </div>
 
                 {/* Structured Approved Claims with Evidence & Expiry */}
                 <div className="space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-1.5">
-                    <span className="text-[11px] font-medium text-[#1E1710]">
+                    <span className="text-[11px] font-medium text-slate-900">
                       Verified Claim Records ({(draftConfig.approvedClaimsMeta || []).length})
                     </span>
                     <div className="flex flex-wrap items-center gap-1">
@@ -2421,7 +2421,7 @@ export function AdminChatbotPanel({
                             ],
                           })
                         }
-                        className="rounded border border-[rgba(30,23,16,0.16)] bg-white px-2 py-1 text-[10px] font-medium text-[#635647] hover:bg-[#F2ECE1] hover:text-[#1E1710]"
+                        className="rounded border border-slate-200 bg-white px-2 py-1 text-[10px] font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900"
                       >
                         + BSTI Draft Template
                       </button>
@@ -2441,7 +2441,7 @@ export function AdminChatbotPanel({
                             ],
                           })
                         }
-                        className="rounded border border-[rgba(30,23,16,0.16)] bg-white px-2 py-1 text-[10px] font-medium text-[#635647] hover:bg-[#F2ECE1] hover:text-[#1E1710]"
+                        className="rounded border border-slate-200 bg-white px-2 py-1 text-[10px] font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900"
                       >
                         + Lab PDF Draft Template
                       </button>
@@ -2456,7 +2456,7 @@ export function AdminChatbotPanel({
                             ],
                           })
                         }
-                        className="rounded border border-[rgba(30,23,16,0.2)] bg-white px-2.5 py-1 text-[11px] font-medium hover:bg-[#F2ECE1]"
+                        className="rounded border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-medium hover:bg-slate-100"
                       >
                         + Add Claim Draft
                       </button>
@@ -2470,7 +2470,7 @@ export function AdminChatbotPanel({
                         className={`grid grid-cols-1 gap-2 rounded-lg border p-2.5 sm:grid-cols-12 ${
                           isDraft
                             ? 'border-amber-300 bg-amber-50/50'
-                            : 'border-[rgba(30,23,16,0.12)] bg-white'
+                            : 'border-slate-200 bg-white'
                         }`}
                       >
                         <div className="sm:col-span-4 space-y-1">
@@ -2495,7 +2495,7 @@ export function AdminChatbotPanel({
                                 };
                                 setDraftConfig({ ...draftConfig, approvedClaimsMeta: next });
                               }}
-                              className="text-[10px] font-semibold text-[#8C5A1B] underline hover:text-[#1E1710]"
+                              className="text-[10px] font-semibold text-emerald-700 underline hover:text-slate-900"
                             >
                               {isDraft ? 'Mark Verified & Approve' : 'Revert to Draft'}
                             </button>
@@ -2509,7 +2509,7 @@ export function AdminChatbotPanel({
                               next[idx] = { ...item, claim: e.target.value };
                               setDraftConfig({ ...draftConfig, approvedClaimsMeta: next });
                             }}
-                            className="w-full rounded border border-[rgba(30,23,16,0.16)] bg-white px-2 py-1 text-xs"
+                            className="w-full rounded border border-slate-200 bg-white px-2 py-1 text-xs"
                           />
                         </div>
                         <input
@@ -2521,7 +2521,7 @@ export function AdminChatbotPanel({
                             next[idx] = { ...item, evidenceNote: e.target.value };
                             setDraftConfig({ ...draftConfig, approvedClaimsMeta: next });
                           }}
-                          className="rounded border border-[rgba(30,23,16,0.16)] bg-white px-2 py-1 text-xs sm:col-span-5 self-end"
+                          className="rounded border border-slate-200 bg-white px-2 py-1 text-xs sm:col-span-5 self-end"
                         />
                         <div className="flex items-center gap-1 sm:col-span-3 self-end">
                           <input
@@ -2533,7 +2533,7 @@ export function AdminChatbotPanel({
                               next[idx] = { ...item, expiresAt: e.target.value };
                               setDraftConfig({ ...draftConfig, approvedClaimsMeta: next });
                             }}
-                            className="w-full rounded border border-[rgba(30,23,16,0.16)] bg-white px-2 py-1 font-mono text-[11px]"
+                            className="w-full rounded border border-slate-200 bg-white px-2 py-1 font-mono text-[11px]"
                           />
                           <button
                             type="button"
@@ -2555,9 +2555,9 @@ export function AdminChatbotPanel({
                 </div>
 
                 {(draftConfig.claimAuditHistory || []).length > 0 && (
-                  <div className="rounded-lg border border-[rgba(30,23,16,0.1)] bg-white p-2.5 text-[11px]">
-                    <p className="font-semibold text-[#635647]">Recent Claim Policy Audit Trail</p>
-                    <ul className="mt-1 space-y-0.5 font-mono text-[10px] text-[#635647]">
+                  <div className="rounded-lg border border-slate-200 bg-white p-2.5 text-[11px]">
+                    <p className="font-semibold text-slate-600">Recent Claim Policy Audit Trail</p>
+                    <ul className="mt-1 space-y-0.5 font-mono text-[10px] text-slate-600">
                       {(draftConfig.claimAuditHistory || []).slice(0, 5).map((entry, idx) => (
                         <li key={idx}>
                           {entry.timestamp} · {entry.actor} · {entry.action} · {entry.summary}
@@ -2568,14 +2568,14 @@ export function AdminChatbotPanel({
                 )}
               </div>
               <div>
-                <label className="block text-xs text-[#635647]">Active Promotions Note</label>
+                <label className="block text-xs text-slate-600">Active Promotions Note</label>
                 <textarea
                   rows={2}
                   value={draftConfig.currentOffers}
                   onChange={(e) =>
                     setDraftConfig({ ...draftConfig, currentOffers: e.target.value })
                   }
-                  className="mt-1 w-full rounded border border-[rgba(30,23,16,0.18)] px-3 py-2 text-base sm:text-xs"
+                  className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-base sm:text-xs"
                 />
               </div>
             </div>
@@ -2585,108 +2585,108 @@ export function AdminChatbotPanel({
                 Single-Product Tasting, Craft &amp; Storage
               </h3>
               <div>
-                <label className="block text-xs text-[#635647]">Ingredients</label>
+                <label className="block text-xs text-slate-600">Ingredients</label>
                 <input
                   type="text"
                   value={draftConfig.ingredients}
                   onChange={(e) =>
                     setDraftConfig({ ...draftConfig, ingredients: e.target.value })
                   }
-                  className="mt-1 w-full rounded border border-[rgba(30,23,16,0.18)] px-3 py-2 text-base sm:text-xs"
+                  className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-base sm:text-xs"
                 />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs text-[#635647]">Taste Notes</label>
+                  <label className="block text-xs text-slate-600">Taste Notes</label>
                   <input
                     type="text"
                     value={draftConfig.taste}
                     onChange={(e) => setDraftConfig({ ...draftConfig, taste: e.target.value })}
-                    className="mt-1 w-full rounded border border-[rgba(30,23,16,0.18)] px-3 py-2 text-base sm:text-xs"
+                    className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-base sm:text-xs"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs text-[#635647]">Aroma</label>
+                  <label className="block text-xs text-slate-600">Aroma</label>
                   <input
                     type="text"
                     value={draftConfig.aroma}
                     onChange={(e) => setDraftConfig({ ...draftConfig, aroma: e.target.value })}
-                    className="mt-1 w-full rounded border border-[rgba(30,23,16,0.18)] px-3 py-2 text-base sm:text-xs"
+                    className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-base sm:text-xs"
                   />
                 </div>
               </div>
               <div>
-                <label className="block text-xs text-[#635647]">Texture &amp; Danadar Behaviour</label>
+                <label className="block text-xs text-slate-600">Texture &amp; Danadar Behaviour</label>
                 <input
                   type="text"
                   value={draftConfig.texture}
                   onChange={(e) => setDraftConfig({ ...draftConfig, texture: e.target.value })}
-                  className="mt-1 w-full rounded border border-[rgba(30,23,16,0.18)] px-3 py-2 text-base sm:text-xs"
+                  className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-base sm:text-xs"
                 />
               </div>
               <div>
-                <label className="block text-xs text-[#635647]">Production Method</label>
+                <label className="block text-xs text-slate-600">Production Method</label>
                 <textarea
                   rows={2}
                   value={draftConfig.productionMethod}
                   onChange={(e) =>
                     setDraftConfig({ ...draftConfig, productionMethod: e.target.value })
                   }
-                  className="mt-1 w-full rounded border border-[rgba(30,23,16,0.18)] px-3 py-2 text-base sm:text-xs"
+                  className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-base sm:text-xs"
                 />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs text-[#635647]">Shelf Life</label>
+                  <label className="block text-xs text-slate-600">Shelf Life</label>
                   <input
                     type="text"
                     value={draftConfig.shelfLife}
                     onChange={(e) => setDraftConfig({ ...draftConfig, shelfLife: e.target.value })}
-                    className="mt-1 w-full rounded border border-[rgba(30,23,16,0.18)] px-3 py-2 text-base sm:text-xs"
+                    className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-base sm:text-xs"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs text-[#635647]">Storage Instructions</label>
+                  <label className="block text-xs text-slate-600">Storage Instructions</label>
                   <input
                     type="text"
                     value={draftConfig.storageInstructions}
                     onChange={(e) =>
                       setDraftConfig({ ...draftConfig, storageInstructions: e.target.value })
                     }
-                    className="mt-1 w-full rounded border border-[rgba(30,23,16,0.18)] px-3 py-2 text-base sm:text-xs"
+                    className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-base sm:text-xs"
                   />
                 </div>
               </div>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-6 rounded-2xl border border-[rgba(30,23,16,0.12)] bg-[#FFFDF9] p-5 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-6 rounded-2xl border border-slate-200 bg-white p-5 md:grid-cols-2">
             <div className="space-y-3">
               <h3 className="font-display text-base font-semibold">
                 Location, Maps &amp; Dhaka Business Hours
               </h3>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs text-[#635647]">City</label>
+                  <label className="block text-xs text-slate-600">City</label>
                   <input
                     type="text"
                     value={draftConfig.city}
                     onChange={(e) => setDraftConfig({ ...draftConfig, city: e.target.value })}
-                    className="mt-1 w-full rounded border border-[rgba(30,23,16,0.18)] px-3 py-2 text-base sm:text-xs"
+                    className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-base sm:text-xs"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs text-[#635647]">District</label>
+                  <label className="block text-xs text-slate-600">District</label>
                   <input
                     type="text"
                     value={draftConfig.district}
                     onChange={(e) => setDraftConfig({ ...draftConfig, district: e.target.value })}
-                    className="mt-1 w-full rounded border border-[rgba(30,23,16,0.18)] px-3 py-2 text-base sm:text-xs"
+                    className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-base sm:text-xs"
                   />
                 </div>
               </div>
               <div>
-                <label className="block text-xs text-[#635647]">Google Maps Share URL</label>
+                <label className="block text-xs text-slate-600">Google Maps Share URL</label>
                 <input
                   type="url"
                   placeholder="https://maps.google.com/..."
@@ -2694,11 +2694,11 @@ export function AdminChatbotPanel({
                   onChange={(e) =>
                     setDraftConfig({ ...draftConfig, googleMapsUrl: e.target.value })
                   }
-                  className="mt-1 w-full rounded border border-[rgba(30,23,16,0.18)] px-3 py-2 text-base sm:text-xs"
+                  className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-base sm:text-xs"
                 />
               </div>
               <div>
-                <label className="block text-xs text-[#635647]">Directions URL (Optional)</label>
+                <label className="block text-xs text-slate-600">Directions URL (Optional)</label>
                 <input
                   type="url"
                   placeholder="https://www.google.com/maps/dir/..."
@@ -2706,12 +2706,12 @@ export function AdminChatbotPanel({
                   onChange={(e) =>
                     setDraftConfig({ ...draftConfig, directionsUrl: e.target.value })
                   }
-                  className="mt-1 w-full rounded border border-[rgba(30,23,16,0.18)] px-3 py-2 text-base sm:text-xs"
+                  className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-base sm:text-xs"
                 />
               </div>
               <div className="grid grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-xs text-[#635647]">Open Hour (0-23 BST)</label>
+                  <label className="block text-xs text-slate-600">Open Hour (0-23 BST)</label>
                   <input
                     type="number"
                     min={0}
@@ -2720,11 +2720,11 @@ export function AdminChatbotPanel({
                     onChange={(e) =>
                       setDraftConfig({ ...draftConfig, openHourBst: Number(e.target.value) })
                     }
-                    className="mt-1 w-full rounded border border-[rgba(30,23,16,0.18)] px-3 py-2 font-mono text-base sm:text-xs"
+                    className="mt-1 w-full rounded border border-slate-300 px-3 py-2 font-mono text-base sm:text-xs"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs text-[#635647]">Close Hour (0-23 BST)</label>
+                  <label className="block text-xs text-slate-600">Close Hour (0-23 BST)</label>
                   <input
                     type="number"
                     min={0}
@@ -2733,28 +2733,28 @@ export function AdminChatbotPanel({
                     onChange={(e) =>
                       setDraftConfig({ ...draftConfig, closeHourBst: Number(e.target.value) })
                     }
-                    className="mt-1 w-full rounded border border-[rgba(30,23,16,0.18)] px-3 py-2 font-mono text-base sm:text-xs"
+                    className="mt-1 w-full rounded border border-slate-300 px-3 py-2 font-mono text-base sm:text-xs"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs text-[#635647]">Closed Days</label>
+                  <label className="block text-xs text-slate-600">Closed Days</label>
                   <input
                     type="text"
                     value={draftConfig.closedDays}
                     onChange={(e) => setDraftConfig({ ...draftConfig, closedDays: e.target.value })}
-                    className="mt-1 w-full rounded border border-[rgba(30,23,16,0.18)] px-3 py-2 text-base sm:text-xs"
+                    className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-base sm:text-xs"
                   />
                 </div>
               </div>
               <div>
-                <label className="block text-xs text-[#635647]">Business Hours Label</label>
+                <label className="block text-xs text-slate-600">Business Hours Label</label>
                 <input
                   type="text"
                   value={draftConfig.businessHours}
                   onChange={(e) =>
                     setDraftConfig({ ...draftConfig, businessHours: e.target.value })
                   }
-                  className="mt-1 w-full rounded border border-[rgba(30,23,16,0.18)] px-3 py-2 text-base sm:text-xs"
+                  className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-base sm:text-xs"
                 />
               </div>
             </div>
@@ -2764,47 +2764,47 @@ export function AdminChatbotPanel({
                 Policies, Welcome &amp; Quick Questions
               </h3>
               <div>
-                <label className="block text-xs text-[#635647]">Delivery Policy</label>
+                <label className="block text-xs text-slate-600">Delivery Policy</label>
                 <textarea
                   rows={2}
                   value={draftConfig.deliveryPolicy}
                   onChange={(e) =>
                     setDraftConfig({ ...draftConfig, deliveryPolicy: e.target.value })
                   }
-                  className="mt-1 w-full rounded border border-[rgba(30,23,16,0.18)] px-3 py-2 text-base sm:text-xs"
+                  className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-base sm:text-xs"
                 />
               </div>
               <div>
-                <label className="block text-xs text-[#635647]">Return &amp; Replacement Policy</label>
+                <label className="block text-xs text-slate-600">Return &amp; Replacement Policy</label>
                 <textarea
                   rows={2}
                   value={draftConfig.returnPolicy}
                   onChange={(e) =>
                     setDraftConfig({ ...draftConfig, returnPolicy: e.target.value })
                   }
-                  className="mt-1 w-full rounded border border-[rgba(30,23,16,0.18)] px-3 py-2 text-base sm:text-xs"
+                  className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-base sm:text-xs"
                 />
               </div>
               <div>
-                <label className="block text-xs text-[#635647]">Welcome Message (বাংলা)</label>
+                <label className="block text-xs text-slate-600">Welcome Message (বাংলা)</label>
                 <textarea
                   rows={2}
                   value={draftConfig.welcomeMessageBn}
                   onChange={(e) =>
                     setDraftConfig({ ...draftConfig, welcomeMessageBn: e.target.value })
                   }
-                  className="mt-1 w-full rounded border border-[rgba(30,23,16,0.18)] px-3 py-2 text-base sm:text-xs"
+                  className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-base sm:text-xs"
                 />
               </div>
               <div>
-                <label className="block text-xs text-[#635647]">Welcome Message (English)</label>
+                <label className="block text-xs text-slate-600">Welcome Message (English)</label>
                 <textarea
                   rows={2}
                   value={draftConfig.welcomeMessageEn}
                   onChange={(e) =>
                     setDraftConfig({ ...draftConfig, welcomeMessageEn: e.target.value })
                   }
-                  className="mt-1 w-full rounded border border-[rgba(30,23,16,0.18)] px-3 py-2 text-base sm:text-xs"
+                  className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-base sm:text-xs"
                 />
               </div>
             </div>
@@ -2814,7 +2814,7 @@ export function AdminChatbotPanel({
             <button
               type="submit"
               disabled={saving}
-              className="min-h-[42px] rounded-lg bg-[#B47B2B] px-5 py-2 text-xs font-medium text-[#FFFDF9]"
+              className="min-h-[42px] rounded-lg bg-emerald-600 px-5 py-2 text-xs font-medium text-white"
             >
               Save Knowledge Draft
             </button>
@@ -2827,14 +2827,14 @@ export function AdminChatbotPanel({
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           <form
             onSubmit={handleSaveDraft}
-            className="space-y-4 rounded-2xl border border-[rgba(30,23,16,0.12)] bg-[#FFFDF9] p-5 lg:col-span-7"
+            className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 lg:col-span-7"
           >
-            <div className="rounded-xl border border-[rgba(180,123,43,0.3)] bg-[#F2ECE1] p-4">
-              <div className="flex items-center gap-2 text-xs font-semibold text-[#1E1710]">
-                <ShieldAlert className="h-4 w-4 text-[#8A5A17]" />
+            <div className="rounded-xl border border-[rgba(180,123,43,0.3)] bg-slate-100 p-4">
+              <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
+                <ShieldAlert className="h-4 w-4 text-emerald-700" />
                 <span>Protected Core Rules (Always Active · Non-Overridable)</span>
               </div>
-              <ul className="mt-2 space-y-1 text-[11px] text-[#635647]">
+              <ul className="mt-2 space-y-1 text-[11px] text-slate-600">
                 {PROTECTED_CORE_RULES_SUMMARY.map((rule) => (
                   <li key={rule}>• {rule}</li>
                 ))}
@@ -2843,16 +2843,16 @@ export function AdminChatbotPanel({
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div>
-                <label className="block text-xs text-[#635647]">Assistant Name</label>
+                <label className="block text-xs text-slate-600">Assistant Name</label>
                 <input
                   type="text"
                   value={draftConfig.botName}
                   onChange={(e) => setDraftConfig({ ...draftConfig, botName: e.target.value })}
-                  className="mt-1 w-full rounded border border-[rgba(30,23,16,0.18)] px-3 py-2 text-base sm:text-xs"
+                  className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-base sm:text-xs"
                 />
               </div>
               <div>
-                <label className="block text-xs text-[#635647]">Response Tone</label>
+                <label className="block text-xs text-slate-600">Response Tone</label>
                 <select
                   value={draftConfig.responseTone}
                   onChange={(e) =>
@@ -2861,7 +2861,7 @@ export function AdminChatbotPanel({
                       responseTone: e.target.value as ChatbotConfigDoc['responseTone'],
                     })
                   }
-                  className="mt-1 w-full rounded border border-[rgba(30,23,16,0.18)] bg-[#FAF7F2] px-3 py-2 text-base sm:text-xs"
+                  className="mt-1 w-full rounded border border-slate-300 bg-slate-50 px-3 py-2 text-base sm:text-xs"
                 >
                   <option value="warm">Warm &amp; Hospitable</option>
                   <option value="concise">Concise &amp; Crisp</option>
@@ -2869,7 +2869,7 @@ export function AdminChatbotPanel({
                 </select>
               </div>
               <div>
-                <label className="block text-xs text-[#635647]">Language Behaviour</label>
+                <label className="block text-xs text-slate-600">Language Behaviour</label>
                 <select
                   value={draftConfig.languageBehavior}
                   onChange={(e) =>
@@ -2878,7 +2878,7 @@ export function AdminChatbotPanel({
                       languageBehavior: e.target.value as ChatbotConfigDoc['languageBehavior'],
                     })
                   }
-                  className="mt-1 w-full rounded border border-[rgba(30,23,16,0.18)] bg-[#FAF7F2] px-3 py-2 text-base sm:text-xs"
+                  className="mt-1 w-full rounded border border-slate-300 bg-slate-50 px-3 py-2 text-base sm:text-xs"
                 >
                   <option value="auto">Auto (Banglish → বাংলা, EN → EN)</option>
                   <option value="always_bn">Always বাংলা (Polite আপনি)</option>
@@ -2892,13 +2892,13 @@ export function AdminChatbotPanel({
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
-                <label className="block text-xs text-[#635647]">Primary Gemini Model</label>
+                <label className="block text-xs text-slate-600">Primary Gemini Model</label>
                 <select
                   value={draftConfig.primaryModel || 'gemini-4-hydrogen'}
                   onChange={(e) =>
                     setDraftConfig({ ...draftConfig, primaryModel: e.target.value })
                   }
-                  className="mt-1 w-full rounded border border-[rgba(30,23,16,0.18)] bg-[#FAF7F2] px-3 py-2 font-mono text-base sm:text-xs"
+                  className="mt-1 w-full rounded border border-slate-300 bg-slate-50 px-3 py-2 font-mono text-base sm:text-xs"
                 >
                   {ALLOWED_ADMIN_GEMINI_MODELS.map((m) => (
                     <option key={m} value={m}>
@@ -2908,13 +2908,13 @@ export function AdminChatbotPanel({
                 </select>
               </div>
               <div>
-                <label className="block text-xs text-[#635647]">Fallback Gemini Model</label>
+                <label className="block text-xs text-slate-600">Fallback Gemini Model</label>
                 <select
                   value={draftConfig.fallbackModel || 'gemini-3.1-flash-lite'}
                   onChange={(e) =>
                     setDraftConfig({ ...draftConfig, fallbackModel: e.target.value })
                   }
-                  className="mt-1 w-full rounded border border-[rgba(30,23,16,0.18)] bg-[#FAF7F2] px-3 py-2 font-mono text-base sm:text-xs"
+                  className="mt-1 w-full rounded border border-slate-300 bg-slate-50 px-3 py-2 font-mono text-base sm:text-xs"
                 >
                   {ALLOWED_ADMIN_GEMINI_MODELS.map((m) => (
                     <option key={m} value={m}>
@@ -2926,9 +2926,9 @@ export function AdminChatbotPanel({
             </div>
 
             {/* Bangla & Banglish Synonym Dictionary Editor */}
-            <div className="space-y-2 rounded-xl border border-[rgba(180,123,43,0.28)] bg-[#FAF7F2] p-3.5 text-xs">
+            <div className="space-y-2 rounded-xl border border-[rgba(180,123,43,0.28)] bg-slate-50 p-3.5 text-xs">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-semibold text-[#1E1710]">
+                <span className="font-semibold text-slate-900">
                   Bangla &amp; Banglish RAG Synonym Dictionary (
                   {Object.keys(draftConfig.synonyms || {}).length})
                 </span>
@@ -2937,11 +2937,11 @@ export function AdminChatbotPanel({
                 {Object.entries(draftConfig.synonyms || {}).map(([key, terms]) => (
                   <div
                     key={key}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[rgba(30,23,16,0.1)] bg-white px-2.5 py-1.5"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5"
                   >
                     <div className="min-w-0 flex-1">
-                      <span className="font-mono font-semibold text-[#8A5A17]">{key}:</span>{' '}
-                      <span className="text-[11px] text-[#635647]">{terms.join(', ')}</span>
+                      <span className="font-mono font-semibold text-emerald-700">{key}:</span>{' '}
+                      <span className="text-[11px] text-slate-600">{terms.join(', ')}</span>
                     </div>
                     <button
                       type="button"
@@ -2964,14 +2964,14 @@ export function AdminChatbotPanel({
                   value={newSynKey}
                   onChange={(e) => setNewSynKey(e.target.value)}
                   placeholder="Root token (e.g. dam)"
-                  className="rounded border border-[rgba(30,23,16,0.16)] bg-white px-2.5 py-1.5 font-mono text-xs sm:col-span-4"
+                  className="rounded border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs sm:col-span-4"
                 />
                 <input
                   type="text"
                   value={newSynTerms}
                   onChange={(e) => setNewSynTerms(e.target.value)}
                   placeholder="Comma terms: price, cost, দাম"
-                  className="rounded border border-[rgba(30,23,16,0.16)] bg-white px-2.5 py-1.5 text-xs sm:col-span-6"
+                  className="rounded border border-slate-200 bg-white px-2.5 py-1.5 text-xs sm:col-span-6"
                 />
                 <button
                   type="button"
@@ -2989,7 +2989,7 @@ export function AdminChatbotPanel({
                     setNewSynKey('');
                     setNewSynTerms('');
                   }}
-                  className="rounded bg-[#1E1710] px-3 py-1.5 text-[11px] font-medium text-[#FAF7F2] sm:col-span-2"
+                  className="rounded bg-emerald-600 px-3 py-1.5 text-[11px] font-medium text-white sm:col-span-2"
                 >
                   Add
                 </button>
@@ -2997,7 +2997,7 @@ export function AdminChatbotPanel({
             </div>
 
             <div>
-              <label className="block text-xs text-[#635647]">
+              <label className="block text-xs text-slate-600">
                 Admin Custom Instructions (e.g., recommend 500g gently, Ramadan greeting)
               </label>
               <textarea
@@ -3006,38 +3006,38 @@ export function AdminChatbotPanel({
                 onChange={(e) =>
                   setDraftConfig({ ...draftConfig, customInstructions: e.target.value })
                 }
-                className="mt-1 w-full rounded border border-[rgba(30,23,16,0.18)] px-3 py-2 text-base sm:text-xs"
+                className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-base sm:text-xs"
               />
             </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
-                <label className="block text-xs text-[#635647]">Fallback Reply (বাংলা)</label>
+                <label className="block text-xs text-slate-600">Fallback Reply (বাংলা)</label>
                 <textarea
                   rows={2}
                   value={draftConfig.fallbackMessageBn}
                   onChange={(e) =>
                     setDraftConfig({ ...draftConfig, fallbackMessageBn: e.target.value })
                   }
-                  className="mt-1 w-full rounded border border-[rgba(30,23,16,0.18)] px-3 py-2 text-base sm:text-xs"
+                  className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-base sm:text-xs"
                 />
               </div>
               <div>
-                <label className="block text-xs text-[#635647]">Fallback Reply (English)</label>
+                <label className="block text-xs text-slate-600">Fallback Reply (English)</label>
                 <textarea
                   rows={2}
                   value={draftConfig.fallbackMessageEn}
                   onChange={(e) =>
                     setDraftConfig({ ...draftConfig, fallbackMessageEn: e.target.value })
                   }
-                  className="mt-1 w-full rounded border border-[rgba(30,23,16,0.18)] px-3 py-2 text-base sm:text-xs"
+                  className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-base sm:text-xs"
                 />
               </div>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs text-[#635647]">Log Retention (Days)</label>
+                <label className="block text-xs text-slate-600">Log Retention (Days)</label>
                 <input
                   type="number"
                   min={1}
@@ -3046,11 +3046,11 @@ export function AdminChatbotPanel({
                   onChange={(e) =>
                     setDraftConfig({ ...draftConfig, retentionDays: Number(e.target.value) })
                   }
-                  className="mt-1 w-full rounded border border-[rgba(30,23,16,0.18)] px-3 py-2 font-mono text-base sm:text-xs"
+                  className="mt-1 w-full rounded border border-slate-300 px-3 py-2 font-mono text-base sm:text-xs"
                 />
               </div>
               <div>
-                <label className="block text-xs text-[#635647]">Daily AI Request Cap</label>
+                <label className="block text-xs text-slate-600">Daily AI Request Cap</label>
                 <input
                   type="number"
                   min={10}
@@ -3059,7 +3059,7 @@ export function AdminChatbotPanel({
                   onChange={(e) =>
                     setDraftConfig({ ...draftConfig, dailyRequestLimit: Number(e.target.value) })
                   }
-                  className="mt-1 w-full rounded border border-[rgba(30,23,16,0.18)] px-3 py-2 font-mono text-base sm:text-xs"
+                  className="mt-1 w-full rounded border border-slate-300 px-3 py-2 font-mono text-base sm:text-xs"
                 />
               </div>
             </div>
@@ -3068,41 +3068,41 @@ export function AdminChatbotPanel({
               <button
                 type="submit"
                 disabled={saving}
-                className="min-h-[40px] rounded-lg bg-[#B47B2B] px-5 py-2 text-xs font-medium text-[#FFFDF9]"
+                className="min-h-[40px] rounded-lg bg-emerald-600 px-5 py-2 text-xs font-medium text-white"
               >
                 Save Instructions Draft
               </button>
               <button
                 type="button"
                 onClick={() => setShowPromptPreview((v) => !v)}
-                className="min-h-[40px] rounded-lg border border-[rgba(30,23,16,0.2)] px-4 py-2 text-xs font-medium"
+                className="min-h-[40px] rounded-lg border border-slate-300 px-4 py-2 text-xs font-medium"
               >
                 {showPromptPreview ? 'Hide Prompt Structure' : 'Preview Prompt Summary'}
               </button>
             </div>
 
             {showPromptPreview && (
-              <pre className="max-h-60 overflow-auto rounded-xl bg-[#1E1710] p-4 font-mono text-[11px] leading-relaxed text-[#E8DFC5]">
+              <pre className="max-h-60 overflow-auto rounded-xl bg-emerald-600 p-4 font-mono text-[11px] leading-relaxed text-[#E8DFC5]">
                 {`[CORE GUARDRAILS LOCKED]\n- Product: ${settings.productNameEn} (500g ৳${settings.price500g} | 1kg ৳${settings.price1kg})\n- Tone: ${draftConfig.responseTone} | Length: ${draftConfig.responseLength} | Lang: ${draftConfig.languageBehavior}\n- Admin Custom Instructions:\n${draftConfig.customInstructions}`}
               </pre>
             )}
           </form>
 
           {/* Version History */}
-          <div className="space-y-3 rounded-2xl border border-[rgba(30,23,16,0.12)] bg-[#FFFDF9] p-5 lg:col-span-5">
+          <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 lg:col-span-5">
             <div className="flex items-center gap-2">
-              <History className="h-4 w-4 text-[#B47B2B]" />
+              <History className="h-4 w-4 text-emerald-600" />
               <h3 className="font-display text-base font-semibold">Published Version History</h3>
             </div>
             <div className="space-y-2.5">
               {versions.map((v) => (
                 <div
                   key={v.id}
-                  className="flex items-center justify-between gap-2 rounded-xl border border-[rgba(30,23,16,0.1)] bg-[#FAF7F2] p-3 text-xs"
+                  className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs"
                 >
                   <div>
-                    <p className="font-mono font-semibold text-[#1E1710]">v{v.version}</p>
-                    <p className="text-[11px] text-[#635647]">
+                    <p className="font-mono font-semibold text-slate-900">v{v.version}</p>
+                    <p className="text-[11px] text-slate-600">
                       {v.summary} · {v.publishedBy}
                     </p>
                   </div>
@@ -3123,14 +3123,14 @@ export function AdminChatbotPanel({
                         setStatusMsg(err instanceof Error ? err.message : 'Failed to restore version into Draft.');
                       }
                     }}
-                    className="rounded-lg border border-[rgba(30,23,16,0.2)] px-3 py-1.5 text-[11px] font-medium hover:bg-[#F2ECE1]"
+                    className="rounded-lg border border-slate-300 px-3 py-1.5 text-[11px] font-medium hover:bg-slate-100"
                   >
                     Restore to Draft
                   </button>
                 </div>
               ))}
               {versions.length === 0 && (
-                <p className="text-xs text-[#635647]">
+                <p className="text-xs text-slate-600">
                   No published snapshots yet. Click &ldquo;Publish Live Changes&rdquo; to create v1.
                 </p>
               )}
@@ -3144,35 +3144,35 @@ export function AdminChatbotPanel({
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           <form
             onSubmit={handleSaveFaq}
-            className="space-y-3 rounded-2xl border border-[rgba(30,23,16,0.12)] bg-[#FFFDF9] p-5 lg:col-span-5"
+            className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 lg:col-span-5"
           >
             <h3 className="font-display text-base font-semibold">
               {faqDraft.id ? 'Edit FAQ Entry' : 'Add New FAQ'}
             </h3>
             <div>
-              <label className="block text-xs text-[#635647]">Customer Question</label>
+              <label className="block text-xs text-slate-600">Customer Question</label>
               <input
                 type="text"
                 required
                 value={faqDraft.question}
                 onChange={(e) => setFaqDraft({ ...faqDraft, question: e.target.value })}
                 placeholder="e.g. ঘি কতদিন ভালো থাকে?"
-                className="mt-1 w-full rounded border border-[rgba(30,23,16,0.18)] px-3 py-2 text-base sm:text-xs"
+                className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-base sm:text-xs"
               />
             </div>
             <div>
-              <label className="block text-xs text-[#635647]">Verified Answer</label>
+              <label className="block text-xs text-slate-600">Verified Answer</label>
               <textarea
                 rows={4}
                 required
                 value={faqDraft.answer}
                 onChange={(e) => setFaqDraft({ ...faqDraft, answer: e.target.value })}
-                className="mt-1 w-full rounded border border-[rgba(30,23,16,0.18)] px-3 py-2 text-base sm:text-xs"
+                className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-base sm:text-xs"
               />
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs text-[#635647]">Language</label>
+                <label className="block text-xs text-slate-600">Language</label>
                 <select
                   value={faqDraft.lang}
                   onChange={(e) =>
@@ -3181,7 +3181,7 @@ export function AdminChatbotPanel({
                       lang: e.target.value as ChatbotFaqDoc['lang'],
                     })
                   }
-                  className="mt-1 w-full rounded border border-[rgba(30,23,16,0.18)] bg-[#FAF7F2] px-3 py-2 text-base sm:text-xs"
+                  className="mt-1 w-full rounded border border-slate-300 bg-slate-50 px-3 py-2 text-base sm:text-xs"
                 >
                   <option value="both">Both (EN &amp; বাংলা)</option>
                   <option value="bn">বাংলা Only</option>
@@ -3189,12 +3189,12 @@ export function AdminChatbotPanel({
                 </select>
               </div>
               <div>
-                <label className="block text-xs text-[#635647]">Category</label>
+                <label className="block text-xs text-slate-600">Category</label>
                 <input
                   type="text"
                   value={faqDraft.category}
                   onChange={(e) => setFaqDraft({ ...faqDraft, category: e.target.value })}
-                  className="mt-1 w-full rounded border border-[rgba(30,23,16,0.18)] px-3 py-2 text-base sm:text-xs"
+                  className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-base sm:text-xs"
                 />
               </div>
             </div>
@@ -3204,7 +3204,7 @@ export function AdminChatbotPanel({
                   type="checkbox"
                   checked={faqDraft.active}
                   onChange={(e) => setFaqDraft({ ...faqDraft, active: e.target.checked })}
-                  className="accent-[#B47B2B]"
+                  className="accent-emerald-600"
                 />
                 <span>Active</span>
               </label>
@@ -3213,7 +3213,7 @@ export function AdminChatbotPanel({
                   type="checkbox"
                   checked={faqDraft.published}
                   onChange={(e) => setFaqDraft({ ...faqDraft, published: e.target.checked })}
-                  className="accent-[#B47B2B]"
+                  className="accent-emerald-600"
                 />
                 <span>Published Live</span>
               </label>
@@ -3222,7 +3222,7 @@ export function AdminChatbotPanel({
               <button
                 type="submit"
                 disabled={saving}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#B47B2B] px-4 py-2 text-xs font-medium text-[#FFFDF9]"
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-medium text-white"
               >
                 <Plus className="h-3.5 w-3.5" />
                 <span>{faqDraft.id ? 'Update FAQ' : 'Save FAQ'}</span>
@@ -3241,7 +3241,7 @@ export function AdminChatbotPanel({
                       published: true,
                     })
                   }
-                  className="rounded-lg border border-[rgba(30,23,16,0.18)] px-3 py-2 text-xs"
+                  className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
                 >
                   Cancel Edit
                 </button>
@@ -3255,18 +3255,18 @@ export function AdminChatbotPanel({
               value={faqSearch}
               onChange={(e) => setFaqSearch(e.target.value)}
               placeholder="Search FAQs..."
-              className="w-full rounded-xl border border-[rgba(30,23,16,0.18)] bg-[#FFFDF9] px-4 py-2.5 text-base sm:text-xs"
+              className="w-full rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-base sm:text-xs"
             />
             {filteredFaqs.map((faq) => (
               <div
                 key={faq.id}
-                className="rounded-xl border border-[rgba(30,23,16,0.12)] bg-[#FFFDF9] p-4 text-xs"
+                className="rounded-xl border border-slate-200 bg-white p-4 text-xs"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <p className="font-semibold text-[#1E1710]">{faq.question}</p>
-                    <p className="mt-1 text-[#635647]">{faq.answer}</p>
-                    <p className="mt-2 font-mono text-[10px] text-[#8A5A17]">
+                    <p className="font-semibold text-slate-900">{faq.question}</p>
+                    <p className="mt-1 text-slate-600">{faq.answer}</p>
+                    <p className="mt-2 font-mono text-[10px] text-emerald-700">
                       {faq.category} · {faq.lang.toUpperCase()} ·{' '}
                       {faq.published ? 'PUBLISHED' : 'DRAFT'} ·{' '}
                       {faq.active ? 'ACTIVE' : 'DISABLED'}
@@ -3276,7 +3276,7 @@ export function AdminChatbotPanel({
                     <button
                       type="button"
                       onClick={() => setFaqDraft(faq)}
-                      className="rounded border border-[rgba(30,23,16,0.18)] px-2.5 py-1 text-[11px]"
+                      className="rounded border border-slate-300 px-2.5 py-1 text-[11px]"
                     >
                       Edit
                     </button>
@@ -3301,7 +3301,7 @@ export function AdminChatbotPanel({
               </div>
             ))}
             {filteredFaqs.length === 0 && (
-              <p className="text-xs text-[#635647]">
+              <p className="text-xs text-slate-600">
                 No custom FAQs added yet. The core FAQ items from your storefront are active via tools.
               </p>
             )}
@@ -3314,13 +3314,13 @@ export function AdminChatbotPanel({
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           <form
             onSubmit={handleSaveKbDoc}
-            className="space-y-3 rounded-2xl border border-[rgba(30,23,16,0.12)] bg-[#FFFDF9] p-5 lg:col-span-5"
+            className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 lg:col-span-5"
           >
             <h3 className="font-display text-base font-semibold">
               Knowledge Base &amp; Document Upload (.txt, .csv, .pdf, .docx)
             </h3>
 
-            <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[rgba(180,123,43,0.5)] bg-[#FAF7F2] px-4 py-4 text-xs font-medium text-[#8A5A17] hover:bg-[#F2ECE1]">
+            <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[rgba(180,123,43,0.5)] bg-slate-50 px-4 py-4 text-xs font-medium text-emerald-700 hover:bg-slate-100">
               {uploadingDoc ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
               ) : (
@@ -3340,30 +3340,30 @@ export function AdminChatbotPanel({
             </label>
 
             <div>
-              <label className="block text-xs text-[#635647]">Document Title</label>
+              <label className="block text-xs text-slate-600">Document Title</label>
               <input
                 type="text"
                 required
                 value={kbDraft.title}
                 onChange={(e) => setKbDraft({ ...kbDraft, title: e.target.value })}
                 placeholder="e.g. Pabna Farm Provenance & Shipping Guide"
-                className="mt-1 w-full rounded border border-[rgba(30,23,16,0.18)] px-3 py-2 text-base sm:text-xs"
+                className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-base sm:text-xs"
               />
             </div>
 
             <div>
-              <label className="block text-xs text-[#635647]">Category</label>
+              <label className="block text-xs text-slate-600">Category</label>
               <input
                 type="text"
                 value={kbDraft.category}
                 onChange={(e) => setKbDraft({ ...kbDraft, category: e.target.value })}
-                className="mt-1 w-full rounded border border-[rgba(30,23,16,0.18)] px-3 py-2 text-base sm:text-xs"
+                className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-base sm:text-xs"
               />
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs text-[#635647]">Visibility Status</label>
+                <label className="block text-xs text-slate-600">Visibility Status</label>
                 <select
                   value={kbDraft.status}
                   onChange={(e) =>
@@ -3372,14 +3372,14 @@ export function AdminChatbotPanel({
                       status: e.target.value as 'draft' | 'published',
                     })
                   }
-                  className="mt-1 w-full rounded border border-[rgba(30,23,16,0.18)] bg-[#FAF7F2] px-3 py-2 text-base sm:text-xs"
+                  className="mt-1 w-full rounded border border-slate-300 bg-slate-50 px-3 py-2 text-base sm:text-xs"
                 >
                   <option value="published">Published (Live RAG)</option>
                   <option value="draft">Draft (Playground Only)</option>
                 </select>
               </div>
               <div>
-                <label className="block text-xs text-[#635647]">Access Scope</label>
+                <label className="block text-xs text-slate-600">Access Scope</label>
                 <select
                   value={kbDraft.accessScope || 'public'}
                   onChange={(e) =>
@@ -3388,7 +3388,7 @@ export function AdminChatbotPanel({
                       accessScope: e.target.value as 'public' | 'internal',
                     })
                   }
-                  className="mt-1 w-full rounded border border-[rgba(30,23,16,0.18)] bg-[#FAF7F2] px-3 py-2 text-base sm:text-xs"
+                  className="mt-1 w-full rounded border border-slate-300 bg-slate-50 px-3 py-2 text-base sm:text-xs"
                 >
                   <option value="public">Public (Customer RAG)</option>
                   <option value="internal">Internal Only (Excluded from Customer Chat)</option>
@@ -3398,7 +3398,7 @@ export function AdminChatbotPanel({
 
             <div className="grid grid-cols-3 gap-2">
               <div>
-                <label className="block text-xs text-[#635647]">Language</label>
+                <label className="block text-xs text-slate-600">Language</label>
                 <select
                   value={kbDraft.language || 'both'}
                   onChange={(e) =>
@@ -3407,7 +3407,7 @@ export function AdminChatbotPanel({
                       language: e.target.value as 'bn' | 'en' | 'both',
                     })
                   }
-                  className="mt-1 w-full rounded border border-[rgba(30,23,16,0.18)] bg-[#FAF7F2] px-2.5 py-2 text-xs"
+                  className="mt-1 w-full rounded border border-slate-300 bg-slate-50 px-2.5 py-2 text-xs"
                 >
                   <option value="both">Both</option>
                   <option value="bn">বাংলা</option>
@@ -3415,7 +3415,7 @@ export function AdminChatbotPanel({
                 </select>
               </div>
               <div>
-                <label className="block text-xs text-[#635647]">Version</label>
+                <label className="block text-xs text-slate-600">Version</label>
                 <input
                   type="number"
                   min={1}
@@ -3423,44 +3423,44 @@ export function AdminChatbotPanel({
                   onChange={(e) =>
                     setKbDraft({ ...kbDraft, version: Number(e.target.value) || 1 })
                   }
-                  className="mt-1 w-full rounded border border-[rgba(30,23,16,0.18)] px-2.5 py-2 font-mono text-xs"
+                  className="mt-1 w-full rounded border border-slate-300 px-2.5 py-2 font-mono text-xs"
                 />
               </div>
               <div>
-                <label className="block text-xs text-[#635647]">Owner</label>
+                <label className="block text-xs text-slate-600">Owner</label>
                 <input
                   type="text"
                   value={kbDraft.owner || ''}
                   onChange={(e) => setKbDraft({ ...kbDraft, owner: e.target.value })}
                   placeholder="Admin"
-                  className="mt-1 w-full rounded border border-[rgba(30,23,16,0.18)] px-2.5 py-2 text-xs"
+                  className="mt-1 w-full rounded border border-slate-300 px-2.5 py-2 text-xs"
                 />
               </div>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs text-[#635647]">Effective Date</label>
+                <label className="block text-xs text-slate-600">Effective Date</label>
                 <input
                   type="date"
                   value={kbDraft.effectiveDate || ''}
                   onChange={(e) => setKbDraft({ ...kbDraft, effectiveDate: e.target.value })}
-                  className="mt-1 w-full rounded border border-[rgba(30,23,16,0.18)] px-2.5 py-1.5 font-mono text-xs"
+                  className="mt-1 w-full rounded border border-slate-300 px-2.5 py-1.5 font-mono text-xs"
                 />
               </div>
               <div>
-                <label className="block text-xs text-[#635647]">Next Review Date</label>
+                <label className="block text-xs text-slate-600">Next Review Date</label>
                 <input
                   type="date"
                   value={kbDraft.reviewDate || ''}
                   onChange={(e) => setKbDraft({ ...kbDraft, reviewDate: e.target.value })}
-                  className="mt-1 w-full rounded border border-[rgba(30,23,16,0.18)] px-2.5 py-1.5 font-mono text-xs"
+                  className="mt-1 w-full rounded border border-slate-300 px-2.5 py-1.5 font-mono text-xs"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-xs text-[#635647]">
+              <label className="block text-xs text-slate-600">
                 Extracted / Manual Knowledge Content
               </label>
               <textarea
@@ -3468,16 +3468,16 @@ export function AdminChatbotPanel({
                 required
                 value={kbDraft.content}
                 onChange={(e) => setKbDraft({ ...kbDraft, content: e.target.value })}
-                className="mt-1 w-full rounded border border-[rgba(30,23,16,0.18)] px-3 py-2 font-mono text-base sm:text-[11px]"
+                className="mt-1 w-full rounded border border-slate-300 px-3 py-2 font-mono text-base sm:text-[11px]"
               />
-              <p className="mt-1 text-[10px] text-[#635647]">{kbDraft.syncStatus}</p>
+              <p className="mt-1 text-[10px] text-slate-600">{kbDraft.syncStatus}</p>
             </div>
 
             <div className="flex flex-wrap gap-2">
               <button
                 type="submit"
                 disabled={saving}
-                className="min-h-[40px] rounded-lg bg-[#B47B2B] px-5 py-2 text-xs font-medium text-[#FFFDF9]"
+                className="min-h-[40px] rounded-lg bg-emerald-600 px-5 py-2 text-xs font-medium text-white"
               >
                 {kbDraft.id ? 'Update Knowledge Doc' : 'Save & Index Document'}
               </button>
@@ -3485,7 +3485,7 @@ export function AdminChatbotPanel({
                 type="button"
                 disabled={saving}
                 onClick={handleSeedCuratedKbPack}
-                className="min-h-[40px] rounded-lg border border-[rgba(30,23,16,0.2)] bg-[#FAF7F2] px-4 py-2 text-xs font-medium text-[#1E1710] hover:bg-[#F2ECE1]"
+                className="min-h-[40px] rounded-lg border border-slate-300 bg-slate-50 px-4 py-2 text-xs font-medium text-slate-900 hover:bg-slate-100"
               >
                 Seed Verified KB Pack
               </button>
@@ -3505,26 +3505,26 @@ export function AdminChatbotPanel({
             {kbDocs.map((docItem) => (
               <div
                 key={docItem.id}
-                className="rounded-xl border border-[rgba(30,23,16,0.12)] bg-[#FFFDF9] p-4 text-xs"
+                className="rounded-xl border border-slate-200 bg-white p-4 text-xs"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <FileText className="h-4 w-4 shrink-0 text-[#B47B2B]" />
-                      <p className="truncate font-semibold text-[#1E1710]">{docItem.title}</p>
+                      <FileText className="h-4 w-4 shrink-0 text-emerald-600" />
+                      <p className="truncate font-semibold text-slate-900">{docItem.title}</p>
                     </div>
-                    <p className="mt-1 font-mono text-[10px] text-[#8A5A17]">
+                    <p className="mt-1 font-mono text-[10px] text-emerald-700">
                       {docItem.fileName} · {docItem.chunkCount} chunks · v{docItem.version || 1} ·{' '}
                       {(docItem.accessScope || 'public').toUpperCase()} ·{' '}
                       {docItem.status.toUpperCase()} · {docItem.syncStatus}
                     </p>
-                    <p className="mt-2 line-clamp-3 text-[#635647]">{docItem.content}</p>
+                    <p className="mt-2 line-clamp-3 text-slate-600">{docItem.content}</p>
                   </div>
                   <div className="flex shrink-0 items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => setKbDraft(docItem)}
-                      className="rounded border border-[rgba(30,23,16,0.18)] px-2.5 py-1 text-[11px]"
+                      className="rounded border border-slate-300 px-2.5 py-1 text-[11px]"
                     >
                       Edit
                     </button>
@@ -3549,7 +3549,7 @@ export function AdminChatbotPanel({
               </div>
             ))}
             {kbDocs.length === 0 && (
-              <p className="text-xs text-[#635647]">No uploaded knowledge documents yet.</p>
+              <p className="text-xs text-slate-600">No uploaded knowledge documents yet.</p>
             )}
           </div>
         </div>
@@ -3558,14 +3558,14 @@ export function AdminChatbotPanel({
       {/* 6. UNANSWERED QUESTIONS, FEEDBACK QUEUE & HUMAN HANDOVER REQUESTS */}
       {subTab === 'unanswered' && (
         <div className="space-y-6">
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[rgba(30,23,16,0.12)] bg-[#FFFDF9] p-4 text-xs">
-            <span className="text-[#635647]">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4 text-xs">
+            <span className="text-slate-600">
               Review unanswered turns and customer thumbs-down feedback to expand verified FAQs or export regression test cases.
             </span>
             <button
               type="button"
               onClick={handleExportRegressionJson}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[rgba(30,23,16,0.2)] bg-[#FAF7F2] px-3.5 py-1.5 text-xs font-medium text-[#1E1710] hover:bg-[#F2ECE1]"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-300 bg-slate-50 px-3.5 py-1.5 text-xs font-medium text-slate-900 hover:bg-slate-100"
             >
               <Download className="h-3.5 w-3.5" />
               <span>Export Regression JSON</span>
@@ -3573,16 +3573,16 @@ export function AdminChatbotPanel({
           </div>
 
           {/* Self-Learning Question Brain Queue & Direct Teach */}
-          <div className="rounded-xl border border-[rgba(180,123,43,0.3)] bg-[#FFFDF9] p-4 space-y-4">
+          <div className="rounded-xl border border-[rgba(180,123,43,0.3)] bg-white p-4 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="flex items-center gap-2 font-display text-base font-semibold text-[#1E1710]">
-                <Brain className="h-4 w-4 text-[#B47B2B]" />
+              <h3 className="flex items-center gap-2 font-display text-base font-semibold text-slate-900">
+                <Brain className="h-4 w-4 text-emerald-600" />
                 <span>
                   Self-Learning Brain Queue ({brainItems.filter((b) => b.status === 'pending').length} pending ·{' '}
                   {brainItems.filter((b) => b.status === 'approved').length} taught)
                 </span>
               </h3>
-              <span className="text-[11px] text-[#635647]">
+              <span className="text-[11px] text-slate-600">
                 Auto-clusters repeated customer questions &amp; bad ratings so you can verify &amp; teach the bot in 1 click.
               </span>
             </div>
@@ -3590,7 +3590,7 @@ export function AdminChatbotPanel({
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
               <div className="space-y-3 lg:col-span-7">
                 {brainItems.filter((b) => b.status === 'pending').length === 0 ? (
-                  <p className="rounded-lg border border-dashed border-[rgba(30,23,16,0.16)] bg-[#FAF7F2] p-3 text-xs text-[#635647]">
+                  <p className="rounded-lg border border-dashed border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">
                     No pending learned questions in Brain queue yet. Whenever customers ask something unknown, hit an error, or tap thumbs-down, the Brain clusters it here automatically.
                   </p>
                 ) : (
@@ -3601,11 +3601,11 @@ export function AdminChatbotPanel({
                       return (
                         <div
                           key={item.id}
-                          className="rounded-xl border border-[rgba(30,23,16,0.14)] bg-[#FAF7F2] p-3.5 text-xs space-y-2"
+                          className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs space-y-2"
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="rounded bg-[#1E1710] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#FAF7F2]">
+                              <span className="rounded bg-emerald-600 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-white">
                                 Asked {item.askCount}x
                               </span>
                               {item.negativeFeedbackCount > 0 && (
@@ -3613,62 +3613,62 @@ export function AdminChatbotPanel({
                                   👎 {item.negativeFeedbackCount}
                                 </span>
                               )}
-                              <span className="rounded border border-[rgba(30,23,16,0.15)] bg-[#FFFDF9] px-1.5 py-0.5 font-mono text-[10px] text-[#635647]">
+                              <span className="rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[10px] text-slate-600">
                                 {item.detectedIntent} · {item.lang.toUpperCase()}
                               </span>
                             </div>
-                            <span className="font-mono text-[10px] text-[#635647]">
+                            <span className="font-mono text-[10px] text-slate-600">
                               {new Date(item.lastAskedAtIso).toLocaleString()}
                             </span>
                           </div>
 
-                          <p className="font-semibold text-[#1E1710]">{item.canonicalQuestion}</p>
+                          <p className="font-semibold text-slate-900">{item.canonicalQuestion}</p>
                           {item.questionVariants.length > 1 && (
-                            <p className="text-[11px] text-[#635647]">
+                            <p className="text-[11px] text-slate-600">
                               Variants: {item.questionVariants.slice(0, 3).join(' | ')}
                             </p>
                           )}
                           {item.lastBotReply && (
-                            <p className="text-[11px] text-[#635647]">
+                            <p className="text-[11px] text-slate-600">
                               Previous reply: {item.lastBotReply.slice(0, 180)}
                             </p>
                           )}
 
                           {!isEditing ? (
-                            <div className="rounded-lg border border-[rgba(180,123,43,0.22)] bg-[#FFFDF9] p-2.5 space-y-1 text-[11px]">
-                              <p className="font-semibold text-[#8A5A17]">
+                            <div className="rounded-lg border border-[rgba(180,123,43,0.22)] bg-white p-2.5 space-y-1 text-[11px]">
+                              <p className="font-semibold text-emerald-700">
                                 Brain Suggested Draft ({Math.round(item.draftConfidence * 100)}% confidence):
                               </p>
-                              {item.draftAnswerBn && <p className="text-[#1E1710]">BN: {item.draftAnswerBn}</p>}
-                              {item.draftAnswerEn && <p className="text-[#635647]">EN: {item.draftAnswerEn}</p>}
+                              {item.draftAnswerBn && <p className="text-slate-900">BN: {item.draftAnswerBn}</p>}
+                              {item.draftAnswerEn && <p className="text-slate-600">EN: {item.draftAnswerEn}</p>}
                               {item.suggestedKeywords.length > 0 && (
-                                <p className="font-mono text-[10px] text-[#635647]">
+                                <p className="font-mono text-[10px] text-slate-600">
                                   Keywords: {item.suggestedKeywords.join(', ')}
                                 </p>
                               )}
                             </div>
                           ) : (
-                            <div className="space-y-2 rounded-lg border border-[rgba(180,123,43,0.3)] bg-[#FFFDF9] p-3">
+                            <div className="space-y-2 rounded-lg border border-[rgba(180,123,43,0.3)] bg-white p-3">
                               <textarea
                                 rows={2}
                                 value={brainAnswerBn}
                                 onChange={(e) => setBrainAnswerBn(e.target.value)}
                                 placeholder="Verified Bangla / Banglish answer..."
-                                className="w-full rounded border border-[rgba(30,23,16,0.18)] px-2.5 py-1.5 text-xs"
+                                className="w-full rounded border border-slate-300 px-2.5 py-1.5 text-xs"
                               />
                               <textarea
                                 rows={2}
                                 value={brainAnswerEn}
                                 onChange={(e) => setBrainAnswerEn(e.target.value)}
                                 placeholder="Verified English answer (optional)..."
-                                className="w-full rounded border border-[rgba(30,23,16,0.18)] px-2.5 py-1.5 text-xs"
+                                className="w-full rounded border border-slate-300 px-2.5 py-1.5 text-xs"
                               />
                               <input
                                 type="text"
                                 value={brainKeywords}
                                 onChange={(e) => setBrainKeywords(e.target.value)}
                                 placeholder="Keywords (comma separated)"
-                                className="w-full rounded border border-[rgba(30,23,16,0.18)] px-2.5 py-1.5 text-xs"
+                                className="w-full rounded border border-slate-300 px-2.5 py-1.5 text-xs"
                               />
                             </div>
                           )}
@@ -3688,14 +3688,14 @@ export function AdminChatbotPanel({
                                       keywords: brainKeywords,
                                     })
                                   }
-                                  className="rounded-lg bg-[#B47B2B] px-3 py-1.5 text-[11px] font-medium text-[#FFFDF9] disabled:opacity-50"
+                                  className="rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-medium text-white disabled:opacity-50"
                                 >
                                   Save &amp; Teach Brain
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => setEditingBrainId(null)}
-                                  className="rounded-lg border border-[rgba(30,23,16,0.2)] px-2.5 py-1.5 text-[11px]"
+                                  className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-[11px]"
                                 >
                                   Cancel
                                 </button>
@@ -3714,7 +3714,7 @@ export function AdminChatbotPanel({
                                       keywords: item.suggestedKeywords.join(', '),
                                     })
                                   }
-                                  className="rounded-lg bg-[#1E1710] px-3 py-1.5 text-[11px] font-medium text-[#FAF7F2] disabled:opacity-50"
+                                  className="rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-medium text-white disabled:opacity-50"
                                 >
                                   Approve &amp; Teach Brain
                                 </button>
@@ -3726,7 +3726,7 @@ export function AdminChatbotPanel({
                                     setBrainAnswerEn(item.draftAnswerEn || '');
                                     setBrainKeywords(item.suggestedKeywords.join(', '));
                                   }}
-                                  className="rounded-lg border border-[rgba(30,23,16,0.2)] bg-[#FFFDF9] px-2.5 py-1.5 text-[11px]"
+                                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-[11px]"
                                 >
                                   Edit Answer
                                 </button>
@@ -3734,7 +3734,7 @@ export function AdminChatbotPanel({
                                   type="button"
                                   disabled={brainBusyKey === `draft:${item.id}`}
                                   onClick={() => handleGenerateBrainDraft(item)}
-                                  className="inline-flex items-center gap-1 rounded-lg border border-[rgba(180,123,43,0.4)] bg-[#FFFDF9] px-2.5 py-1.5 text-[11px] text-[#8A5A17] disabled:opacity-50"
+                                  className="inline-flex items-center gap-1 rounded-lg border border-[rgba(180,123,43,0.4)] bg-white px-2.5 py-1.5 text-[11px] text-emerald-700 disabled:opacity-50"
                                 >
                                   <Wand2 className="h-3 w-3" />
                                   <span>AI Draft</span>
@@ -3756,12 +3756,12 @@ export function AdminChatbotPanel({
                 )}
               </div>
 
-              <div className="rounded-xl border border-[rgba(30,23,16,0.12)] bg-[#FAF7F2] p-3.5 space-y-2.5 lg:col-span-5">
-                <h4 className="flex items-center gap-1.5 text-xs font-semibold text-[#1E1710]">
-                  <Sparkles className="h-3.5 w-3.5 text-[#B47B2B]" />
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 space-y-2.5 lg:col-span-5">
+                <h4 className="flex items-center gap-1.5 text-xs font-semibold text-slate-900">
+                  <Sparkles className="h-3.5 w-3.5 text-emerald-600" />
                   <span>Teach Brain Directly (Instant Knowledge)</span>
                 </h4>
-                <p className="text-[11px] text-[#635647]">
+                <p className="text-[11px] text-slate-600">
                   Add any new question &amp; verified Bangla/English answer straight into the live Brain and FAQ store.
                 </p>
                 <input
@@ -3769,28 +3769,28 @@ export function AdminChatbotPanel({
                   value={teachQuestion}
                   onChange={(e) => setTeachQuestion(e.target.value)}
                   placeholder="Customer question (e.g. ফ্রিজে রাখলে ঘি জমে যায় কেন?)"
-                  className="w-full rounded-lg border border-[rgba(30,23,16,0.18)] bg-[#FFFDF9] px-3 py-2 text-xs"
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
                 />
                 <textarea
                   rows={2}
                   value={teachAnswerBn}
                   onChange={(e) => setTeachAnswerBn(e.target.value)}
                   placeholder="Verified Bangla answer..."
-                  className="w-full rounded-lg border border-[rgba(30,23,16,0.18)] bg-[#FFFDF9] px-3 py-2 text-xs"
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
                 />
                 <textarea
                   rows={2}
                   value={teachAnswerEn}
                   onChange={(e) => setTeachAnswerEn(e.target.value)}
                   placeholder="Verified English answer (optional)..."
-                  className="w-full rounded-lg border border-[rgba(30,23,16,0.18)] bg-[#FFFDF9] px-3 py-2 text-xs"
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
                 />
                 <input
                   type="text"
                   value={teachKeywords}
                   onChange={(e) => setTeachKeywords(e.target.value)}
                   placeholder="Keywords (comma separated, optional)"
-                  className="w-full rounded-lg border border-[rgba(30,23,16,0.18)] bg-[#FFFDF9] px-3 py-2 text-xs"
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
                 />
                 <button
                   type="button"
@@ -3804,7 +3804,7 @@ export function AdminChatbotPanel({
                       resetDirect: true,
                     })
                   }
-                  className="w-full rounded-lg bg-[#B47B2B] px-3 py-2 text-xs font-medium text-[#FFFDF9] disabled:opacity-50"
+                  className="w-full rounded-lg bg-emerald-600 px-3 py-2 text-xs font-medium text-white disabled:opacity-50"
                 >
                   {brainBusyKey === 'teach_direct' ? 'Teaching Brain...' : 'Teach Brain & Publish'}
                 </button>
@@ -3815,17 +3815,17 @@ export function AdminChatbotPanel({
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
             <div className="space-y-4 lg:col-span-6">
               <h3 className="flex items-center gap-2 font-display text-base font-semibold">
-                <AlertTriangle className="h-4 w-4 text-[#B47B2B]" />
+                <AlertTriangle className="h-4 w-4 text-emerald-600" />
                 <span>Unanswered Questions ({unansweredQueue.length})</span>
                 <HelpInfoButton section="chatbot_unanswered" />
               </h3>
               {unansweredQueue.map((logItem) => (
                 <div
                   key={logItem.id}
-                  className="rounded-xl border border-[rgba(30,23,16,0.12)] bg-[#FFFDF9] p-4 text-xs"
+                  className="rounded-xl border border-slate-200 bg-white p-4 text-xs"
                 >
-                  <p className="font-semibold text-[#1E1710]">{logItem.userMessage}</p>
-                  <p className="mt-1 text-[#635647]">Reply: {logItem.assistantReply}</p>
+                  <p className="font-semibold text-slate-900">{logItem.userMessage}</p>
+                  <p className="mt-1 text-slate-600">Reply: {logItem.assistantReply}</p>
                   <div className="mt-3 flex flex-wrap gap-2">
                     <button
                       type="button"
@@ -3833,7 +3833,7 @@ export function AdminChatbotPanel({
                         setConvertingLog(logItem);
                         setConvertAnswer('');
                       }}
-                      className="rounded-lg bg-[#1E1710] px-3 py-1.5 text-[11px] font-medium text-[#FAF7F2]"
+                      className="rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-medium text-white"
                     >
                       Write Answer &amp; Save as FAQ
                     </button>
@@ -3849,20 +3849,20 @@ export function AdminChatbotPanel({
                           setStatusMsg(err instanceof Error ? err.message : 'Could not mark log resolved.');
                         }
                       }}
-                      className="rounded-lg border border-[rgba(30,23,16,0.2)] px-3 py-1.5 text-[11px]"
+                      className="rounded-lg border border-slate-300 px-3 py-1.5 text-[11px]"
                     >
                       Mark Resolved
                     </button>
                   </div>
 
                   {convertingLog?.id === logItem.id && (
-                    <div className="mt-3 space-y-2 rounded-xl bg-[#FAF7F2] p-3">
+                    <div className="mt-3 space-y-2 rounded-xl bg-slate-50 p-3">
                       <textarea
                         rows={3}
                         value={convertAnswer}
                         onChange={(e) => setConvertAnswer(e.target.value)}
                         placeholder="Write verified answer to publish as FAQ..."
-                        className="w-full rounded border border-[rgba(30,23,16,0.18)] px-3 py-2 text-base sm:text-xs"
+                        className="w-full rounded border border-slate-300 px-3 py-2 text-base sm:text-xs"
                       />
                       <div className="flex gap-2">
                         <button
@@ -3892,14 +3892,14 @@ export function AdminChatbotPanel({
                               setStatusMsg(err instanceof Error ? err.message : 'Failed to publish FAQ.');
                             }
                           }}
-                          className="rounded bg-[#B47B2B] px-3 py-1.5 text-[11px] font-medium text-[#FFFDF9]"
+                          className="rounded bg-emerald-600 px-3 py-1.5 text-[11px] font-medium text-white"
                         >
                           Publish FAQ &amp; Resolve
                         </button>
                         <button
                           type="button"
                           onClick={() => setConvertingLog(null)}
-                          className="px-2 text-[11px] text-[#635647]"
+                          className="px-2 text-[11px] text-slate-600"
                         >
                           Cancel
                         </button>
@@ -3909,7 +3909,7 @@ export function AdminChatbotPanel({
                 </div>
               ))}
               {unansweredQueue.length === 0 && (
-                <p className="text-xs text-[#635647]">No pending unanswered questions.</p>
+                <p className="text-xs text-slate-600">No pending unanswered questions.</p>
               )}
 
               {/* Customer Negative Feedback Queue */}
@@ -3925,14 +3925,14 @@ export function AdminChatbotPanel({
                   .map((fb) => (
                     <div
                       key={fb.id}
-                      className="rounded-xl border border-red-200 bg-[#FFFDF9] p-4 text-xs"
+                      className="rounded-xl border border-red-200 bg-white p-4 text-xs"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[10.5px] text-red-800">
                         <span>reason={fb.reason || 'other'} · intent={fb.intent}</span>
                         <span>{fb.lang.toUpperCase()}</span>
                       </div>
-                      <p className="mt-1.5 font-semibold text-[#1E1710]">{fb.userMessage}</p>
-                      <p className="mt-1 text-[#635647]">Assistant: {fb.assistantReply}</p>
+                      <p className="mt-1.5 font-semibold text-slate-900">{fb.userMessage}</p>
+                      <p className="mt-1 text-slate-600">Assistant: {fb.assistantReply}</p>
                       <div className="mt-3 flex flex-wrap gap-2">
                         <button
                           type="button"
@@ -3948,7 +3948,7 @@ export function AdminChatbotPanel({
                               published: true,
                             });
                           }}
-                          className="rounded-lg bg-[#1E1710] px-3 py-1.5 text-[11px] font-medium text-[#FAF7F2]"
+                          className="rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-medium text-white"
                         >
                           Convert to FAQ
                         </button>
@@ -3966,7 +3966,7 @@ export function AdminChatbotPanel({
                               setStatusMsg(err instanceof Error ? err.message : 'Could not mark feedback resolved.');
                             }
                           }}
-                          className="rounded-lg border border-[rgba(30,23,16,0.2)] px-3 py-1.5 text-[11px]"
+                          className="rounded-lg border border-slate-300 px-3 py-1.5 text-[11px]"
                         >
                           Mark Resolved
                         </button>
@@ -3974,7 +3974,7 @@ export function AdminChatbotPanel({
                     </div>
                   ))}
                 {feedbackList.filter((f) => f.rating === 'down' && !f.resolved).length === 0 && (
-                  <p className="text-xs text-[#635647]">
+                  <p className="text-xs text-slate-600">
                     No unresolved negative customer feedback ({feedbackList.filter((f) => f.rating === 'up').length}{' '}
                     <ThumbsUp className="inline h-3 w-3 text-emerald-700" /> positive ratings recorded).
                   </p>
@@ -3986,11 +3986,11 @@ export function AdminChatbotPanel({
             <div className="space-y-3 lg:col-span-6">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="flex items-center gap-2 font-display text-base font-semibold">
-                  <Headset className="h-4 w-4 text-[#B47B2B]" />
+                  <Headset className="h-4 w-4 text-emerald-600" />
                   <span>Human Support Inbox ({supportRequests.length})</span>
                 </h3>
                 <div className="flex items-center gap-2">
-                  <span className="font-mono text-[10.5px] text-[#8A5A17]">
+                  <span className="font-mono text-[10.5px] text-emerald-700">
                     SLA {draftConfig.slaUrgentMinutes ?? 30}m Urgent ·{' '}
                     {draftConfig.slaStandardMinutes ?? 120}m Std
                   </span>
@@ -3998,9 +3998,9 @@ export function AdminChatbotPanel({
                     type="button"
                     disabled={supportRequests.length === 0}
                     onClick={handleExportSupportCsv}
-                    className="inline-flex items-center gap-1 rounded-md border border-[rgba(30,23,16,0.18)] bg-[#FFFDF9] px-2.5 py-1 text-[10.5px] font-medium text-[#1E1710] hover:bg-[#F2ECE1] disabled:opacity-50"
+                    className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-[10.5px] font-medium text-slate-900 hover:bg-slate-100 disabled:opacity-50"
                   >
-                    <Download className="h-3 w-3 text-[#8A5A17]" />
+                    <Download className="h-3 w-3 text-emerald-700" />
                     <span>Export CSV</span>
                   </button>
                 </div>
@@ -4008,33 +4008,33 @@ export function AdminChatbotPanel({
 
               {/* SLA Analytics KPI Strip */}
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                <div className="rounded-lg border border-[rgba(30,23,16,0.12)] bg-[#FFFDF9] px-3 py-2">
-                  <p className="text-[10px] text-[#635647]">Open / Resolved</p>
-                  <p className="font-mono mt-0.5 text-sm font-semibold tabular-nums text-[#1E1710]">
+                <div className="rounded-lg border border-slate-200 bg-white px-3 py-2">
+                  <p className="text-[10px] text-slate-600">Open / Resolved</p>
+                  <p className="font-mono mt-0.5 text-sm font-semibold tabular-nums text-slate-900">
                     {slaAnalytics.openCount} / {slaAnalytics.resolvedCount}
                   </p>
                 </div>
-                <div className="rounded-lg border border-[rgba(30,23,16,0.12)] bg-[#FFFDF9] px-3 py-2">
-                  <p className="text-[10px] text-[#635647]">SLA Compliance</p>
-                  <p className="font-mono mt-0.5 text-sm font-semibold tabular-nums text-[#8A5A17]">
+                <div className="rounded-lg border border-slate-200 bg-white px-3 py-2">
+                  <p className="text-[10px] text-slate-600">SLA Compliance</p>
+                  <p className="font-mono mt-0.5 text-sm font-semibold tabular-nums text-emerald-700">
                     {slaAnalytics.slaCompliancePct !== null
                       ? `${slaAnalytics.slaCompliancePct}%`
                       : '—'}
                   </p>
                 </div>
-                <div className="rounded-lg border border-[rgba(30,23,16,0.12)] bg-[#FFFDF9] px-3 py-2">
-                  <p className="text-[10px] text-[#635647]">Avg First Reply</p>
-                  <p className="font-mono mt-0.5 text-sm font-semibold tabular-nums text-[#1E1710]">
+                <div className="rounded-lg border border-slate-200 bg-white px-3 py-2">
+                  <p className="text-[10px] text-slate-600">Avg First Reply</p>
+                  <p className="font-mono mt-0.5 text-sm font-semibold tabular-nums text-slate-900">
                     {slaAnalytics.avgFirstResponseMinutes !== null
                       ? `${slaAnalytics.avgFirstResponseMinutes}m`
                       : '—'}
                   </p>
                 </div>
-                <div className="rounded-lg border border-[rgba(30,23,16,0.12)] bg-[#FFFDF9] px-3 py-2">
-                  <p className="text-[10px] text-[#635647]">SLA Breached</p>
+                <div className="rounded-lg border border-slate-200 bg-white px-3 py-2">
+                  <p className="text-[10px] text-slate-600">SLA Breached</p>
                   <p
                     className={`font-mono mt-0.5 text-sm font-semibold tabular-nums ${
-                      slaAnalytics.breachedCount > 0 ? 'text-red-700' : 'text-[#1E1710]'
+                      slaAnalytics.breachedCount > 0 ? 'text-red-700' : 'text-slate-900'
                     }`}
                   >
                     {slaAnalytics.breachedCount}
@@ -4068,8 +4068,8 @@ export function AdminChatbotPanel({
                       onClick={() => setTicketFilter(f.id)}
                       className={`rounded-md px-2.5 py-1 text-[10.5px] font-medium transition-colors ${
                         ticketFilter === f.id
-                          ? 'bg-[#1E1710] text-[#FAF7F2]'
-                          : 'border border-[rgba(30,23,16,0.14)] bg-[#FFFDF9] text-[#635647] hover:bg-[#F2ECE1]'
+                          ? 'bg-emerald-600 text-white'
+                          : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-100'
                       }`}
                     >
                       {f.label} ({count})
@@ -4080,7 +4080,7 @@ export function AdminChatbotPanel({
 
               {/* Channel Filter Bar (Phase 5 Omnichannel Inbox) */}
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[10px] font-semibold uppercase tracking-wider text-[#635647]">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-600">
                   Channel:
                 </span>
                 {(
@@ -4103,8 +4103,8 @@ export function AdminChatbotPanel({
                       onClick={() => setTicketChannelFilter(ch.id)}
                       className={`rounded-md px-2 py-0.5 text-[10.5px] font-medium transition-colors ${
                         ticketChannelFilter === ch.id
-                          ? 'bg-[#B47B2B] text-[#FFFDF9]'
-                          : 'border border-[rgba(30,23,16,0.14)] bg-[#FAF7F2] text-[#635647] hover:bg-[#F2ECE1]'
+                          ? 'bg-emerald-600 text-white'
+                          : 'border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
                       }`}
                     >
                       {ch.label} ({count})
@@ -4132,19 +4132,19 @@ export function AdminChatbotPanel({
                       key={req.id}
                       className={`rounded-xl border p-4 text-xs transition-colors ${
                         breached
-                          ? 'border-red-300 bg-[#FFF8F6]'
+                          ? 'border-red-300 bg-red-50/70'
                           : req.priority === 'urgent'
-                            ? 'border-amber-300 bg-[#FFFDF9]'
-                            : 'border-[rgba(30,23,16,0.12)] bg-[#FFFDF9]'
+                            ? 'border-amber-300 bg-white'
+                            : 'border-slate-200 bg-white'
                       }`}
                     >
                       <div className="flex flex-wrap items-start justify-between gap-2">
                         <div className="space-y-1">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="rounded bg-[#1E1710] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#FAF7F2]">
+                            <span className="rounded bg-emerald-600 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-white">
                               {req.ticketNumber || req.id.slice(-7)}
                             </span>
-                            <span className="rounded border border-[rgba(180,123,43,0.35)] bg-[#FAF7F2] px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase text-[#8A5A17]">
+                            <span className="rounded border border-[rgba(180,123,43,0.35)] bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase text-emerald-700">
                               {req.channel || 'web'}
                             </span>
                             {req.priority && (
@@ -4152,14 +4152,14 @@ export function AdminChatbotPanel({
                                 className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase ${
                                   req.priority === 'urgent'
                                     ? 'bg-red-100 text-red-900'
-                                    : 'bg-[#F2ECE1] text-[#635647]'
+                                    : 'bg-slate-100 text-slate-600'
                                 }`}
                               >
                                 {req.priority}
                               </span>
                             )}
                             {req.category && (
-                              <span className="rounded bg-[#F2ECE1] px-1.5 py-0.5 font-mono text-[10px] text-[#8A5A17]">
+                              <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-emerald-700">
                                 {req.category.replace(/_/g, ' ')}
                               </span>
                             )}
@@ -4175,14 +4175,14 @@ export function AdminChatbotPanel({
                               </span>
                             )}
                           </div>
-                          <p className="font-semibold text-[#1E1710]">
+                          <p className="font-semibold text-slate-900">
                             {req.customerName}{' '}
                             {req.orderNumber && (
-                              <span className="font-mono text-[#8A5A17]">· {req.orderNumber}</span>
+                              <span className="font-mono text-emerald-700">· {req.orderNumber}</span>
                             )}
                           </p>
-                          <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#635647]">
-                            <a href={`tel:${req.phone}`} className="font-mono text-[#8A5A17] hover:underline">
+                          <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-600">
+                            <a href={`tel:${req.phone}`} className="font-mono text-emerald-700 hover:underline">
                               {req.phone}
                             </a>
                             {req.orderStatusSnapshot && (
@@ -4192,8 +4192,8 @@ export function AdminChatbotPanel({
                               <span className="font-mono">pay={req.paymentStatusSnapshot}</span>
                             )}
                             {req.assignedTo && (
-                              <span className="inline-flex items-center gap-1 text-[#1E1710]">
-                                <UserCheck className="h-3 w-3 text-[#B47B2B]" />
+                              <span className="inline-flex items-center gap-1 text-slate-900">
+                                <UserCheck className="h-3 w-3 text-emerald-600" />
                                 {req.assignedTo}
                               </span>
                             )}
@@ -4208,7 +4208,7 @@ export function AdminChatbotPanel({
                               status: e.target.value as SupportTicketStatus,
                             })
                           }
-                          className="rounded border border-[rgba(30,23,16,0.18)] bg-[#FAF7F2] px-2.5 py-1 text-base sm:text-xs"
+                          className="rounded border border-slate-300 bg-slate-50 px-2.5 py-1 text-base sm:text-xs"
                         >
                           <option value="open">Open</option>
                           <option value="pending">Pending</option>
@@ -4219,10 +4219,10 @@ export function AdminChatbotPanel({
                         </select>
                       </div>
 
-                      <p className="mt-2 text-[#1E1710]">{req.issueSummary}</p>
+                      <p className="mt-2 text-slate-900">{req.issueSummary}</p>
 
                       {req.slaDueAtIso && req.status !== 'resolved' && (
-                        <p className="mt-1 font-mono text-[10px] text-[#635647]">
+                        <p className="mt-1 font-mono text-[10px] text-slate-600">
                           SLA Due: {new Date(req.slaDueAtIso).toLocaleString()} ({req.slaMinutes || 120}m)
                         </p>
                       )}
@@ -4237,7 +4237,7 @@ export function AdminChatbotPanel({
                                 if (!isExpanded) openTicketDrawer(req);
                                 handleLoadEvidence(evId);
                               }}
-                              className="inline-flex items-center gap-1 rounded border border-[#B47B2B]/40 bg-[#FAF7F2] px-2 py-0.5 font-mono text-[10px] text-[#8A5A17] hover:bg-[#F2ECE1]"
+                              className="inline-flex items-center gap-1 rounded border border-emerald-300 bg-slate-50 px-2 py-0.5 font-mono text-[10px] text-emerald-700 hover:bg-slate-100"
                             >
                               <Paperclip className="h-3 w-3" />
                               <span>Evidence: {evId.slice(-8)}</span>
@@ -4247,15 +4247,15 @@ export function AdminChatbotPanel({
                         </div>
                       )}
 
-                      <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[rgba(30,23,16,0.08)] pt-2.5">
+                      <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-200 pt-2.5">
                         {!req.assignedTo && req.status !== 'resolved' && (
                           <button
                             type="button"
                             disabled={isBusy}
                             onClick={() => handleClaimTicket(req)}
-                            className="inline-flex items-center gap-1 rounded-lg bg-[#1E1710] px-2.5 py-1 text-[11px] font-medium text-[#FAF7F2] hover:bg-[#35291E] disabled:opacity-50"
+                            className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
                           >
-                            <UserCheck className="h-3 w-3 text-[#D89B2B]" />
+                            <UserCheck className="h-3 w-3 text-emerald-600" />
                             <span>Claim &amp; Pause AI</span>
                           </button>
                         )}
@@ -4264,7 +4264,7 @@ export function AdminChatbotPanel({
                             type="button"
                             disabled={isBusy}
                             onClick={() => handleToggleSessionAiPause(req, !sessionAiPaused)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-[rgba(30,23,16,0.2)] bg-[#FAF7F2] px-2.5 py-1 text-[11px] font-medium text-[#1E1710] hover:bg-[#F2ECE1] disabled:opacity-50"
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-900 hover:bg-slate-100 disabled:opacity-50"
                           >
                             {sessionAiPaused ? (
                               <>
@@ -4273,7 +4273,7 @@ export function AdminChatbotPanel({
                               </>
                             ) : (
                               <>
-                                <Pause className="h-3 w-3 text-[#B47B2B]" />
+                                <Pause className="h-3 w-3 text-emerald-600" />
                                 <span>Pause AI</span>
                               </>
                             )}
@@ -4282,21 +4282,21 @@ export function AdminChatbotPanel({
                         <button
                           type="button"
                           onClick={() => openTicketDrawer(req)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-[rgba(30,23,16,0.2)] px-2.5 py-1 text-[11px] font-medium text-[#1E1710] hover:bg-[#F2ECE1]"
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-2.5 py-1 text-[11px] font-medium text-slate-900 hover:bg-slate-100"
                         >
-                          <MessageSquare className="h-3 w-3 text-[#B47B2B]" />
+                          <MessageSquare className="h-3 w-3 text-emerald-600" />
                           <span>{isExpanded ? 'Hide Workbench' : 'Reply & Triage'}</span>
                         </button>
                       </div>
 
                       {isExpanded && (
-                        <div className="mt-3 space-y-3 rounded-xl border border-[rgba(30,23,16,0.12)] bg-[#FAF7F2] p-3">
+                        <div className="mt-3 space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
                           {req.contextSummary && (
                             <div>
-                              <p className="text-[10px] font-semibold uppercase tracking-wider text-[#8A5A17]">
+                              <p className="text-[10px] font-semibold uppercase tracking-wider text-emerald-700">
                                 Ticket Context Snapshot
                               </p>
-                              <p className="mt-1 whitespace-pre-wrap text-[11px] text-[#635647]">
+                              <p className="mt-1 whitespace-pre-wrap text-[11px] text-slate-600">
                                 {req.contextSummary}
                               </p>
                             </div>
@@ -4304,10 +4304,10 @@ export function AdminChatbotPanel({
 
                           {req.transcriptExcerpt && (
                             <div>
-                              <p className="text-[10px] font-semibold uppercase tracking-wider text-[#8A5A17]">
+                              <p className="text-[10px] font-semibold uppercase tracking-wider text-emerald-700">
                                 Consented Chat Transcript Excerpt
                               </p>
-                              <p className="mt-1 max-h-28 overflow-y-auto whitespace-pre-wrap rounded border border-[rgba(30,23,16,0.1)] bg-[#FFFDF9] p-2 font-mono text-[10.5px] text-[#1E1710]">
+                              <p className="mt-1 max-h-28 overflow-y-auto whitespace-pre-wrap rounded border border-slate-200 bg-white p-2 font-mono text-[10.5px] text-slate-900">
                                 {req.transcriptExcerpt}
                               </p>
                             </div>
@@ -4316,7 +4316,7 @@ export function AdminChatbotPanel({
                           {/* Private Evidence Previews */}
                           {Array.isArray(req.evidenceIds) && req.evidenceIds.length > 0 && (
                             <div className="space-y-2">
-                              <p className="text-[10px] font-semibold uppercase tracking-wider text-[#8A5A17]">
+                              <p className="text-[10px] font-semibold uppercase tracking-wider text-emerald-700">
                                 Uploaded Photo Evidence (Admin Only)
                               </p>
                               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -4328,7 +4328,7 @@ export function AdminChatbotPanel({
                                         key={evId}
                                         type="button"
                                         onClick={() => handleLoadEvidence(evId)}
-                                        className="rounded-lg border border-dashed border-[rgba(30,23,16,0.22)] bg-[#FFFDF9] p-3 text-left text-[11px] text-[#8A5A17] hover:bg-[#F2ECE1]"
+                                        className="rounded-lg border border-dashed border-slate-300 bg-white p-3 text-left text-[11px] text-emerald-700 hover:bg-slate-100"
                                       >
                                         Load private photo ({evId.slice(-8)})
                                       </button>
@@ -4338,9 +4338,9 @@ export function AdminChatbotPanel({
                                     return (
                                       <div
                                         key={evId}
-                                        className="flex items-center gap-2 rounded-lg border border-[rgba(30,23,16,0.12)] bg-[#FFFDF9] p-3 text-[11px] text-[#635647]"
+                                        className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white p-3 text-[11px] text-slate-600"
                                       >
-                                        <Loader2 className="h-3.5 w-3.5 animate-spin text-[#B47B2B]" />
+                                        <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-600" />
                                         <span>Decrypting evidence...</span>
                                       </div>
                                     );
@@ -4358,7 +4358,7 @@ export function AdminChatbotPanel({
                                   return (
                                     <div
                                       key={evId}
-                                      className="overflow-hidden rounded-lg border border-[rgba(30,23,16,0.15)] bg-[#FFFDF9] p-2"
+                                      className="overflow-hidden rounded-lg border border-slate-200 bg-white p-2"
                                     >
                                       {/* eslint-disable-next-line @next/next/no-img-element */}
                                       <img
@@ -4366,7 +4366,7 @@ export function AdminChatbotPanel({
                                         alt={evState.filename}
                                         className="max-h-40 w-full rounded object-contain bg-black/5"
                                       />
-                                      <p className="mt-1 truncate font-mono text-[10px] text-[#635647]">
+                                      <p className="mt-1 truncate font-mono text-[10px] text-slate-600">
                                         {evState.filename} · {Math.round(evState.sizeBytes / 1024)}KB ·{' '}
                                         {evState.purpose}
                                       </p>
@@ -4379,9 +4379,9 @@ export function AdminChatbotPanel({
 
                           {/* Live Agent Reply to Customer Chat */}
                           {req.sessionId && (
-                            <div className="space-y-1.5 border-t border-[rgba(30,23,16,0.1)] pt-2.5">
+                            <div className="space-y-1.5 border-t border-slate-200 pt-2.5">
                               <div className="flex flex-wrap items-center justify-between gap-2">
-                                <label className="block text-[10px] font-semibold uppercase tracking-wider text-[#1E1710]">
+                                <label className="block text-[10px] font-semibold uppercase tracking-wider text-slate-900">
                                   Send Live Support Reply to Customer Chat
                                 </label>
                                 <div className="flex flex-wrap items-center gap-1.5">
@@ -4396,7 +4396,7 @@ export function AdminChatbotPanel({
                                         })
                                       )
                                     }
-                                    className="inline-flex items-center gap-1 rounded border border-[rgba(180,123,43,0.4)] bg-[#FFFDF9] px-2 py-0.5 text-[10.5px] font-medium text-[#8A5A17] hover:bg-[#F2ECE1]"
+                                    className="inline-flex items-center gap-1 rounded border border-[rgba(180,123,43,0.4)] bg-white px-2 py-0.5 text-[10.5px] font-medium text-emerald-700 hover:bg-slate-100"
                                   >
                                     <Wand2 className="h-3 w-3" />
                                     <span>AI Draft (বাংলা)</span>
@@ -4412,7 +4412,7 @@ export function AdminChatbotPanel({
                                         })
                                       )
                                     }
-                                    className="inline-flex items-center gap-1 rounded border border-[rgba(180,123,43,0.4)] bg-[#FFFDF9] px-2 py-0.5 text-[10.5px] font-medium text-[#8A5A17] hover:bg-[#F2ECE1]"
+                                    className="inline-flex items-center gap-1 rounded border border-[rgba(180,123,43,0.4)] bg-white px-2 py-0.5 text-[10.5px] font-medium text-emerald-700 hover:bg-slate-100"
                                   >
                                     <Wand2 className="h-3 w-3" />
                                     <span>AI Draft (EN)</span>
@@ -4424,13 +4424,13 @@ export function AdminChatbotPanel({
                                 value={ticketReplyDraft}
                                 onChange={(e) => setTicketReplyDraft(e.target.value)}
                                 placeholder="Write a live reply or insert an AI Draft for review before sending..."
-                                className="w-full rounded-lg border border-[rgba(30,23,16,0.18)] bg-[#FFFDF9] px-3 py-2 text-base sm:text-xs"
+                                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-xs"
                               />
                               <button
                                 type="button"
                                 disabled={isBusy || !ticketReplyDraft.trim()}
                                 onClick={() => handleSendAgentReply(req)}
-                                className="inline-flex items-center gap-1.5 rounded-lg bg-[#B47B2B] px-3 py-1.5 text-[11px] font-medium text-[#FFFDF9] hover:bg-[#99651E] disabled:opacity-50"
+                                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-medium text-white hover:bg-[#99651E] disabled:opacity-50"
                               >
                                 <Send className="h-3 w-3" />
                                 <span>Send Live Agent Reply</span>
@@ -4439,18 +4439,18 @@ export function AdminChatbotPanel({
                           )}
 
                           {/* Ticket Triage Notes, Tags & Resolution */}
-                          <div className="grid grid-cols-1 gap-2 border-t border-[rgba(30,23,16,0.1)] pt-2.5 sm:grid-cols-2">
+                          <div className="grid grid-cols-1 gap-2 border-t border-slate-200 pt-2.5 sm:grid-cols-2">
                             <div>
-                              <label className="block text-[10px] text-[#635647]">Assigned To</label>
+                              <label className="block text-[10px] text-slate-600">Assigned To</label>
                               <input
                                 type="text"
                                 value={ticketAssigneeDraft}
                                 onChange={(e) => setTicketAssigneeDraft(e.target.value)}
-                                className="mt-0.5 w-full rounded border border-[rgba(30,23,16,0.18)] bg-[#FFFDF9] px-2.5 py-1 text-base sm:text-xs"
+                                className="mt-0.5 w-full rounded border border-slate-300 bg-white px-2.5 py-1 text-base sm:text-xs"
                               />
                             </div>
                             <div>
-                              <label className="flex items-center gap-1 text-[10px] text-[#635647]">
+                              <label className="flex items-center gap-1 text-[10px] text-slate-600">
                                 <Tag className="h-2.5 w-2.5" />
                                 <span>Tags (comma separated)</span>
                               </label>
@@ -4459,21 +4459,21 @@ export function AdminChatbotPanel({
                                 value={ticketTagsDraft}
                                 onChange={(e) => setTicketTagsDraft(e.target.value)}
                                 placeholder="damaged, replacement_sent"
-                                className="mt-0.5 w-full rounded border border-[rgba(30,23,16,0.18)] bg-[#FFFDF9] px-2.5 py-1 text-base sm:text-xs"
+                                className="mt-0.5 w-full rounded border border-slate-300 bg-white px-2.5 py-1 text-base sm:text-xs"
                               />
                             </div>
                             <div className="sm:col-span-2">
-                              <label className="block text-[10px] text-[#635647]">Internal Notes</label>
+                              <label className="block text-[10px] text-slate-600">Internal Notes</label>
                               <textarea
                                 rows={2}
                                 value={ticketNoteDraft}
                                 onChange={(e) => setTicketNoteDraft(e.target.value)}
                                 placeholder="Courier verification details, bKash TxnID check result..."
-                                className="mt-0.5 w-full rounded border border-[rgba(30,23,16,0.18)] bg-[#FFFDF9] px-2.5 py-1 text-base sm:text-xs"
+                                className="mt-0.5 w-full rounded border border-slate-300 bg-white px-2.5 py-1 text-base sm:text-xs"
                               />
                             </div>
                             <div className="sm:col-span-2">
-                              <label className="block text-[10px] text-[#635647]">
+                              <label className="block text-[10px] text-slate-600">
                                 Resolution Reason (shown in audit summary)
                               </label>
                               <input
@@ -4481,7 +4481,7 @@ export function AdminChatbotPanel({
                                 value={ticketResReasonDraft}
                                 onChange={(e) => setTicketResReasonDraft(e.target.value)}
                                 placeholder="Replacement jar dispatched / payment verified..."
-                                className="mt-0.5 w-full rounded border border-[rgba(30,23,16,0.18)] bg-[#FFFDF9] px-2.5 py-1 text-base sm:text-xs"
+                                className="mt-0.5 w-full rounded border border-slate-300 bg-white px-2.5 py-1 text-base sm:text-xs"
                               />
                             </div>
                             <div className="flex flex-wrap gap-2 sm:col-span-2">
@@ -4489,7 +4489,7 @@ export function AdminChatbotPanel({
                                 type="button"
                                 disabled={isBusy}
                                 onClick={() => handleUpdateTicket(req, { saveTriageFields: true })}
-                                className="rounded-lg bg-[#1E1710] px-3 py-1.5 text-[11px] font-medium text-[#FAF7F2] hover:bg-[#35291E] disabled:opacity-50"
+                                className="rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
                               >
                                 Save Triage Details
                               </button>
@@ -4516,7 +4516,7 @@ export function AdminChatbotPanel({
                   );
                 })}
               {supportRequests.length === 0 && (
-                <p className="text-xs text-[#635647]">No customer handover requests submitted yet.</p>
+                <p className="text-xs text-slate-600">No customer handover requests submitted yet.</p>
               )}
               {loadOlderButton('tickets', supportRequests.length, 'Load older requests')}
             </div>
@@ -4533,9 +4533,9 @@ export function AdminChatbotPanel({
               value={logFilter}
               onChange={(e) => setLogFilter(e.target.value)}
               placeholder="Search session, message, or intent..."
-              className="w-full max-w-md rounded-xl border border-[rgba(30,23,16,0.18)] bg-[#FFFDF9] px-4 py-2 text-base sm:text-xs"
+              className="w-full max-w-md rounded-xl border border-slate-300 bg-white px-4 py-2 text-base sm:text-xs"
             />
-            <span className="text-xs text-[#635647]">
+            <span className="text-xs text-slate-600">
               Retention policy: {draftConfig.retentionDays} days · Showing {filteredLogs.length}{' '}
               entries
             </span>
@@ -4545,9 +4545,9 @@ export function AdminChatbotPanel({
             {filteredLogs.slice(0, logsShown).map((l) => (
               <div
                 key={l.id}
-                className="rounded-xl border border-[rgba(30,23,16,0.12)] bg-[#FFFDF9] p-4 text-xs"
+                className="rounded-xl border border-slate-200 bg-white p-4 text-xs"
               >
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#635647]">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
                   <div className="flex flex-wrap items-center gap-1.5 font-mono">
                     <span
                       className={`rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase ${
@@ -4558,9 +4558,9 @@ export function AdminChatbotPanel({
                     >
                       path={l.path || 'fallback'}
                     </span>
-                    {l.model && <span className="text-[#8A5A17]">[{l.model}]</span>}
+                    {l.model && <span className="text-emerald-700">[{l.model}]</span>}
                     {l.finishReason && (
-                      <span className="rounded bg-[#F2ECE1] px-1.5 py-0.5 text-[10px] text-[#1E1710]">
+                      <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-900">
                         finish={l.finishReason}
                       </span>
                     )}
@@ -4575,7 +4575,7 @@ export function AdminChatbotPanel({
                       </span>
                     )}
                     {l.factsVersion && (
-                      <span className="text-[10px] text-[#635647]">
+                      <span className="text-[10px] text-slate-600">
                         facts={l.factsVersion}
                       </span>
                     )}
@@ -4610,18 +4610,18 @@ export function AdminChatbotPanel({
                     </button>
                   </div>
                 </div>
-                <p className="mt-2 font-medium text-[#1E1710]">User: {l.userMessage}</p>
-                <p className="mt-1 text-[#635647]">Assistant: {l.assistantReply}</p>
+                <p className="mt-2 font-medium text-slate-900">User: {l.userMessage}</p>
+                <p className="mt-1 text-slate-600">Assistant: {l.assistantReply}</p>
               </div>
             ))}
             {filteredLogs.length === 0 && (
-              <p className="text-xs text-[#635647]">No conversation logs recorded yet.</p>
+              <p className="text-xs text-slate-600">No conversation logs recorded yet.</p>
             )}
             {filteredLogs.length > logsShown && (
               <button
                 type="button"
                 onClick={() => setLogsShown((n) => n + LOG_ROWS_STEP)}
-                className="min-h-[36px] rounded-lg border border-[rgba(30,23,16,0.18)] bg-[#FFFDF9] px-3 text-xs font-medium"
+                className="min-h-[36px] rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium"
               >
                 Show more ({filteredLogs.length - logsShown} not shown)
               </button>
@@ -4634,7 +4634,7 @@ export function AdminChatbotPanel({
       {/* 8. TESTING PLAYGROUND */}
       {subTab === 'playground' && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          <div className="space-y-4 rounded-2xl border border-[rgba(30,23,16,0.12)] bg-[#FFFDF9] p-5 lg:col-span-4">
+          <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 lg:col-span-4">
             <h3 className="font-display text-base font-semibold">
               Sandbox &amp; Regression Suite
             </h3>
@@ -4646,27 +4646,27 @@ export function AdminChatbotPanel({
                   onClick={() => setPlayMode(m)}
                   className={`flex-1 rounded-lg px-3 py-2 text-xs font-medium capitalize ${
                     playMode === m
-                      ? 'bg-[#1E1710] text-[#FAF7F2]'
-                      : 'border border-[rgba(30,23,16,0.18)] text-[#635647]'
+                      ? 'bg-emerald-600 text-white'
+                      : 'border border-slate-300 text-slate-600'
                   }`}
                 >
                   {m} Mode
                 </button>
               ))}
             </div>
-            <p className="text-[11px] text-[#635647]">
+            <p className="text-[11px] text-slate-600">
               Playground test orders validate full flow cleanly without writing fake customer orders.
             </p>
             <button
               type="button"
               disabled={benchmarkRunning || playBusy}
               onClick={handleRunBenchmark}
-              className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-lg bg-[#1E1710] px-3 py-2 text-xs font-medium text-[#FAF7F2] hover:bg-[#35291E] disabled:opacity-50"
+              className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
             >
               {benchmarkRunning ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
               ) : (
-                <Sparkles className="h-3.5 w-3.5 text-[#D89B2B]" />
+                <Sparkles className="h-3.5 w-3.5 text-emerald-600" />
               )}
               <span>
                 {benchmarkRunning
@@ -4676,13 +4676,13 @@ export function AdminChatbotPanel({
             </button>
 
             {benchmarkResults.length > 0 && (
-              <div className="max-h-48 space-y-1 overflow-y-auto rounded-xl border border-[rgba(30,23,16,0.12)] bg-[#FAF7F2] p-2.5 font-mono text-[10.5px]">
+              <div className="max-h-48 space-y-1 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-2.5 font-mono text-[10.5px]">
                 {benchmarkResults.map((r) => (
                   <div key={r.label} className="flex items-center justify-between gap-2">
                     <span className={r.passed ? 'text-emerald-800' : 'text-red-700'}>
                       {r.passed ? 'PASS' : 'FAIL'} · {r.label}
                     </span>
-                    <span className="text-[#635647]">
+                    <span className="text-slate-600">
                       {r.intent} · {r.latencyMs}ms
                     </span>
                   </div>
@@ -4691,7 +4691,7 @@ export function AdminChatbotPanel({
             )}
 
             <div className="space-y-1.5">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#8A5A17]">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-emerald-700">
                 One-Click Verification Prompts
               </p>
               <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-1">
@@ -4701,7 +4701,7 @@ export function AdminChatbotPanel({
                     type="button"
                     disabled={playBusy || benchmarkRunning}
                     onClick={() => handlePlaygroundSend(t.prompt)}
-                    className="rounded-lg border border-[rgba(30,23,16,0.14)] bg-[#FAF7F2] px-3 py-2 text-left text-xs font-medium text-[#1E1710] hover:border-[#B47B2B] hover:bg-[#F2ECE1]"
+                    className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-left text-xs font-medium text-slate-900 hover:border-emerald-600 hover:bg-slate-100"
                   >
                     {t.label}
                   </button>
@@ -4710,10 +4710,10 @@ export function AdminChatbotPanel({
             </div>
           </div>
 
-          <div className="flex h-[580px] flex-col overflow-hidden rounded-2xl border border-[rgba(30,23,16,0.14)] bg-[#FAF7F2] lg:col-span-8">
-            <div className="flex items-center justify-between border-b border-[rgba(30,23,16,0.1)] bg-[#1E1710] px-4 py-3 text-xs text-[#FAF7F2]">
+          <div className="flex h-[580px] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 lg:col-span-8">
+            <div className="flex items-center justify-between border-b border-slate-200 bg-emerald-600 px-4 py-3 text-xs text-white">
               <span className="flex items-center gap-2 font-medium">
-                <Check className="h-3.5 w-3.5 text-[#D89B2B]" />
+                <Check className="h-3.5 w-3.5 text-emerald-600" />
                 Testing against <strong className="uppercase">{playMode}</strong> config
               </span>
               <button
@@ -4727,7 +4727,7 @@ export function AdminChatbotPanel({
 
             <div className="flex-1 space-y-4 overflow-y-auto p-4">
               {playMessages.length === 0 && (
-                <p className="text-xs text-[#635647]">
+                <p className="text-xs text-slate-600">
                   Select any test prompt on the left or type a Bangla, Banglish, or English test
                   question below. Full diagnostics (model, intent, RAG score, latency, tokens)
                   appear under each assistant reply.
@@ -4748,7 +4748,7 @@ export function AdminChatbotPanel({
               ))}
             </div>
 
-            <div className="flex gap-2 border-t border-[rgba(30,23,16,0.12)] bg-[#FFFDF9] p-3">
+            <div className="flex gap-2 border-t border-slate-200 bg-white p-3">
               <input
                 type="text"
                 value={playInput}
@@ -4760,13 +4760,13 @@ export function AdminChatbotPanel({
                   }
                 }}
                 placeholder="Type test prompt (Bangla, Banglish, or English)..."
-                className="flex-1 rounded-xl border border-[rgba(30,23,16,0.18)] bg-[#FAF7F2] px-3.5 py-2 text-base sm:text-xs"
+                className="flex-1 rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2 text-base sm:text-xs"
               />
               <button
                 type="button"
                 disabled={playBusy || benchmarkRunning || !playInput.trim()}
                 onClick={() => handlePlaygroundSend(playInput)}
-                className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#B47B2B] px-4 text-xs font-medium text-[#FFFDF9] disabled:opacity-50"
+                className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-xs font-medium text-white disabled:opacity-50"
               >
                 {playBusy ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />

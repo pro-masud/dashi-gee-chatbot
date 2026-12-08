@@ -238,7 +238,7 @@ export function BackendDiagnosticsSuite({
   const renderStatusLabel = (status: DiagnosticResult['status']) => {
     if (status === 'pending') {
       return (
-        <span className="inline-flex items-center gap-1 font-mono text-xs text-[#8A5A17]">
+        <span className="inline-flex items-center gap-1 font-mono text-xs text-emerald-700">
           <Loader2 className="h-3.5 w-3.5 animate-spin" />
           Pending
         </span>
@@ -254,7 +254,7 @@ export function BackendDiagnosticsSuite({
     }
     if (status === 'not_configured') {
       return (
-        <span className="inline-flex items-center gap-1 font-mono text-xs font-semibold text-[#635647]">
+        <span className="inline-flex items-center gap-1 font-mono text-xs font-semibold text-slate-600">
           <AlertTriangle className="h-3.5 w-3.5 text-amber-700" />
           Not Configured
         </span>
@@ -268,21 +268,21 @@ export function BackendDiagnosticsSuite({
         </span>
       );
     }
-    return <span className="font-mono text-xs text-[#635647]">Test Required</span>;
+    return <span className="font-mono text-xs text-slate-600">Test Required</span>;
   };
 
   return (
     <div className="space-y-5">
       {/* Header Bar */}
-      <div className="flex flex-col gap-3 rounded-2xl border border-[rgba(30,23,16,0.12)] bg-[#FFFDF9] p-5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-5 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex items-center gap-2">
-            <h3 className="font-display text-lg font-semibold text-[#1E1710]">
+            <h3 className="font-display text-lg font-semibold text-slate-900">
               Backend Diagnostics &amp; Feature Verification Suite
             </h3>
             <HelpInfoButton section="diagnostics_suite" />
           </div>
-          <p className="mt-0.5 text-xs text-[#635647]">
+          <p className="mt-0.5 text-xs text-slate-600">
             Honest live server checks · Zero fake passes · Safe checks never create charges, book
             parcels, or burn SMS credits
           </p>
@@ -292,7 +292,7 @@ export function BackendDiagnosticsSuite({
           type="button"
           disabled={batchRunning}
           onClick={() => void handleRunAllSafe()}
-          className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#1E1710] px-4 py-2 text-xs font-medium text-[#FAF7F2] hover:bg-[#35291E] disabled:opacity-50"
+          className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-emerald-600 px-4 py-2 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
         >
           {batchRunning ? (
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -312,15 +312,15 @@ export function BackendDiagnosticsSuite({
           return (
             <div
               key={target.key}
-              className="flex flex-col justify-between rounded-xl border border-[rgba(30,23,16,0.12)] bg-[#FFFDF9] p-5"
+              className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5"
             >
               <div>
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-start gap-2.5">
-                    <Icon className="mt-0.5 h-4 w-4 shrink-0 text-[#8A5A17]" />
+                    <Icon className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
                     <div>
-                      <h4 className="text-sm font-semibold text-[#1E1710]">{target.title}</h4>
-                      <p className="mt-0.5 text-xs text-[#635647]">{target.description}</p>
+                      <h4 className="text-sm font-semibold text-slate-900">{target.title}</h4>
+                      <p className="mt-0.5 text-xs text-slate-600">{target.description}</p>
                     </div>
                   </div>
                   <div className="shrink-0">{renderStatusLabel(res.status)}</div>
@@ -328,10 +328,10 @@ export function BackendDiagnosticsSuite({
 
                 {/* Diagnostic Detail Output */}
                 {res.status !== 'idle' && res.status !== 'pending' && (
-                  <div className="mt-3.5 space-y-2 rounded-lg border border-[rgba(30,23,16,0.10)] bg-[#FAF7F2] p-3 text-xs">
+                  <div className="mt-3.5 space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs">
                     {res.whatTested && (
-                      <p className="text-[#635647]">
-                        <span className="font-semibold text-[#1E1710]">Tested: </span>
+                      <p className="text-slate-600">
+                        <span className="font-semibold text-slate-900">Tested: </span>
                         {res.whatTested}
                       </p>
                     )}
@@ -352,8 +352,8 @@ export function BackendDiagnosticsSuite({
 
                     {res.possibleReasons && res.possibleReasons.length > 0 && (
                       <div>
-                        <p className="font-semibold text-[#1E1710]">Possible Reasons:</p>
-                        <ul className="mt-0.5 list-disc space-y-0.5 pl-4 text-[#635647]">
+                        <p className="font-semibold text-slate-900">Possible Reasons:</p>
+                        <ul className="mt-0.5 list-disc space-y-0.5 pl-4 text-slate-600">
                           {res.possibleReasons.map((reason, i) => (
                             <li key={i}>{reason}</li>
                           ))}
@@ -363,8 +363,8 @@ export function BackendDiagnosticsSuite({
 
                     {res.troubleshootingSteps && res.troubleshootingSteps.length > 0 && (
                       <div>
-                        <p className="font-semibold text-[#1E1710]">Troubleshooting:</p>
-                        <ul className="mt-0.5 list-disc space-y-0.5 pl-4 text-[#635647]">
+                        <p className="font-semibold text-slate-900">Troubleshooting:</p>
+                        <ul className="mt-0.5 list-disc space-y-0.5 pl-4 text-slate-600">
                           {res.troubleshootingSteps.map((step, i) => (
                             <li key={i}>{step}</li>
                           ))}
@@ -375,13 +375,13 @@ export function BackendDiagnosticsSuite({
                 )}
               </div>
 
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[rgba(30,23,16,0.08)] pt-3">
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-3">
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
                     disabled={res.status === 'pending'}
                     onClick={() => void runCheck(target)}
-                    className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-[#1E1710] px-3 py-1.5 text-xs font-medium text-[#FAF7F2] hover:bg-[#35291E] disabled:opacity-50"
+                    className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
                   >
                     {res.status === 'pending' && <Loader2 className="h-3 w-3 animate-spin" />}
                     <span>{target.safeForBatch ? 'Run Check' : 'Send Test Ping'}</span>
@@ -392,9 +392,9 @@ export function BackendDiagnosticsSuite({
                       type="button"
                       disabled={res.status === 'pending'}
                       onClick={() => void runCheck(target, { sendTestEmail: true })}
-                      className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-[rgba(30,23,16,0.18)] bg-[#FAF7F2] px-3 py-1.5 text-xs font-medium text-[#1E1710] hover:bg-[#F2ECE1] disabled:opacity-50"
+                      className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-900 hover:bg-slate-100 disabled:opacity-50"
                     >
-                      <Mail className="h-3 w-3 text-[#8A5A17]" />
+                      <Mail className="h-3 w-3 text-emerald-700" />
                       <span>Send Test Email</span>
                     </button>
                   )}
@@ -404,7 +404,7 @@ export function BackendDiagnosticsSuite({
                       type="button"
                       disabled={res.status === 'pending'}
                       onClick={() => void runCheck(target, { gateway: 'bkash' })}
-                      className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-[rgba(30,23,16,0.18)] bg-[#FAF7F2] px-3 py-1.5 text-xs font-medium text-[#1E1710] hover:bg-[#F2ECE1] disabled:opacity-50"
+                      className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-900 hover:bg-slate-100 disabled:opacity-50"
                     >
                       <span>Test bKash Auth</span>
                     </button>
@@ -412,7 +412,7 @@ export function BackendDiagnosticsSuite({
                 </div>
 
                 {res.testedAtIso && (
-                  <span className="font-mono text-[10px] tabular-nums text-[#635647]">
+                  <span className="font-mono text-[10px] tabular-nums text-slate-600">
                     {new Date(res.testedAtIso).toLocaleTimeString('en-GB', {
                       hour: '2-digit',
                       minute: '2-digit',

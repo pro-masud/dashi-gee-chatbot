@@ -81,19 +81,19 @@ function BarChart({ points, valueKey, format }: { points: { date: string; orders
           return (
             <g key={p.date}>
               <title>{`${p.date}: ${format(p[valueKey])}`}</title>
-              <rect x={x} y={h - bh} width={bw} height={Math.max(bh, p[valueKey] > 0 ? 2 : 0)} rx={2} fill="#B47B2B" opacity={p[valueKey] > 0 ? 0.9 : 0.15} />
+              <rect x={x} y={h - bh} width={bw} height={Math.max(bh, p[valueKey] > 0 ? 2 : 0)} rx={2} fill="#059669" opacity={p[valueKey] > 0 ? 0.9 : 0.15} />
             </g>
           );
         })}
-        <line x1={0} y1={h} x2={w} y2={h} stroke="rgba(30,23,16,0.15)" />
+        <line x1={0} y1={h} x2={w} y2={h} stroke="#E2E8F0" />
         {points.length > 0 && (
           <>
-            <text x={0} y={h + 15} fontSize={10} fill="#8A7867">{points[0].date.slice(5)}</text>
-            <text x={w} y={h + 15} fontSize={10} fill="#8A7867" textAnchor="end">{points[points.length - 1].date.slice(5)}</text>
+            <text x={0} y={h + 15} fontSize={10} fill="#64748B">{points[0].date.slice(5)}</text>
+            <text x={w} y={h + 15} fontSize={10} fill="#64748B" textAnchor="end">{points[points.length - 1].date.slice(5)}</text>
           </>
         )}
       </svg>
-      <p className="mt-1 text-[11px] text-[#8A7867]">Peak: {format(max === 1 && points.every((p) => p[valueKey] === 0) ? 0 : max)}</p>
+      <p className="mt-1 text-[11px] text-slate-500">Peak: {format(max === 1 && points.every((p) => p[valueKey] === 0) ? 0 : max)}</p>
     </div>
   );
 }
@@ -104,12 +104,12 @@ function HBars({ rows, format = (n: number) => String(n) }: { rows: { key: strin
     <ul className="space-y-2.5">
       {rows.map((r) => (
         <li key={r.key} className="text-xs">
-          <div className="mb-1 flex justify-between text-[#635647]">
+          <div className="mb-1 flex justify-between text-slate-600">
             <span>{r.label}</span>
-            <span className="font-mono font-semibold tabular-nums text-[#1E1710]">{format(r.value)}</span>
+            <span className="font-mono font-semibold tabular-nums text-slate-900">{format(r.value)}</span>
           </div>
-          <div className="h-2 overflow-hidden rounded-full bg-[rgba(30,23,16,0.08)]">
-            <div className="h-full rounded-full bg-gradient-to-r from-[#B47B2B] to-[#D4AF37]" style={{ width: `${(r.value / max) * 100}%` }} />
+          <div className="h-2 overflow-hidden rounded-full bg-slate-100">
+            <div className="h-full rounded-full bg-emerald-600" style={{ width: `${(r.value / max) * 100}%` }} />
           </div>
         </li>
       ))}
@@ -208,12 +208,12 @@ export function OverviewAnalytics({
         ))}
         {rangeKey === 'custom' && (
           <div className="flex items-center gap-2 text-xs">
-            <input type="date" value={custom.from} max={custom.to} onChange={(e) => setCustom((c) => ({ ...c, from: e.target.value }))} aria-label="From date" className="min-h-[36px] rounded-lg border border-[rgba(30,23,16,0.16)] bg-white px-2.5" />
+            <input type="date" value={custom.from} max={custom.to} onChange={(e) => setCustom((c) => ({ ...c, from: e.target.value }))} aria-label="From date" className="min-h-[36px] rounded-lg border border-slate-200 bg-white px-2.5" />
             <span>to</span>
-            <input type="date" value={custom.to} min={custom.from} max={today} onChange={(e) => setCustom((c) => ({ ...c, to: e.target.value }))} aria-label="To date" className="min-h-[36px] rounded-lg border border-[rgba(30,23,16,0.16)] bg-white px-2.5" />
+            <input type="date" value={custom.to} min={custom.from} max={today} onChange={(e) => setCustom((c) => ({ ...c, to: e.target.value }))} aria-label="To date" className="min-h-[36px] rounded-lg border border-slate-200 bg-white px-2.5" />
           </div>
         )}
-        <span className="ml-auto text-xs text-[#8A7867]">{range.from} → {range.to} · Asia/Dhaka</span>
+        <span className="ml-auto text-xs text-slate-500">{range.from} → {range.to} · Asia/Dhaka</span>
       </div>
 
       {partialSince && (
@@ -228,7 +228,7 @@ export function OverviewAnalytics({
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-5">
         {tile('orders', <KpiCard label="Orders" value={stats.totalOrders} hint={`${prev.totalOrders} in previous period`} icon={ShoppingBag} tone="blue" />)}
         {tile('orders', <KpiCard label="Delivered" value={stats.delivered} hint={`${stats.deliverySuccessPct ?? '—'}% delivery success`} icon={CheckCircle2} tone="green" />)}
         {canSeeMoney && tile('finance', <KpiCard label="Delivered revenue" value={money(stats.deliveredRevenue)} hint={`Gross ${money(stats.grossOrderValue)}`} icon={Banknote} tone="green" />)}
@@ -271,20 +271,20 @@ export function OverviewAnalytics({
         </Card>
         <Card title="Conversion funnel" description={leadsInRange === null && canSeeLeads ? 'Loading leads…' : undefined}>
           {funnel.length === 0 ? (
-            <p className="text-xs text-[#8A7867]">No data in this range.</p>
+            <p className="text-xs text-slate-500">No data in this range.</p>
           ) : (
             <ul className="space-y-3">
               {funnel.map((s, i) => (
                 <li key={s.key} className="text-xs">
-                  <div className="flex justify-between text-[#635647]">
+                  <div className="flex justify-between text-slate-600">
                     <span>{s.label}</span>
-                    <span className="font-mono font-semibold tabular-nums text-[#1E1710]">
+                    <span className="font-mono font-semibold tabular-nums text-slate-900">
                       {s.count}
-                      {s.pctOfPrevious !== null && <span className="ml-2 font-normal text-[#8A7867]">{s.pctOfPrevious}%</span>}
+                      {s.pctOfPrevious !== null && <span className="ml-2 font-normal text-slate-500">{s.pctOfPrevious}%</span>}
                     </span>
                   </div>
-                  <div className="mt-1 h-2 overflow-hidden rounded-full bg-[rgba(30,23,16,0.08)]">
-                    <div className="h-full rounded-full bg-[#B47B2B]" style={{ width: `${funnel[0].count > 0 ? (s.count / funnel[0].count) * 100 : i === 0 ? 100 : 0}%`, opacity: 1 - i * 0.18 }} />
+                  <div className="mt-1 h-2 overflow-hidden rounded-full bg-slate-100">
+                    <div className="h-full rounded-full bg-emerald-600" style={{ width: `${funnel[0].count > 0 ? (s.count / funnel[0].count) * 100 : i === 0 ? 100 : 0}%`, opacity: 1 - i * 0.18 }} />
                   </div>
                 </li>
               ))}

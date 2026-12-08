@@ -120,7 +120,7 @@ export function PackagesPanel({ getIdToken }: { getIdToken: () => Promise<string
             type="button"
             onClick={() => void load()}
             disabled={loading}
-            className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-[rgba(30,23,16,0.14)] bg-white px-3.5 text-xs font-medium hover:bg-[#F4EFE6] disabled:opacity-60"
+            className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 text-xs font-medium hover:bg-slate-100 disabled:opacity-60"
           >
             {loading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
             <span>Reload</span>
@@ -135,7 +135,7 @@ export function PackagesPanel({ getIdToken }: { getIdToken: () => Promise<string
         </div>
       )}
 
-      <div className="rounded-xl border border-[rgba(30,23,16,0.08)] bg-[#FAF7F2] px-4 py-3 text-xs text-[#635647]">
+      <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-600">
         Customer price = <strong>offer price</strong> when set, otherwise the <strong>regular price</strong>. Sizes are fixed
         to 500g and 1kg; other sizes (for example 2kg) need an order-engine extension and are not part of this page.
       </div>
@@ -159,15 +159,15 @@ export function PackagesPanel({ getIdToken }: { getIdToken: () => Promise<string
                 <NumberField label="Stock (jars)" min={0} value={p.stock} onChange={(n) => update(slot, { stock: Math.floor(n) })} />
               </div>
 
-              <div className="space-y-1.5 rounded-xl bg-[#FAF7F2] p-3 text-xs">
-                <div className="flex justify-between"><span className="text-[#635647]">Customer pays</span><span className="font-mono font-semibold">{money(e.sellingPrice)}</span></div>
-                <div className="flex justify-between"><span className="text-[#635647]">Discount</span><span className="font-mono">{e.discountBdt > 0 ? `${money(e.discountBdt)} (${e.discountPct}%)` : '—'}</span></div>
-                <div className="flex justify-between"><span className="text-[#635647]">Profit per jar</span><span className={`font-mono font-semibold ${e.profitPerJar !== null && e.profitPerJar < 0 ? 'text-red-700' : 'text-emerald-700'}`}>{e.profitPerJar === null ? 'Set cost to see' : `${money(e.profitPerJar)} (${e.marginPct}%)`}</span></div>
+              <div className="space-y-1.5 rounded-xl bg-slate-50 p-3 text-xs">
+                <div className="flex justify-between"><span className="text-slate-600">Customer pays</span><span className="font-mono font-semibold">{money(e.sellingPrice)}</span></div>
+                <div className="flex justify-between"><span className="text-slate-600">Discount</span><span className="font-mono">{e.discountBdt > 0 ? `${money(e.discountBdt)} (${e.discountPct}%)` : '—'}</span></div>
+                <div className="flex justify-between"><span className="text-slate-600">Profit per jar</span><span className={`font-mono font-semibold ${e.profitPerJar !== null && e.profitPerJar < 0 ? 'text-red-700' : 'text-emerald-700'}`}>{e.profitPerJar === null ? 'Set cost to see' : `${money(e.profitPerJar)} (${e.marginPct}%)`}</span></div>
               </div>
 
               <label className="block">
-                <span className="block text-xs font-medium text-[#3F3328]">Badge</span>
-                <select value={p.badge} onChange={(ev) => update(slot, { badge: ev.target.value as PackageBadge })} className="mt-1 w-full rounded-lg border border-[rgba(30,23,16,0.16)] bg-white px-3 py-2 text-base sm:text-sm">
+                <span className="block text-xs font-medium text-slate-700">Badge</span>
+                <select value={p.badge} onChange={(ev) => update(slot, { badge: ev.target.value as PackageBadge })} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-base sm:text-sm">
                   {PACKAGE_BADGES.map((b) => (
                     <option key={b || 'none'} value={b}>{PACKAGE_BADGE_LABELS[b].en}</option>
                   ))}
@@ -175,15 +175,15 @@ export function PackagesPanel({ getIdToken }: { getIdToken: () => Promise<string
               </label>
 
               <label className="block">
-                <span className="block text-xs font-medium text-[#3F3328]">Short description (optional)</span>
-                <input value={p.description} maxLength={200} onChange={(ev) => update(slot, { description: ev.target.value })} className="mt-1 w-full rounded-lg border border-[rgba(30,23,16,0.16)] bg-white px-3 py-2 text-base sm:text-sm" />
+                <span className="block text-xs font-medium text-slate-700">Short description (optional)</span>
+                <input value={p.description} maxLength={200} onChange={(ev) => update(slot, { description: ev.target.value })} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-base sm:text-sm" />
               </label>
 
               <ToggleField label="Available to order" description="Turn off to stop sales of this size (checked on the server too)." checked={p.enabled} onChange={(v) => update(slot, { enabled: v })} />
 
-              <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-[#3F3328]">
-                <input type="radio" name="default-package" checked={p.isDefault} disabled={!p.enabled} onChange={() => setDefault(slot)} className="accent-[#B47B2B]" />
-                <PackageCheck className="h-3.5 w-3.5 text-[#8A5A17]" />
+              <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700">
+                <input type="radio" name="default-package" checked={p.isDefault} disabled={!p.enabled} onChange={() => setDefault(slot)} className="accent-emerald-600" />
+                <PackageCheck className="h-3.5 w-3.5 text-emerald-700" />
                 Pre-selected for customers
               </label>
             </Card>
@@ -191,16 +191,16 @@ export function PackagesPanel({ getIdToken }: { getIdToken: () => Promise<string
         })}
       </div>
 
-      <div className="no-print fixed inset-x-0 bottom-0 z-20 border-t border-[rgba(30,23,16,0.1)] bg-white/95 backdrop-blur lg:left-64">
+      <div className="no-print fixed inset-x-0 bottom-0 z-20 border-t border-slate-200 bg-white/95 backdrop-blur lg:left-64">
         <div className="mx-auto flex max-w-[1280px] items-center justify-between gap-4 px-4 py-3 sm:px-8">
-          <p role="status" className={`min-w-0 truncate text-xs font-medium ${dirty ? 'text-amber-800' : 'text-[#8A5A17]'}`}>
+          <p role="status" className={`min-w-0 truncate text-xs font-medium ${dirty ? 'text-amber-800' : 'text-emerald-700'}`}>
             {dirty ? 'You have unsaved changes' : msg || 'All changes saved'}
           </p>
           <div className="flex gap-2">
-            <button type="button" disabled={!dirty || saving} onClick={() => setDraft(saved)} className="min-h-[40px] rounded-lg border border-[rgba(30,23,16,0.14)] bg-white px-4 text-xs font-medium hover:bg-[#F4EFE6] disabled:opacity-50">
+            <button type="button" disabled={!dirty || saving} onClick={() => setDraft(saved)} className="min-h-[40px] rounded-lg border border-slate-200 bg-white px-4 text-xs font-medium hover:bg-slate-100 disabled:opacity-50">
               Discard
             </button>
-            <button type="submit" disabled={!dirty || saving} className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-[#B47B2B] px-5 text-sm font-medium text-white hover:bg-[#96621B] disabled:opacity-50">
+            <button type="submit" disabled={!dirty || saving} className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-emerald-600 px-5 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50">
               {saving && <Loader2 className="h-4 w-4 animate-spin" />}
               <span>Save packages</span>
             </button>

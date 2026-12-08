@@ -141,11 +141,11 @@ export function LeadsPanel({ getIdToken }: { getIdToken: () => Promise<string> }
         description="Visitors who entered a phone number at checkout but did not finish. Call them back before the interest fades."
         actions={
           <>
-            <button type="button" onClick={exportCsv} disabled={filtered.length === 0} className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[rgba(30,23,16,0.14)] bg-white px-3.5 text-xs font-medium hover:bg-[#F4EFE6] disabled:opacity-50">
-              <Download className="h-3.5 w-3.5 text-[#8A5A17]" />
+            <button type="button" onClick={exportCsv} disabled={filtered.length === 0} className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 text-xs font-medium hover:bg-slate-100 disabled:opacity-50">
+              <Download className="h-3.5 w-3.5 text-emerald-700" />
               <span>Export CSV ({filtered.length})</span>
             </button>
-            <button type="button" onClick={() => void load()} disabled={loading} className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-[rgba(30,23,16,0.14)] bg-white px-3.5 text-xs font-medium hover:bg-[#F4EFE6] disabled:opacity-60">
+            <button type="button" onClick={() => void load()} disabled={loading} className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 text-xs font-medium hover:bg-slate-100 disabled:opacity-60">
               {loading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
               <span>Refresh</span>
             </button>
@@ -162,8 +162,8 @@ export function LeadsPanel({ getIdToken }: { getIdToken: () => Promise<string> }
 
       <div className="space-y-3">
         <div className="relative max-w-md">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8A7867]" />
-          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search phone or name" aria-label="Search leads" className="min-h-[42px] w-full rounded-lg border border-[rgba(30,23,16,0.16)] bg-white pl-9 pr-3 text-base focus:border-[#B47B2B] focus:outline-none sm:text-sm" />
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search phone or name" aria-label="Search leads" className="min-h-[42px] w-full rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-base focus:border-emerald-600 focus:outline-none sm:text-sm" />
         </div>
         <div className="flex flex-wrap gap-2">
           <FilterChip active={filter === 'open'} onClick={() => setFilter('open')} count={leads.filter((l) => !['converted', 'not_interested', 'invalid_number', 'closed'].includes(l.status)).length}>
@@ -185,18 +185,18 @@ export function LeadsPanel({ getIdToken }: { getIdToken: () => Promise<string> }
               <EmptyState title="No leads here" description="Leads appear when a visitor types a valid phone number at checkout." />
             </div>
           ) : (
-            <ul className="divide-y divide-[rgba(30,23,16,0.06)]">
+            <ul className="divide-y divide-slate-100">
               {filtered.map((l) => (
                 <li key={l.phone}>
-                  <button type="button" onClick={() => void openLead(l)} className={`flex w-full flex-wrap items-center justify-between gap-2 px-5 py-3.5 text-left hover:bg-[#FAF7F2] ${selected?.phone === l.phone ? 'bg-[#F4EFE6]' : ''}`}>
+                  <button type="button" onClick={() => void openLead(l)} className={`flex w-full flex-wrap items-center justify-between gap-2 px-5 py-3.5 text-left hover:bg-slate-50 ${selected?.phone === l.phone ? 'bg-slate-100' : ''}`}>
                     <span className="min-w-0">
                       <span className="block font-mono text-sm font-semibold">{l.phone}</span>
-                      <span className="block truncate text-xs text-[#635647]">
+                      <span className="block truncate text-xs text-slate-600">
                         {l.name || 'No name yet'} · {l.district || '—'} · {items(l)}
                       </span>
                     </span>
                     <span className="flex items-center gap-2">
-                      <span className="text-[11px] text-[#8A7867]">{dhaka.format(new Date(l.lastCapturedAtIso))}</span>
+                      <span className="text-[11px] text-slate-500">{dhaka.format(new Date(l.lastCapturedAtIso))}</span>
                       <StatusBadge status={l.status} label={LEAD_STATUS_LABELS[l.status]} tone={tone(l.status)} />
                     </span>
                   </button>
@@ -207,22 +207,22 @@ export function LeadsPanel({ getIdToken }: { getIdToken: () => Promise<string> }
         </Card>
 
         {selected && (
-          <Card title={selected.phone} description={selected.name || 'Name not entered'} className="lg:col-span-5" action={<a href={`tel:+88${selected.phone}`} className="inline-flex items-center gap-1.5 rounded-lg bg-[#1E1710] px-3 py-1.5 text-xs font-medium text-[#FAF7F2]"><Phone className="h-3.5 w-3.5" />Call</a>}>
+          <Card title={selected.phone} description={selected.name || 'Name not entered'} className="lg:col-span-5" action={<a href={`tel:+88${selected.phone}`} className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white"><Phone className="h-3.5 w-3.5" />Call</a>}>
             <div className="space-y-4 text-sm">
               <dl className="grid grid-cols-2 gap-2 text-xs">
-                <div><dt className="text-[#8A7867]">Wanted</dt><dd className="font-medium">{items(selected) || '—'}</dd></div>
-                <div><dt className="text-[#8A7867]">District</dt><dd className="font-medium">{selected.district || '—'}</dd></div>
-                <div><dt className="text-[#8A7867]">Source</dt><dd className="font-medium">{selected.utmSource || (selected.fromFacebookClick ? 'Facebook ad click' : 'Direct')}</dd></div>
-                <div><dt className="text-[#8A7867]">Times seen</dt><dd className="font-medium tabular-nums">{selected.touchCount}</dd></div>
+                <div><dt className="text-slate-500">Wanted</dt><dd className="font-medium">{items(selected) || '—'}</dd></div>
+                <div><dt className="text-slate-500">District</dt><dd className="font-medium">{selected.district || '—'}</dd></div>
+                <div><dt className="text-slate-500">Source</dt><dd className="font-medium">{selected.utmSource || (selected.fromFacebookClick ? 'Facebook ad click' : 'Direct')}</dd></div>
+                <div><dt className="text-slate-500">Times seen</dt><dd className="font-medium tabular-nums">{selected.touchCount}</dd></div>
                 {selected.convertedOrderNumber && (
-                  <div className="col-span-2"><dt className="text-[#8A7867]">Converted to order</dt><dd className="font-mono font-medium">{selected.convertedOrderNumber}</dd></div>
+                  <div className="col-span-2"><dt className="text-slate-500">Converted to order</dt><dd className="font-mono font-medium">{selected.convertedOrderNumber}</dd></div>
                 )}
               </dl>
 
               {selected.status !== 'converted' && (
                 <label className="block">
-                  <span className="block text-xs font-medium text-[#3F3328]">Status</span>
-                  <select value={selected.status} disabled={busy} onChange={(e) => void patch({ status: e.target.value as LeadStatus })} className="mt-1 w-full rounded-lg border border-[rgba(30,23,16,0.16)] bg-white px-3 py-2 text-base sm:text-xs">
+                  <span className="block text-xs font-medium text-slate-700">Status</span>
+                  <select value={selected.status} disabled={busy} onChange={(e) => void patch({ status: e.target.value as LeadStatus })} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-base sm:text-xs">
                     {LEAD_STATUSES.filter((s) => s !== 'converted').map((s) => (
                       <option key={s} value={s}>{LEAD_STATUS_LABELS[s]}</option>
                     ))}
@@ -231,31 +231,31 @@ export function LeadsPanel({ getIdToken }: { getIdToken: () => Promise<string> }
               )}
 
               <label className="block">
-                <span className="block text-xs font-medium text-[#3F3328]">Follow-up date</span>
-                <input type="date" value={selected.followUpDate || ''} disabled={busy} onChange={(e) => void patch({ followUpDate: e.target.value })} className="mt-1 w-full rounded-lg border border-[rgba(30,23,16,0.16)] bg-white px-3 py-2 text-base sm:text-xs" />
+                <span className="block text-xs font-medium text-slate-700">Follow-up date</span>
+                <input type="date" value={selected.followUpDate || ''} disabled={busy} onChange={(e) => void patch({ followUpDate: e.target.value })} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-base sm:text-xs" />
               </label>
 
               <form onSubmit={(e: FormEvent) => { e.preventDefault(); if (note.trim()) void patch({ note }); }} className="space-y-2">
                 <label className="block">
-                  <span className="block text-xs font-medium text-[#3F3328]">Add call note</span>
-                  <textarea rows={2} value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} className="mt-1 w-full rounded-lg border border-[rgba(30,23,16,0.16)] bg-white px-3 py-2 text-base sm:text-xs" />
+                  <span className="block text-xs font-medium text-slate-700">Add call note</span>
+                  <textarea rows={2} value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-base sm:text-xs" />
                 </label>
                 <div className="flex items-center justify-between">
-                  <span role="status" className="text-xs font-medium text-[#8A5A17]">{msg}</span>
-                  <button type="submit" disabled={busy || !note.trim()} className="rounded-lg bg-[#B47B2B] px-4 py-2 text-xs font-medium text-white hover:bg-[#96621B] disabled:opacity-50">Save note</button>
+                  <span role="status" className="text-xs font-medium text-emerald-700">{msg}</span>
+                  <button type="submit" disabled={busy || !note.trim()} className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50">Save note</button>
                 </div>
               </form>
 
               <div>
-                <p className="mb-2 text-xs font-semibold text-[#3F3328]">History</p>
+                <p className="mb-2 text-xs font-semibold text-slate-700">History</p>
                 {activities.length === 0 ? (
-                  <p className="text-xs text-[#8A7867]">No notes yet.</p>
+                  <p className="text-xs text-slate-500">No notes yet.</p>
                 ) : (
                   <ul className="max-h-56 space-y-2 overflow-y-auto">
                     {activities.map((a) => (
-                      <li key={a.id} className="rounded-lg bg-[#FAF7F2] px-3 py-2 text-xs">
+                      <li key={a.id} className="rounded-lg bg-slate-50 px-3 py-2 text-xs">
                         <p>{a.text}</p>
-                        <p className="mt-0.5 text-[10px] text-[#8A7867]">{a.byEmail} · {dhaka.format(new Date(a.atIso))}</p>
+                        <p className="mt-0.5 text-[10px] text-slate-500">{a.byEmail} · {dhaka.format(new Date(a.atIso))}</p>
                       </li>
                     ))}
                   </ul>
