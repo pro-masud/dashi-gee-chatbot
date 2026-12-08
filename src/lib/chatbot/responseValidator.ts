@@ -15,6 +15,7 @@ export interface ChatbotValidationInput {
   verifiedReplacementDispatched?: boolean;
   hasPreparedOrderSummary: boolean;
   customerPhoneInTurn?: string;
+  customerPhonesInConversation?: string[];
   isMixedQuestion: boolean;
 }
 
@@ -165,6 +166,7 @@ export function validateChatbotResponse(input: ChatbotValidationInput): ChatbotV
     verifiedOrderTrackingStatus,
     hasPreparedOrderSummary,
     customerPhoneInTurn,
+    customerPhonesInConversation,
     isMixedQuestion,
   } = input;
 
@@ -282,6 +284,9 @@ export function validateChatbotResponse(input: ChatbotValidationInput): ChatbotV
       normalizePhoneDigits(settings.bkashNumber),
       normalizePhoneDigits(settings.nagadNumber),
       normalizePhoneDigits(customerPhoneInTurn || ''),
+      ...(Array.isArray(customerPhonesInConversation)
+        ? customerPhonesInConversation.map((p) => normalizePhoneDigits(p))
+        : []),
     ].filter((p) => p.length >= 10)
   );
 

@@ -3,6 +3,7 @@ import {
   GoogleGenAI,
   ThinkingLevel,
   Type,
+  type Content,
   type FunctionDeclaration,
   type GenerateContentConfig,
 } from '@google/genai';
@@ -151,6 +152,46 @@ export function buildGeminiGenerateConfig(params: {
   }
 
   return config;
+}
+
+/**
+ * Normalizes chat history into valid Gemini `Content[]` turns:
+ * - Trims and drops empty messages.
+ * - Drops leading `model` turns (Gemini requires `contents` to start with a `user` turn).
+ * - Merges consecutive same-role turns with a blank line so strict `user`/`model` alternation holds.
+ * - Drops trailing orphan `model` turns if any exist after a user turn so the request ends with `user`.
+ */
+export function normalizeGeminiContents(
+  messages: ReadonlyArray<{ role: 'user' | 'assistant' | 'model'; text: string }>
+): Content[] {
+  const merged: Array<{ role: 'user' | 'model'; text: string }> = [];
+
+  for (const msg of messages) {
+    const cleanText = String(msg?.text || '').trim();
+    if (!cleanText) continue;
+    const role: 'user' | 'model' =
+      msg.role === 'assistant' || msg.role === 'model' ? 'model' : 'user';
+
+    if (merged.length === 0 && role === 'model') {
+      continue;
+    }
+
+    const last = merged[merged.length - 1];
+    if (last && last.role === role) {
+      last.text = `${last.text}\n\n${cleanText}`;
+    } else {
+      merged.push({ role, text: cleanText });
+    }
+  }
+
+  while (merged.length > 1 && merged[merged.length - 1]?.role === 'model') {
+    merged.pop();
+  }
+
+  return merged.map((entry) => ({
+    role: entry.role,
+    parts: [{ text: entry.text }],
+  }));
 }
 
 const globalClientTestHook = globalThis as unknown as {

@@ -978,9 +978,11 @@ export function ChatPanel({
     };
 
     const nextDisplayMessages = replaceFromRetry ? messages : [...messages, userMsg];
-    const requestHistory = replaceFromRetry
-      ? workingHistory.slice(-CHATBOT_BUILD_CONFIG.MAX_CONTEXT_MESSAGES)
-      : [...workingHistory, userMsg].slice(-CHATBOT_BUILD_CONFIG.MAX_CONTEXT_MESSAGES);
+    const cleanSourceHistory = (replaceFromRetry ? workingHistory : [...workingHistory, userMsg])
+      .filter((m) => !m.isError && String(m.text || '').trim().length > 0);
+    const requestHistory = (
+      cleanSourceHistory.length > 0 ? cleanSourceHistory : [userMsg]
+    ).slice(-CHATBOT_BUILD_CONFIG.MAX_CONTEXT_MESSAGES);
 
     if (!replaceFromRetry) {
       setMessages(nextDisplayMessages);
@@ -1097,11 +1099,14 @@ export function ChatPanel({
 
     let errActions: ChatActionItem[] = [];
     let typingSafetyTimer: ReturnType<typeof setTimeout> | null = null;
+    const CLIENT_CHAT_TIMEOUT_MS = 36_000;
+
     try {
-      const postChat = (sessId: string, sessToken: string) =>
+      const postChat = (sessId: string, sessToken: string, signal: AbortSignal) =>
         fetch('/api/chat', {
           method: 'POST',
           credentials: 'same-origin',
+          signal,
           headers: {
             'Content-Type': 'application/json',
             'x-requested-with': 'DeshiGeeStorefront',
@@ -1115,121 +1120,218 @@ export function ChatPanel({
           }),
         });
 
-      let res = await postChat(activeSessionId, activeSessionToken);
-      if (res.status === 403) {
-        // Self-heal stale or iframe-blocked session cookie/token by minting a fresh verified session once
-        const recovered = await mintFreshVerifiedSession(true);
-        if (recovered) {
-          res = await postChat(activeSessionId, activeSessionToken);
-        }
-      }
+      const executeStreamAttempt = async () => {
+        const abortCtrl = new AbortController();
+        const requestTimer = setTimeout(() => {
+          abortCtrl.abort();
+        }, CLIENT_CHAT_TIMEOUT_MS);
 
-      if (!res.ok || !res.body) {
-        const errBody = await res.json().catch(() => ({}));
-        if (Array.isArray(errBody.actions)) {
-          errActions = errBody.actions as ChatActionItem[];
-        }
-        throw new Error(
-          errBody.error ||
-            (bn
-              ? 'উত্তর পাওয়া যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।'
-              : 'Could not reach assistant. Please try again.')
-        );
-      }
-
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = '';
-      let assembledText = '';
-      let metaText = '';
-      let metaActions: ChatActionItem[] = [];
-      let metaOrderSummary: OrderSummaryCard | undefined;
-      let metaOrderManageProposal: OrderManageProposalCard | undefined;
-      let metaProductCards: ProductCardItem[] | undefined;
-      let metaTrackingCard: TrackingCardData | undefined;
-      let metaSuggestedReplies: string[] | undefined;
-      let metaSources: KnowledgeSourceRef[] | undefined;
-      let metaDiagnostics: ChatDiagnosticsMeta | undefined;
-      let metaLogId: string | undefined;
-      let metaTtsToken: string | undefined;
-      let metaIsError = false;
-
-      const processNdjsonLine = (rawLine: string) => {
-        const cleanLine = rawLine.trim();
-        if (!cleanLine) return;
         try {
-          const event = JSON.parse(cleanLine) as {
-            type: string;
-            text?: string;
-            actions?: ChatActionItem[];
-            orderSummary?: OrderSummaryCard | null;
-            orderManageProposal?: OrderManageProposalCard | null;
-            productCards?: ProductCardItem[] | null;
-            trackingCard?: TrackingCardData | null;
-            suggestedReplies?: string[] | null;
-            sources?: KnowledgeSourceRef[] | null;
-            diagnostics?: ChatDiagnosticsMeta | null;
-            logId?: string | null;
-            ttsToken?: string | null;
-            lockedLang?: 'bn' | 'en' | '' | null;
-            isError?: boolean;
-          };
-          if (event.type === 'delta' && event.text) {
-            assembledText += event.text;
-            ctrl.graphemes = splitGraphemes(assembledText);
-            kickTypingLoop();
-          } else if (event.type === 'meta') {
-            metaText = event.text || metaText;
-            metaActions = event.actions || [];
-            metaOrderSummary = event.orderSummary || undefined;
-            metaOrderManageProposal = event.orderManageProposal || undefined;
-            metaProductCards =
-              event.productCards && event.productCards.length > 0
-                ? event.productCards
-                : undefined;
-            metaTrackingCard = event.trackingCard || undefined;
-            metaSuggestedReplies =
-              event.suggestedReplies && event.suggestedReplies.length > 0
-                ? event.suggestedReplies
-                : undefined;
-            metaSources =
-              event.sources && event.sources.length > 0 ? event.sources : undefined;
-            metaDiagnostics = event.diagnostics || undefined;
-            metaLogId = event.logId || undefined;
-            metaTtsToken = event.ttsToken || undefined;
-            metaIsError = Boolean(event.isError);
-            if (event.lockedLang === 'bn' || event.lockedLang === 'en') {
-              setLang(event.lockedLang);
+          let res = await postChat(activeSessionId, activeSessionToken, abortCtrl.signal);
+          if (res.status === 403) {
+            // Self-heal stale or iframe-blocked session cookie/token by minting a fresh verified session once
+            const recovered = await mintFreshVerifiedSession(true);
+            if (recovered) {
+              res = await postChat(activeSessionId, activeSessionToken, abortCtrl.signal);
             }
           }
-        } catch {
-          // ignore malformed partial chunk
+
+          if (!res.ok || !res.body) {
+            const errBody = await res.json().catch(() => ({}));
+            if (Array.isArray(errBody.actions)) {
+              errActions = errBody.actions as ChatActionItem[];
+            }
+            const err = new Error(
+              errBody.error ||
+                (bn
+                  ? 'উত্তর পাওয়া যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।'
+                  : 'Could not reach assistant. Please try again.')
+            ) as Error & { status?: number; retryable?: boolean };
+            err.status = res.status;
+            err.retryable = res.status >= 500 || res.status === 408;
+            throw err;
+          }
+
+          const reader = res.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = '';
+          let assembledText = '';
+          let metaText = '';
+          let receivedAnyEvent = false;
+          let metaActions: ChatActionItem[] = [];
+          let metaOrderSummary: OrderSummaryCard | undefined;
+          let metaOrderManageProposal: OrderManageProposalCard | undefined;
+          let metaProductCards: ProductCardItem[] | undefined;
+          let metaTrackingCard: TrackingCardData | undefined;
+          let metaSuggestedReplies: string[] | undefined;
+          let metaSources: KnowledgeSourceRef[] | undefined;
+          let metaDiagnostics: ChatDiagnosticsMeta | undefined;
+          let metaLogId: string | undefined;
+          let metaTtsToken: string | undefined;
+          let metaIsError = false;
+
+          const processNdjsonLine = (rawLine: string) => {
+            const cleanLine = rawLine.trim();
+            if (!cleanLine) return;
+            try {
+              const event = JSON.parse(cleanLine) as {
+                type: string;
+                text?: string;
+                actions?: ChatActionItem[];
+                orderSummary?: OrderSummaryCard | null;
+                orderManageProposal?: OrderManageProposalCard | null;
+                productCards?: ProductCardItem[] | null;
+                trackingCard?: TrackingCardData | null;
+                suggestedReplies?: string[] | null;
+                sources?: KnowledgeSourceRef[] | null;
+                diagnostics?: ChatDiagnosticsMeta | null;
+                logId?: string | null;
+                ttsToken?: string | null;
+                lockedLang?: 'bn' | 'en' | '' | null;
+                isError?: boolean;
+              };
+              receivedAnyEvent = true;
+              if (event.type === 'delta' && event.text) {
+                assembledText += event.text;
+                ctrl.graphemes = splitGraphemes(assembledText);
+                kickTypingLoop();
+              } else if (event.type === 'replace' && typeof event.text === 'string') {
+                assembledText = event.text;
+                ctrl.graphemes = splitGraphemes(assembledText);
+                ctrl.displayedCount = 0;
+                kickTypingLoop();
+              } else if (event.type === 'meta') {
+                metaText = event.text || metaText;
+                metaActions = event.actions || [];
+                metaOrderSummary = event.orderSummary || undefined;
+                metaOrderManageProposal = event.orderManageProposal || undefined;
+                metaProductCards =
+                  event.productCards && event.productCards.length > 0
+                    ? event.productCards
+                    : undefined;
+                metaTrackingCard = event.trackingCard || undefined;
+                metaSuggestedReplies =
+                  event.suggestedReplies && event.suggestedReplies.length > 0
+                    ? event.suggestedReplies
+                    : undefined;
+                metaSources =
+                  event.sources && event.sources.length > 0 ? event.sources : undefined;
+                metaDiagnostics = event.diagnostics || undefined;
+                metaLogId = event.logId || undefined;
+                metaTtsToken = event.ttsToken || undefined;
+                metaIsError = Boolean(event.isError);
+                if (event.lockedLang === 'bn' || event.lockedLang === 'en') {
+                  setLang(event.lockedLang);
+                }
+              }
+            } catch {
+              // ignore malformed partial chunk
+            }
+          };
+
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            const lines = buffer.split('\n');
+            buffer = lines.pop() || '';
+            for (const line of lines) {
+              processNdjsonLine(line);
+            }
+          }
+          buffer += decoder.decode();
+          if (buffer.trim()) {
+            for (const line of buffer.split('\n')) {
+              processNdjsonLine(line);
+            }
+          }
+
+          if (!receivedAnyEvent || (!assembledText.trim() && !metaText.trim())) {
+            const emptyErr = new Error(
+              bn
+                ? 'সার্ভার থেকে উত্তর পাওয়া যায়নি। আবার চেষ্টা করা হচ্ছে...'
+                : 'Empty response stream received.'
+            ) as Error & { retryable?: boolean };
+            emptyErr.retryable = true;
+            throw emptyErr;
+          }
+
+          return {
+            assembledText,
+            metaText,
+            metaActions,
+            metaOrderSummary,
+            metaOrderManageProposal,
+            metaProductCards,
+            metaTrackingCard,
+            metaSuggestedReplies,
+            metaSources,
+            metaDiagnostics,
+            metaLogId,
+            metaTtsToken,
+            metaIsError,
+          };
+        } catch (attemptErr) {
+          if (abortCtrl.signal.aborted) {
+            const timeoutErr = new Error(
+              bn
+                ? 'উত্তর আসতে একটু বেশি সময় লাগছে। অনুগ্রহ করে আবার চেষ্টা করুন।'
+                : 'The reply took too long to arrive. Please try again.'
+            ) as Error & { retryable?: boolean };
+            timeoutErr.retryable = true;
+            throw timeoutErr;
+          }
+          throw attemptErr;
+        } finally {
+          clearTimeout(requestTimer);
         }
       };
 
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split('\n');
-        buffer = lines.pop() || '';
-        for (const line of lines) {
-          processNdjsonLine(line);
+      let result: Awaited<ReturnType<typeof executeStreamAttempt>>;
+      try {
+        result = await executeStreamAttempt();
+      } catch (firstErr) {
+        const errInfo = firstErr as Error & { status?: number; retryable?: boolean };
+        const isTransientNetworkError =
+          errInfo.retryable === true ||
+          errInfo.name === 'TypeError' ||
+          (!errInfo.status && !/rate|limit|too many|429/i.test(errInfo.message || ''));
+        if (!isTransientNetworkError) {
+          throw firstErr;
         }
-      }
-      buffer += decoder.decode();
-      if (buffer.trim()) {
-        for (const line of buffer.split('\n')) {
-          processNdjsonLine(line);
-        }
+        // Reset partial typing buffer before one silent automatic retry
+        ctrl.graphemes = [];
+        ctrl.displayedCount = 0;
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === assistantId ? { ...m, text: '', isStreaming: true } : m
+          )
+        );
+        await new Promise((resolve) => setTimeout(resolve, 400));
+        result = await executeStreamAttempt();
       }
 
+      const {
+        assembledText: initialAssembled,
+        metaText,
+        metaActions,
+        metaOrderSummary,
+        metaOrderManageProposal,
+        metaProductCards,
+        metaTrackingCard,
+        metaSuggestedReplies,
+        metaSources,
+        metaDiagnostics,
+        metaLogId,
+        metaTtsToken,
+        metaIsError,
+      } = result;
+
       const finalTargetText =
-        assembledText ||
         metaText ||
+        initialAssembled ||
         (bn ? chatbotConfig.fallbackMessageBn : chatbotConfig.fallbackMessageEn);
-      if (finalTargetText !== assembledText) {
-        assembledText = finalTargetText;
+      if (finalTargetText !== initialAssembled) {
         ctrl.graphemes = splitGraphemes(finalTargetText);
       }
 

@@ -6,6 +6,7 @@ import {
 } from '../../../src/lib/chatbot/build-config';
 import {
   classifyDomainRequest,
+  convertBanglaDigitsToEnglish,
   stripUnsafeHtml,
 } from '../../../src/lib/chatbot/domain-guard';
 import {
@@ -63,17 +64,19 @@ import {
   type StoreFactsSnapshot,
 } from '../../../src/lib/chatbot/storeFacts';
 import { extractSafeStreamDelta } from '../../../src/lib/chatbot/streamGuard';
-import type {
-  ChatActionItem,
-  ChatDiagnosticsMeta,
-  ChatbotExecutionPath,
-  KnowledgeSourceRef,
-  OrderDraftDoc,
-  OrderManageProposalCard,
-  OrderSummaryCard,
-  ProductCardItem,
-  TrackingCardData,
+import {
+  DEFAULT_CHATBOT_CONFIG,
+  type ChatActionItem,
+  type ChatDiagnosticsMeta,
+  type ChatbotExecutionPath,
+  type KnowledgeSourceRef,
+  type OrderDraftDoc,
+  type OrderManageProposalCard,
+  type OrderSummaryCard,
+  type ProductCardItem,
+  type TrackingCardData,
 } from '../../../src/lib/chatbot/types';
+import { DEFAULT_ACTIVE_BATCH, DEFAULT_STORE_SETTINGS } from '../../../src/lib/storeTypes';
 import {
   buildGeminiGenerateConfig,
   classifyGeminiError,
@@ -82,6 +85,7 @@ import {
   getPrimaryModelCooldownReason,
   isGeminiApiKeyConfigured,
   normalizeFailoverTag,
+  normalizeGeminiContents,
   recordPrimaryModelFailure,
   recordPrimaryModelSuccess,
   resolveConfiguredChatModels,
@@ -307,7 +311,48 @@ function ndjsonReply(
   return new Response(stream, { status: 200, headers });
 }
 
+function extractCustomerPhonesFromConversation(
+  messages: ReadonlyArray<{ role: 'user' | 'assistant'; text: string }>,
+  extraPhones: ReadonlyArray<string | undefined | null>
+): string[] {
+  const found = new Set<string>();
+  const addFromText = (raw: string) => {
+    const ascii = convertBanglaDigitsToEnglish(raw || '');
+    for (const m of ascii.matchAll(/(?:\+?88)?(01[3-9]\d{8})/g)) {
+      if (m[1]) found.add(m[1]);
+    }
+  };
+  for (const m of messages) {
+    if (m.role === 'user') {
+      addFromText(m.text);
+    }
+  }
+  for (const p of extraPhones) {
+    if (p) addFromText(p);
+  }
+  return Array.from(found);
+}
+
 export async function POST(request: Request) {
+  try {
+    return await handleChatPost(request);
+  } catch (fatalErr) {
+    console.error(
+      '[api/chat] Unhandled error in POST handler:',
+      fatalErr instanceof Error ? fatalErr.message : String(fatalErr)
+    );
+    return Response.json(
+      {
+        error:
+          'সাময়িক কারিগরি সমস্যার কারণে উত্তর দেওয়া যায়নি। অনুগ্রহ করে কয়েক সেকেন্ড পর আবার চেষ্টা করুন।',
+        code: 'chat_internal_error',
+      },
+      { status: 500, headers: { 'Cache-Control': 'no-store' } }
+    );
+  }
+}
+
+async function handleChatPost(request: Request) {
   const startedAt = Date.now();
   const requestDeadlineAt = startedAt + CHATBOT_BUILD_CONFIG.REQUEST_DEADLINE_MS;
 
@@ -448,7 +493,16 @@ export async function POST(request: Request) {
   const isTestMode =
     process.env.NODE_ENV === 'test' || process.env.DESHI_GEE_TEST_MODE === '1';
 
-  // Fetch config, settings, session, brain memory, cost ledger, and published KB/FAQs/chunks in ONE parallel batch (no sequential waterfalls)
+  // Fetch config, settings, session, brain memory, cost ledger, and published KB/FAQs/chunks in ONE parallel batch (with per-call fault isolation so transient DB blips never crash chat)
+  const safePreload = <T,>(label: string, promise: Promise<T>, fallbackValue: T): Promise<T> =>
+    promise.catch((err) => {
+      console.warn(
+        `[api/chat] Preload fallback for ${label}:`,
+        err instanceof Error ? err.message : String(err)
+      );
+      return fallbackValue;
+    });
+
   const [
     config,
     settings,
@@ -459,14 +513,22 @@ export async function POST(request: Request) {
     preloadedKbDocs,
     preloadedChunks,
   ] = await Promise.all([
-    fetchServerChatbotConfig(mode, adminToken),
-    fetchServerStoreSettings(),
-    loadSessionAndDraft(sessionId),
-    getSessionBrainMemory(sessionId),
-    getPersistentDailyCostStatus(bstDate),
-    fetchServerChatbotFaqs(includeDraftKnowledge, adminToken),
-    fetchServerChatbotKbDocs(includeDraftKnowledge, adminToken),
-    fetchPublishedKnowledgeChunks(includeDraftKnowledge, adminToken),
+    safePreload('config', fetchServerChatbotConfig(mode, adminToken), DEFAULT_CHATBOT_CONFIG),
+    safePreload('settings', fetchServerStoreSettings(), DEFAULT_STORE_SETTINGS),
+    safePreload('session', loadSessionAndDraft(sessionId), { session: null, draft: null }),
+    safePreload('brainMemory', getSessionBrainMemory(sessionId), null),
+    safePreload('costLedger', getPersistentDailyCostStatus(bstDate), {
+      dateKey: bstDate,
+      totalUsd: 0,
+      requestCount: 0,
+      promptTokens: 0,
+      outputTokens: 0,
+      capHit: false,
+      source: 'fallback_memory' as const,
+    }),
+    safePreload('faqs', fetchServerChatbotFaqs(includeDraftKnowledge, adminToken), []),
+    safePreload('kbDocs', fetchServerChatbotKbDocs(includeDraftKnowledge, adminToken), []),
+    safePreload('chunks', fetchPublishedKnowledgeChunks(includeDraftKnowledge, adminToken), []),
   ]);
 
   if (mode === 'published' && (!config.enabled || config.maintenanceMode)) {
@@ -951,7 +1013,11 @@ export async function POST(request: Request) {
 
   const intentClass = classifyTurnIntent(domainCheck.filteredPromptForGemini, activeDraft);
 
-  const batch = await fetchServerBatchRecord(settings.activeBatchCode);
+  const batch = await safePreload(
+    'batch',
+    fetchServerBatchRecord(settings.activeBatchCode),
+    DEFAULT_ACTIVE_BATCH
+  );
   const approvedBrainFaqs = getApprovedBrainFaqsFromMemory();
   const seenFaqIds = new Set(preloadedFaqs.map((f) => f.id));
   const faqs = [
@@ -982,26 +1048,31 @@ export async function POST(request: Request) {
   const hasStoredChunkEmbeddings = storedChunks.some(
     (c) => Array.isArray(c.embedding) && c.embedding.length > 0
   );
+  const emptyRagResult = {
+    faqs: [] as typeof faqs,
+    kbSnippets: [] as { title: string; category: string; snippet: string }[],
+    sources: [] as KnowledgeSourceRef[],
+    topScore: 0,
+    ragMs: 0,
+    noVerifiedMatch: false,
+  };
   const ragResult =
     intentClass.intent === 'greeting'
-      ? {
-          faqs: [] as typeof faqs,
-          kbSnippets: [] as { title: string; category: string; snippet: string }[],
-          sources: [] as KnowledgeSourceRef[],
-          topScore: 0,
-          ragMs: 0,
-          noVerifiedMatch: false,
-        }
-      : await runHybridKnowledgeSearch({
-          query: ragQuery,
-          faqs,
-          kbDocs,
-          storedChunks,
-          replyLang,
-          synonyms: config.synonyms,
-          ai,
-          useLiveEmbeddings: Boolean(!isTestMode && ai && hasStoredChunkEmbeddings),
-        });
+      ? emptyRagResult
+      : await safePreload(
+          'rag',
+          runHybridKnowledgeSearch({
+            query: ragQuery,
+            faqs,
+            kbDocs,
+            storedChunks,
+            replyLang,
+            synonyms: config.synonyms,
+            ai,
+            useLiveEmbeddings: Boolean(!isTestMode && ai && hasStoredChunkEmbeddings),
+          }),
+          emptyRagResult
+        );
 
   const matchedFaqs = ragResult.faqs;
   const kbSnippets = ragResult.kbSnippets;
@@ -1027,6 +1098,11 @@ export async function POST(request: Request) {
   };
 
   function validateUnifiedReply(replyText: string) {
+    const customerPhonesInConversation = extractCustomerPhonesFromConversation(messages, [
+      runtimeCtx.customerPhoneInTurn,
+      extractedSlots.phone,
+      activeDraft?.phone,
+    ]);
     return validateChatbotResponse({
       replyText,
       replyLang,
@@ -1037,6 +1113,7 @@ export async function POST(request: Request) {
       verifiedPaymentStatus: runtimeCtx.verifiedPaymentStatus,
       hasPreparedOrderSummary: Boolean(runtimeCtx.collectedOrderSummary),
       customerPhoneInTurn: runtimeCtx.customerPhoneInTurn,
+      customerPhonesInConversation,
       isMixedQuestion: domainCheck.mixedNoticeNeeded,
     });
   }
@@ -1420,7 +1497,23 @@ export async function POST(request: Request) {
     const t0 = Date.now();
     toolCallCount += 1;
     if (!toolsUsed.includes(toolName)) toolsUsed.push(toolName);
-    const result = await executeChatbotTool(toolName, args, runtimeCtx);
+    let result: Record<string, unknown>;
+    try {
+      result = await executeChatbotTool(toolName, args, runtimeCtx);
+    } catch (toolErr) {
+      console.warn(
+        `[api/chat] Tool "${toolName}" failed:`,
+        toolErr instanceof Error ? toolErr.message : String(toolErr)
+      );
+      result = {
+        ok: false,
+        error: 'tool_temporarily_unavailable',
+        message:
+          replyLang === 'bn'
+            ? 'এই মুহূর্তে লাইভ তথ্য যাচাই করা যায়নি। অনুগ্রহ করে একটু পরে আবার চেষ্টা করুন।'
+            : 'Live lookup is temporarily unavailable. Please try again shortly.',
+      };
+    }
     toolMs += Date.now() - t0;
 
     executedToolCache.set(cacheKey, result);
@@ -1499,8 +1592,8 @@ export async function POST(request: Request) {
       ? modelName === primaryModelName &&
         fallbackModelCheck.supported &&
         primaryModelName !== fallbackModelName
-        ? Math.min(9000, CHATBOT_BUILD_CONFIG.GEMINI_TIMEOUT_MS)
-        : Math.min(13500, CHATBOT_BUILD_CONFIG.GEMINI_TIMEOUT_MS)
+        ? Math.min(12000, CHATBOT_BUILD_CONFIG.GEMINI_TIMEOUT_MS)
+        : Math.min(15000, CHATBOT_BUILD_CONFIG.GEMINI_TIMEOUT_MS)
       : CHATBOT_BUILD_CONFIG.GEMINI_TIMEOUT_MS;
     const timeoutMs = Math.min(perAttemptCap, Math.max(1000, remainingMs));
     const controller = new AbortController();
@@ -1559,10 +1652,7 @@ export async function POST(request: Request) {
         ? primaryModelName
         : fallbackModelName;
     activeModelUsed = activeModel;
-    const contents: Content[] = effectiveMessages.map((m) => ({
-      role: m.role === 'assistant' ? 'model' : 'user',
-      parts: [{ text: m.text }],
-    }));
+    const contents: Content[] = normalizeGeminiContents(effectiveMessages);
 
     let assembled = '';
     let passFinishReason = '';
@@ -1646,8 +1736,22 @@ export async function POST(request: Request) {
         break;
       }
 
-      if (response.candidates?.[0]?.content) {
-        contents.push(response.candidates[0].content);
+      const modelContent = response.candidates?.[0]?.content;
+      if (modelContent && Array.isArray(modelContent.parts) && modelContent.parts.length > 0) {
+        contents.push(modelContent);
+      } else {
+        contents.push({
+          role: 'model',
+          parts: functionCalls
+            .slice(0, CHATBOT_BUILD_CONFIG.MAX_TOOL_CALLS_PER_TURN)
+            .map((fc) => ({
+              functionCall: {
+                id: fc.id,
+                name: fc.name,
+                args: (fc.args as Record<string, unknown>) || {},
+              },
+            })),
+        });
       }
 
       const fnResponseParts = [];
@@ -1720,10 +1824,7 @@ export async function POST(request: Request) {
       memoryContext: memoryPromptContext,
       noVerifiedKnowledgeMatch: ragResult.noVerifiedMatch,
     });
-    const contents: Content[] = effectiveMessages.map((m) => ({
-      role: m.role === 'assistant' ? 'model' : 'user',
-      parts: [{ text: m.text }],
-    }));
+    const contents: Content[] = normalizeGeminiContents(effectiveMessages);
 
     let streamClosed = false;
     const stream = new ReadableStream({
@@ -1762,6 +1863,11 @@ export async function POST(request: Request) {
           safeEnqueue(encoder.encode(`${JSON.stringify({ type: 'delta', text: chunk })}\n`));
         };
 
+        const flushReplace = (fullText: string) => {
+          if (!fullText) return;
+          safeEnqueue(encoder.encode(`${JSON.stringify({ type: 'replace', text: fullText })}\n`));
+        };
+
         const streamT0 = Date.now();
         let streamElapsedRecorded = false;
         try {
@@ -1773,8 +1879,8 @@ export async function POST(request: Request) {
             ? activeModelUsed === primaryModelName &&
               fallbackModelCheck.supported &&
               primaryModelName !== fallbackModelName
-              ? Math.min(9000, CHATBOT_BUILD_CONFIG.GEMINI_TIMEOUT_MS)
-              : Math.min(13500, CHATBOT_BUILD_CONFIG.GEMINI_TIMEOUT_MS)
+              ? Math.min(12000, CHATBOT_BUILD_CONFIG.GEMINI_TIMEOUT_MS)
+              : Math.min(15000, CHATBOT_BUILD_CONFIG.GEMINI_TIMEOUT_MS)
             : CHATBOT_BUILD_CONFIG.GEMINI_TIMEOUT_MS;
           const streamTimeoutMs = Math.min(
             streamPerAttemptCap,
@@ -1882,8 +1988,22 @@ export async function POST(request: Request) {
           }
 
           if (sawToolCall || streamSafetyBlocked || !accumulated.trim()) {
-            // Re-run cleanly through guarded multi-round pass when tools are invoked or stream was empty
-            const passRes = sawToolCall ? await runGeminiPass() : { text: '', finishReason: streamFinishReason, safetyBlocked: streamSafetyBlocked };
+            // Re-run cleanly through guarded multi-round pass when tools are invoked or stream ended empty
+            let passRes = {
+              text: '',
+              finishReason: streamFinishReason,
+              safetyBlocked: streamSafetyBlocked,
+            };
+            if (sawToolCall) {
+              passRes = await runGeminiPass();
+            } else if (!streamSafetyBlocked && requestDeadlineAt - Date.now() >= 2500) {
+              retryCount += 1;
+              passRes = await runGeminiPass({
+                maxOutputTokens: CHATBOT_BUILD_CONFIG.GEMINI_RETRY_MAX_OUTPUT_TOKENS,
+                lowThinkingMode: true,
+              });
+            }
+
             if (passRes.safetyBlocked) {
               isError = true;
               isUnanswered = true;
@@ -1910,7 +2030,7 @@ export async function POST(request: Request) {
           const guard = validateUnifiedReply(finalReply);
           if (!guard.passed) {
             guardCategory = guard.errorCategory || 'response_guard_blocked';
-            if (flushedLen === 0 && requestDeadlineAt - Date.now() >= 2000) {
+            if (requestDeadlineAt - Date.now() >= 2000) {
               retryCount += 1;
               const retryPass = await runGeminiPass({
                 correctiveHint: guard.correctiveHint || guard.reason,
@@ -1925,7 +2045,7 @@ export async function POST(request: Request) {
                 finalReply =
                   replyLang === 'bn' ? config.fallbackMessageBn : config.fallbackMessageEn;
               }
-            } else if (flushedLen === 0) {
+            } else {
               isUnanswered = true;
               errorCode = `response_guard_${guardCategory}`;
               await executeToolIdempotently('get_business_contact', {});
@@ -1951,7 +2071,6 @@ export async function POST(request: Request) {
                 : '';
 
           if (
-            flushedLen === 0 &&
             classified.shouldFailover &&
             alternateModel &&
             requestDeadlineAt - Date.now() >= 2000
@@ -1988,7 +2107,6 @@ export async function POST(request: Request) {
 
           if (
             !recoveredByFailover &&
-            flushedLen === 0 &&
             (classified.code === 'gemini_transient_error' || classified.code === 'gemini_timeout') &&
             requestDeadlineAt - Date.now() >= 3500
           ) {
@@ -2020,7 +2138,7 @@ export async function POST(request: Request) {
             }
           }
 
-          if (!recoveredByFailover && flushedLen === 0) {
+          if (!recoveredByFailover) {
             activePath = 'fallback';
             activeModelUsed = 'live-fallback-engine';
             const safeFallback = await runValidatedFallback(classified.code, true);
@@ -2036,11 +2154,13 @@ export async function POST(request: Request) {
           if (finalReply) {
             flushDelta(finalReply);
           }
-        } else if (
-          finalReply.startsWith(accumulated.slice(0, flushedLen)) &&
-          flushedLen < finalReply.length
-        ) {
-          flushDelta(finalReply.slice(flushedLen));
+        } else if (finalReply.startsWith(accumulated.slice(0, flushedLen))) {
+          if (flushedLen < finalReply.length) {
+            flushDelta(finalReply.slice(flushedLen));
+          }
+        } else if (finalReply) {
+          // Stream recovered via tool-call pass, failover, guard retry, or fallback after partial prefix was flushed
+          flushReplace(finalReply);
         }
 
         isUnanswered =
@@ -2083,7 +2203,7 @@ export async function POST(request: Request) {
             promptTokens: totalPromptTokens,
             outputTokens: totalOutputTokens,
             capUsd: dailyCostCapUsd,
-          }),
+          }).catch(() => null),
           createServerChatLog({
             preassignedLogId,
             sessionId,
@@ -2113,8 +2233,8 @@ export async function POST(request: Request) {
             toolMs,
             ragSources: ragResult.sources.map((s) => `${s.sourceType}:${s.id}`).slice(0, 8),
             confidence: intentClass.confidence,
-          }),
-          saveSessionAndDraft({ session: sessionToSave, draft: activeDraft }),
+          }).catch(() => preassignedLogId),
+          saveSessionAndDraft({ session: sessionToSave, draft: activeDraft }).catch(() => null),
           recordConversationTurnInBrain({
             sessionId,
             prevMemory: brainMemory,
@@ -2127,7 +2247,7 @@ export async function POST(request: Request) {
             extractedArea: extractedSlots.area,
             extractedName: extractedSlots.customerName,
             extractedPayment: extractedSlots.paymentMethod,
-          }),
+          }).catch(() => null),
           shouldCaptureForLearningBrain({
             userMessage: lastUserMessage,
             intent: runtimeCtx.detectedIntent,
@@ -2149,17 +2269,17 @@ export async function POST(request: Request) {
                 facts,
                 config,
                 ai,
-              })
+              }).catch(() => null)
             : Promise.resolve(null),
         ]);
 
         let logId = preassignedLogId;
         if (isTestMode) {
           const [, savedLogId] = await persistTasks;
-          logId = savedLogId;
+          logId = savedLogId || preassignedLogId;
         } else {
           await scheduleAfterResponse(async () => {
-            await persistTasks;
+            await persistTasks.catch(() => {});
           });
         }
 
@@ -2260,15 +2380,25 @@ export async function POST(request: Request) {
           ? 'দুঃখিত, নিরাপত্তার কারণে এই অনুরোধটির উত্তর দেওয়া যাচ্ছে না। Desi Ghee সম্পর্কে জানতে অনুগ্রহ করে সরাসরি ফোন বা WhatsApp-এ যোগাযোগ করুন।'
           : 'Sorry, I cannot answer that request due to safety policies. Please contact our support team via Phone or WhatsApp for Desi Ghee help.';
     } else if (!passResult.text) {
-      isError = true;
-      isUnanswered = true;
-      errorCode =
-        passResult.finishReason === 'MAX_TOKENS' ? 'max_tokens_exhausted' : 'empty_reply';
-      await executeToolIdempotently('get_business_contact', {});
-      finalReply =
-        replyLang === 'bn'
-          ? 'দুঃখিত, এই মুহূর্তে পুরো উত্তরটি তৈরি করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন অথবা নিচের ফোন বা WhatsApp-এ যোগাযোগ করুন।'
-          : 'Sorry, I could not finish generating that reply right now. Please try again or reach our team via Phone or WhatsApp below.';
+      if (passResult.finishReason === 'MAX_TOKENS') {
+        isError = true;
+        isUnanswered = true;
+        errorCode = 'max_tokens_exhausted';
+        await executeToolIdempotently('get_business_contact', {});
+        finalReply =
+          replyLang === 'bn'
+            ? 'দুঃখিত, এই মুহূর্তে পুরো উত্তরটি তৈরি করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন অথবা নিচের ফোন বা WhatsApp-এ যোগাযোগ করুন।'
+            : 'Sorry, I could not finish generating that reply right now. Please try again or reach our team via Phone or WhatsApp below.';
+      } else {
+        activePath = 'fallback';
+        activeModelUsed = 'live-fallback-engine';
+        const safeFallback = await runValidatedFallback('empty_reply_fallback', false);
+        isError = safeFallback.isError;
+        isUnanswered = safeFallback.isUnanswered;
+        finalReply = safeFallback.replyText;
+        errorCode = safeFallback.errorCode || 'empty_reply_fallback';
+        guardCategory = safeFallback.guardCategory || '';
+      }
     } else {
       finalReply = passResult.text;
 
@@ -2375,7 +2505,7 @@ export async function POST(request: Request) {
       promptTokens: totalPromptTokens,
       outputTokens: totalOutputTokens,
       capUsd: dailyCostCapUsd,
-    }),
+    }).catch(() => null),
     createServerChatLog({
       preassignedLogId,
       sessionId,
@@ -2405,8 +2535,8 @@ export async function POST(request: Request) {
       toolMs,
       ragSources: ragResult.sources.map((s) => `${s.sourceType}:${s.id}`).slice(0, 8),
       confidence: intentClass.confidence,
-    }),
-    saveSessionAndDraft({ session: sessionToSave, draft: activeDraft }),
+    }).catch(() => preassignedLogId),
+    saveSessionAndDraft({ session: sessionToSave, draft: activeDraft }).catch(() => null),
     recordConversationTurnInBrain({
       sessionId,
       prevMemory: brainMemory,
@@ -2419,7 +2549,7 @@ export async function POST(request: Request) {
       extractedArea: extractedSlots.area,
       extractedName: extractedSlots.customerName,
       extractedPayment: extractedSlots.paymentMethod,
-    }),
+    }).catch(() => null),
     shouldCaptureForLearningBrain({
       userMessage: lastUserMessage,
       intent: runtimeCtx.detectedIntent,
@@ -2441,17 +2571,17 @@ export async function POST(request: Request) {
           facts,
           config,
           ai,
-        })
+        }).catch(() => null)
       : Promise.resolve(null),
   ]);
 
   let logId = preassignedLogId;
   if (isTestMode) {
     const [, savedLogId] = await persistTasks;
-    logId = savedLogId;
+    logId = savedLogId || preassignedLogId;
   } else {
     await scheduleAfterResponse(async () => {
-      await persistTasks;
+      await persistTasks.catch(() => {});
     });
   }
 
