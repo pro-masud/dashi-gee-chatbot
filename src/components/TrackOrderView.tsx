@@ -1,6 +1,6 @@
 'use client';
 
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
@@ -149,7 +149,10 @@ export function TrackOrderView({
   const [gatewayError, setGatewayError] = useState('');
 
   const bn = lang === 'bn';
+  const bnRef = useRef(bn);
+  bnRef.current = bn;
 
+  // Runs once on mount: a language toggle must not re-run the token lookup or reset the verified phone.
   useEffect(() => {
     if (typeof window !== 'undefined') {
       const sp = new URLSearchParams(window.location.search);
@@ -178,13 +181,13 @@ export function TrackOrderView({
               setErrorMsg('');
             } else {
               setErrorMsg(
-                bn
+                bnRef.current
                   ? 'এই ট্র্যাকিং লিংকটি সঠিক নয় অথবা মেয়াদ শেষ হয়েছে। অনুগ্রহ করে অর্ডার নম্বর ও ফোন দিয়ে খুঁজুন।'
                   : 'This tracking link is invalid or expired. Please try searching with your Order ID and mobile number.'
               );
             }
           })
-          .catch((err) => setErrorMsg(trackingErrorMessage(err, bn)))
+          .catch((err) => setErrorMsg(trackingErrorMessage(err, bnRef.current)))
           .finally(() => setLoading(false));
       }
     }
@@ -202,7 +205,7 @@ export function TrackOrderView({
     return () => {
       active = false;
     };
-  }, [bn]);
+  }, []);
 
   const handlePayOrderOnline = async (gateway: 'sslcommerz' | 'bkash') => {
     if (!result || !verifiedPhone || gatewayBusy) return;

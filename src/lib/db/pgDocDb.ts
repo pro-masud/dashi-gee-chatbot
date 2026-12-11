@@ -99,11 +99,14 @@ export interface PgQueryable {
 
 export interface PgDocExecutor extends PgQueryable {
   readonly supportsBatchSql?: boolean;
+  /** True for a real PostgreSQL executor: transactions serialise per document via advisory locks. */
+  readonly supportsAdvisoryLocks?: boolean;
   transaction<T>(fn: (client: PgQueryable) => Promise<T>): Promise<T>;
 }
 
 const defaultExecutor: PgDocExecutor = {
   supportsBatchSql: true,
+  supportsAdvisoryLocks: true,
   async query<T extends QueryResultRow = QueryResultRow>(
     text: string,
     params: unknown[] = []
@@ -444,17 +447,53 @@ async function deleteSingleDoc(
   ]);
 }
 
+/** Top-level string equality that SQL can safely pre-filter on (JS still re-applies the exact filter). */
+interface SqlPrefilter {
+  field: string;
+  value: string;
+}
+
+/**
+ * Derives conservative SQL pre-filters from `==` query filters. It only ever narrows to a SUPERSET
+ * of what the in-memory filter accepts (text equality of `data->>field`), so results stay identical
+ * while far fewer rows are loaded and parsed. Time-like fields are skipped because they are stored
+ * as structured values and compared specially in memory.
+ */
+function sqlPrefiltersFor(filters: QueryFilter[]): SqlPrefilter[] {
+  const out: SqlPrefilter[] = [];
+  for (const f of filters) {
+    if (f.op !== '==' || typeof f.val !== 'string') continue;
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(f.field)) continue;
+    if (/(At|Date|Time|Timestamp)$/.test(f.field)) continue;
+    out.push({ field: f.field, value: f.val });
+  }
+  return out;
+}
+
 async function readCollectionDocs(
   client: PgQueryable,
-  collection: string
+  collection: string,
+  prefilters: SqlPrefilter[] = []
 ): Promise<StoredDocRow[]> {
   if (collection === 'orders') {
+    const params: unknown[] = [];
+    const where = prefilters
+      .map((f) => {
+        params.push(f.field, f.value);
+        return `data->>$${params.length - 1}::text = $${params.length}::text`;
+      })
+      .join(' AND ');
     const res = await client.query<{
       order_number: string;
       data: Record<string, unknown>;
       created_at: Date;
       updated_at: Date;
-    }>('SELECT order_number, data, created_at, updated_at FROM orders ORDER BY created_at DESC');
+    }>(
+      `SELECT order_number, data, created_at, updated_at FROM orders${
+        where ? ` WHERE ${where}` : ''
+      } ORDER BY created_at DESC`,
+      params
+    );
     return res.rows.map((row) => ({
       id: row.order_number,
       data: (row.data && typeof row.data === 'object' ? row.data : {}) as Record<string, unknown>,
@@ -468,8 +507,10 @@ async function readCollectionDocs(
     created_at: Date;
     updated_at: Date;
   }>(
-    'SELECT doc_id, data, created_at, updated_at FROM app_documents WHERE collection = $1 ORDER BY updated_at DESC',
-    [collection]
+    `SELECT doc_id, data, created_at, updated_at FROM app_documents WHERE collection = $1${prefilters
+      .map((_, i) => ` AND data->>$${i * 2 + 2}::text = $${i * 2 + 3}::text`)
+      .join('')} ORDER BY updated_at DESC`,
+    [collection, ...prefilters.flatMap((f) => [f.field, f.value])]
   );
   return res.rows.map((row) => ({
     id: row.doc_id,
@@ -684,6 +725,18 @@ export class PgQuery {
   count(): { get: () => Promise<{ data: () => { count: number } }> } {
     return {
       get: async () => {
+        // Unfiltered count: let PostgreSQL count rows instead of loading and parsing every document.
+        if (this.filters.length === 0 && !this.startAfterSnap && this.executor.supportsBatchSql) {
+          const res =
+            this.collectionName === 'orders'
+              ? await this.executor.query<{ n: string }>('SELECT count(*)::text AS n FROM orders')
+              : await this.executor.query<{ n: string }>(
+                  'SELECT count(*)::text AS n FROM app_documents WHERE collection = $1',
+                  [this.collectionName]
+                );
+          const n = Number(res.rows[0]?.n ?? 0);
+          return { data: () => ({ count: Number.isFinite(n) ? n : 0 }) };
+        }
         const snap = await this.executeWithClient(this.executor, true);
         const total = snap.size;
         return {
@@ -701,7 +754,11 @@ export class PgQuery {
     client: PgQueryable,
     ignoreLimit = false
   ): Promise<PgQuerySnapshot> {
-    const rows = await readCollectionDocs(client, this.collectionName);
+    const rows = await readCollectionDocs(
+      client,
+      this.collectionName,
+      sqlPrefiltersFor(this.filters)
+    );
     let matched = rows.filter((row) =>
       this.filters.every((f) => matchesFilter(row.data, f.field, f.op, f.val))
     );
@@ -771,6 +828,22 @@ type PendingOp =
 
 function docMapKey(collection: string, docId: string): string {
   return `${collection}\0${docId}`;
+}
+
+/**
+ * Serialises concurrent transactions that touch the same documents (Firestore-style semantics on
+ * top of READ COMMITTED). Transaction-scoped advisory locks are taken in sorted key order, held
+ * until COMMIT/ROLLBACK, and also cover rows that do not exist yet — so a read-modify-write of
+ * stock, coupon counters or idempotency keys can never interleave with another order.
+ */
+async function lockDocs(
+  client: PgQueryable,
+  targets: Array<{ collection: string; id: string }>
+): Promise<void> {
+  const keys = Array.from(new Set(targets.map((t) => `${t.collection}/${t.id}`))).sort();
+  for (const key of keys) {
+    await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [key]);
+  }
 }
 
 async function readManyDocs(
@@ -1140,18 +1213,23 @@ export class PgWriteBatch {
 export class PgTransaction {
   private readonly client: PgQueryable;
   private readonly supportsBatchSql: boolean;
+  private readonly advisoryLocks: boolean;
   readonly readCache = new Map<string, StoredDocRow | null>();
   readonly ops: PendingOp[] = [];
 
-  constructor(client: PgQueryable, supportsBatchSql = false) {
+  constructor(client: PgQueryable, supportsBatchSql = false, advisoryLocks = false) {
     this.client = client;
     this.supportsBatchSql = supportsBatchSql;
+    this.advisoryLocks = advisoryLocks;
   }
 
   get(target: PgDocRef): Promise<PgDocSnapshot>;
   get(target: PgQuery): Promise<PgQuerySnapshot>;
   async get(target: PgDocRef | PgQuery): Promise<PgDocSnapshot | PgQuerySnapshot> {
     if (target instanceof PgDocRef) {
+      if (this.advisoryLocks) {
+        await lockDocs(this.client, [{ collection: target.collectionName, id: target.id }]);
+      }
       const row = await readSingleDoc(this.client, target.collectionName, target.id);
       this.readCache.set(docMapKey(target.collectionName, target.id), row);
       return new PgDocSnapshot(target, row);
@@ -1161,6 +1239,12 @@ export class PgTransaction {
 
   async getAll(...refs: PgDocRef[]): Promise<PgDocSnapshot[]> {
     if (refs.length === 0) return [];
+    if (this.advisoryLocks) {
+      await lockDocs(
+        this.client,
+        refs.map((r) => ({ collection: r.collectionName, id: r.id }))
+      );
+    }
     const fetched = await readManyDocs(
       this.client,
       refs.map((r) => ({ collection: r.collectionName, id: r.id })),
@@ -1234,10 +1318,18 @@ export class PgDocDb {
 
   async runTransaction<T>(fn: (tx: PgTransaction) => Promise<T>): Promise<T> {
     const supportsBatchSql = Boolean(this.executor.supportsBatchSql);
+    const advisoryLocks = Boolean(this.executor.supportsAdvisoryLocks);
     return this.executor.transaction(async (client) => {
-      const tx = new PgTransaction(client, supportsBatchSql);
+      const tx = new PgTransaction(client, supportsBatchSql, advisoryLocks);
       const result = await fn(tx);
       if (tx.ops.length > 0) {
+        if (advisoryLocks) {
+          // Lock every written doc (including ones never read) before folding writes.
+          await lockDocs(
+            client,
+            tx.ops.map((op) => ({ collection: op.ref.collectionName, id: op.ref.id }))
+          );
+        }
         await flushPendingOps(client, tx.ops, supportsBatchSql, tx.readCache);
       }
       return result;

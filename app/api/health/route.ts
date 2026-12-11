@@ -2,11 +2,10 @@ import { NextResponse } from 'next/server';
 import { buildRuntimeHealthReport } from '../../../src/lib/chatbot/runtimeHealth';
 import {
   checkAndIncrementFirestoreRateLimit,
-  verifyServerAdminToken,
 } from '../../../src/lib/chatbot/firestoreRest';
 import { hashIdentifier } from '../../../src/lib/chatbot/rateLimit';
 import { checkAdminSdkReadiness } from '../../../src/lib/firebaseAdmin';
-import { isAdminAuthUnavailableReason } from '../../../src/lib/server/adminApi';
+import { isAdminAuthUnavailableReason, verifyAdminWithAccess } from '../../../src/lib/server/adminApi';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,7 +22,7 @@ export async function GET(request: Request) {
   const authHeader = request.headers.get('authorization');
 
   const adminCheck = authHeader
-    ? await verifyServerAdminToken(authHeader)
+    ? await verifyAdminWithAccess(authHeader, { ownerOnly: true })
     : { ok: false, email: '', uid: '' };
 
   if (authHeader && !adminCheck.ok && isAdminAuthUnavailableReason(adminCheck.reason)) {

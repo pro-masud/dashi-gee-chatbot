@@ -5,7 +5,6 @@ import {
   postAdminAgentReply,
   setAdminSessionAiPause,
   updateAdminSupportTicket,
-  verifyServerAdminToken,
 } from '../../../../src/lib/chatbot/firestoreRest';
 import { buildRuntimeHealthReport } from '../../../../src/lib/chatbot/runtimeHealth';
 import { getTodayBstDateKey } from '../../../../src/lib/chatbot/security';
@@ -13,13 +12,13 @@ import {
   readJsonObjectBody,
   verifySameOriginIfPresent,
 } from '../../../../src/lib/server/requestSecurity';
-import { isAdminAuthUnavailableReason } from '../../../../src/lib/server/adminApi';
+import { isAdminAuthUnavailableReason, verifyAdminWithAccess } from '../../../../src/lib/server/adminApi';
 import type { SupportPriority, SupportTicketStatus } from '../../../../src/lib/chatbot/types';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
-  const adminCheck = await verifyServerAdminToken(request.headers.get('authorization'));
+  const adminCheck = await verifyAdminWithAccess(request.headers.get('authorization'), { ownerOnly: true });
   if (!adminCheck.ok) {
     const status = isAdminAuthUnavailableReason(adminCheck.reason) ? 503 : 401;
     return Response.json(
@@ -56,7 +55,7 @@ async function handleInboxAction(request: Request) {
     );
   }
   const authHeader = request.headers.get('authorization');
-  const adminCheck = await verifyServerAdminToken(authHeader);
+  const adminCheck = await verifyAdminWithAccess(authHeader, { ownerOnly: true });
   if (!adminCheck.ok) {
     const status = isAdminAuthUnavailableReason(adminCheck.reason) ? 503 : 401;
     return NextResponse.json(

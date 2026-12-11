@@ -3,7 +3,6 @@ import {
   checkAndIncrementFirestoreRateLimit,
   createServerSupportEvidence,
   fetchAdminSupportEvidence,
-  verifyServerAdminToken,
 } from '../../../../src/lib/chatbot/firestoreRest';
 import { extractClientIp, hashIdentifier } from '../../../../src/lib/chatbot/rateLimit';
 import {
@@ -11,7 +10,7 @@ import {
   isHighEntropySessionId,
 } from '../../../../src/lib/chatbot/sessionAuth';
 import { validateEvidenceUpload } from '../../../../src/lib/chatbot/supportEngine';
-import { isAdminAuthUnavailableReason } from '../../../../src/lib/server/adminApi';
+import { isAdminAuthUnavailableReason, verifyAdminWithAccess } from '../../../../src/lib/server/adminApi';
 import { verifySameOriginAndCsrf } from '../../../../src/lib/server/requestSecurity';
 
 export const dynamic = 'force-dynamic';
@@ -20,7 +19,7 @@ const MAX_EVIDENCE_BODY_BYTES = 750 * 1024;
 const NO_STORE = { 'Cache-Control': 'no-store' } as const;
 
 export async function GET(request: Request) {
-  const adminCheck = await verifyServerAdminToken(request.headers.get('authorization'));
+  const adminCheck = await verifyAdminWithAccess(request.headers.get('authorization'), { permission: 'orders.view' });
   if (!adminCheck.ok) {
     if (isAdminAuthUnavailableReason(adminCheck.reason)) {
       return NextResponse.json(

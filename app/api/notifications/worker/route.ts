@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server';
-import { verifyServerAdminToken } from '../../../../src/lib/chatbot/firestoreRest';
 import { AdminSdkUnavailableError } from '../../../../src/lib/firebaseAdmin';
-import { isAdminAuthUnavailableReason } from '../../../../src/lib/server/adminApi';
+import { isAdminAuthUnavailableReason, verifyAdminWithAccess } from '../../../../src/lib/server/adminApi';
 import {
   buildAndPublishDailySummaryEvent,
   processNotificationQueue,
@@ -42,7 +41,7 @@ async function authorizeWorkerOrAdmin(request: Request): Promise<{ ok: boolean; 
   }
 
   if (authHeader.startsWith('Bearer ')) {
-    const admin = await verifyServerAdminToken(authHeader);
+    const admin = await verifyAdminWithAccess(authHeader, { ownerOnly: true });
     if (admin.ok) {
       return { ok: true, actor: admin.email };
     }

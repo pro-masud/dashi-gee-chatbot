@@ -1,10 +1,9 @@
 import { createHash } from 'crypto';
 import mammoth from 'mammoth';
 import { extractText } from 'unpdf';
-import { verifyServerAdminToken } from '../../../../src/lib/chatbot/firestoreRest';
 import { buildOverlappingChunks } from '../../../../src/lib/chatbot/hybridRag';
 import { sanitizeUserText } from '../../../../src/lib/chatbot/security';
-import { isAdminAuthUnavailableReason } from '../../../../src/lib/server/adminApi';
+import { isAdminAuthUnavailableReason, verifyAdminWithAccess } from '../../../../src/lib/server/adminApi';
 import { verifySameOriginAndCsrf } from '../../../../src/lib/server/requestSecurity';
 
 const NO_STORE = { 'Cache-Control': 'no-store' } as const;
@@ -115,7 +114,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const adminCheck = await verifyServerAdminToken(request.headers.get('authorization'));
+  const adminCheck = await verifyAdminWithAccess(request.headers.get('authorization'), { ownerOnly: true });
   if (!adminCheck.ok) {
     if (isAdminAuthUnavailableReason(adminCheck.reason)) {
       return Response.json(

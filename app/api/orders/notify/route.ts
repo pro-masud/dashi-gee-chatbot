@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server';
 import {
   checkAndIncrementFirestoreRateLimit,
-  verifyServerAdminToken,
 } from '../../../../src/lib/chatbot/firestoreRest';
 import { extractClientIp, hashIdentifier } from '../../../../src/lib/chatbot/rateLimit';
 import { dispatchOrderNotificationsServerSide } from '../../../../src/lib/integrations/orderNotify';
@@ -10,7 +9,7 @@ import {
   timingSafeSecretHashEqual,
   verifySameOriginIfPresent,
 } from '../../../../src/lib/server/requestSecurity';
-import { isAdminAuthUnavailableReason } from '../../../../src/lib/server/adminApi';
+import { isAdminAuthUnavailableReason, verifyAdminWithAccess } from '../../../../src/lib/server/adminApi';
 
 export const dynamic = 'force-dynamic';
 
@@ -41,7 +40,7 @@ export async function POST(request: Request) {
   // Caller must be either a verified Admin (Bearer Firebase ID token) or a server-internal caller.
   const isInternal = isAuthorizedInternalNotifyCaller(request);
   if (!isInternal) {
-    const adminCheck = await verifyServerAdminToken(request.headers.get('authorization'));
+    const adminCheck = await verifyAdminWithAccess(request.headers.get('authorization'), { permission: 'orders.update' });
     if (!adminCheck.ok) {
       if (isAdminAuthUnavailableReason(adminCheck.reason)) {
         return NextResponse.json(

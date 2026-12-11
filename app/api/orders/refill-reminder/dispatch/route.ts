@@ -3,9 +3,8 @@ import { NextResponse } from 'next/server';
 import {
   dispatchDueRefillReminders,
   fetchAdminRefillReminders,
-  verifyServerAdminToken,
 } from '../../../../../src/lib/chatbot/firestoreRest';
-import { isAdminAuthUnavailableReason } from '../../../../../src/lib/server/adminApi';
+import { isAdminAuthUnavailableReason, verifyAdminWithAccess } from '../../../../../src/lib/server/adminApi';
 import {
   readJsonObjectBody,
   verifySameOriginAndCsrf,
@@ -33,7 +32,7 @@ async function authorizeDispatchCaller(request: Request): Promise<{
     return { ok: true, actor: 'cron' };
   }
   const authHeader = request.headers.get('authorization');
-  const admin = await verifyServerAdminToken(authHeader);
+  const admin = await verifyAdminWithAccess(authHeader, { ownerOnly: true });
   if (!admin.ok) {
     return {
       ok: false,

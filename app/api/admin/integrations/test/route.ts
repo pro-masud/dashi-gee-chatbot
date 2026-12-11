@@ -1,12 +1,11 @@
 import { NextResponse } from 'next/server';
-import { isAdminAuthUnavailableReason } from '../../../../../src/lib/server/adminApi';
+import { isAdminAuthUnavailableReason, verifyAdminWithAccess } from '../../../../../src/lib/server/adminApi';
 import {
   readJsonObjectBody,
   verifySameOriginIfPresent,
 } from '../../../../../src/lib/server/requestSecurity';
 import {
   fetchServerStoreSettingsWithMeta,
-  verifyServerAdminToken,
 } from '../../../../../src/lib/chatbot/firestoreRest';
 import { checkAdminSdkReadiness } from '../../../../../src/lib/firebaseAdmin';
 import {
@@ -130,7 +129,7 @@ export async function POST(request: Request) {
       { status: 401, headers: { 'Cache-Control': 'no-store' } }
     );
   }
-  const admin = await verifyServerAdminToken(authHeader);
+  const admin = await verifyAdminWithAccess(authHeader, { ownerOnly: true });
   if (!admin.ok) {
     if (isAdminAuthUnavailableReason(admin.reason)) {
       return NextResponse.json(

@@ -52,6 +52,11 @@ function getSessionSigningSecret(): string {
   if (envSecret.length >= 16) return envSecret;
   if (!globalForAuth.__deshiGeeSessionFallbackSecret) {
     globalForAuth.__deshiGeeSessionFallbackSecret = crypto.randomBytes(32).toString('hex');
+    if (process.env.NODE_ENV === 'production') {
+      console.warn(
+        '[auth] SESSION_SECRET is not set (min 16 chars): admin sessions use a temporary per-process secret and will be invalidated on restart or across instances.'
+      );
+    }
   }
   return globalForAuth.__deshiGeeSessionFallbackSecret;
 }

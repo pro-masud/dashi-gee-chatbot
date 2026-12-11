@@ -172,7 +172,12 @@ test('PgDocDb executes parameterized reads, filters, sorting, and atomic transac
         fields: [],
       };
     }
-    if (sql.startsWith('SELECT order_number, data, created_at, updated_at FROM orders ORDER BY')) {
+    // SQL pre-filters (data->>field = value) only narrow to a superset; the mock returns all rows and
+    // PgDocDb re-applies the exact in-memory filter.
+    if (
+      sql.startsWith('SELECT order_number, data, created_at, updated_at FROM orders ORDER BY') ||
+      sql.startsWith('SELECT order_number, data, created_at, updated_at FROM orders WHERE data->>')
+    ) {
       const rows = Array.from(orders.entries()).map(([order_number, r]) => ({ order_number, ...r }));
       return { rows: rows as unknown as T[], rowCount: rows.length, command: 'SELECT', oid: 0, fields: [] };
     }
@@ -193,7 +198,10 @@ test('PgDocDb executes parameterized reads, filters, sorting, and atomic transac
         fields: [],
       };
     }
-    if (sql.startsWith('SELECT doc_id, data, created_at, updated_at FROM app_documents WHERE collection = $1 ORDER BY')) {
+    if (
+      sql.startsWith('SELECT doc_id, data, created_at, updated_at FROM app_documents WHERE collection = $1 ORDER BY') ||
+      sql.startsWith('SELECT doc_id, data, created_at, updated_at FROM app_documents WHERE collection = $1 AND data->>')
+    ) {
       const prefix = `${params[0]}/`;
       const rows = Array.from(appDocs.entries())
         .filter(([k]) => k.startsWith(prefix))

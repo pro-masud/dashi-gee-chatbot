@@ -1,14 +1,13 @@
 import {
   fetchPhase5AttributionAnalyticsSnapshot,
-  verifyServerAdminToken,
 } from '../../../../src/lib/chatbot/firestoreRest';
-import { isAdminAuthUnavailableReason } from '../../../../src/lib/server/adminApi';
+import { isAdminAuthUnavailableReason, verifyAdminWithAccess } from '../../../../src/lib/server/adminApi';
 
 const NO_STORE = { 'Cache-Control': 'no-store' } as const;
 
 export async function GET(request: Request) {
   const authHeader = request.headers.get('authorization');
-  const adminCheck = await verifyServerAdminToken(authHeader);
+  const adminCheck = await verifyAdminWithAccess(authHeader, { permission: 'finance.view' });
   if (!adminCheck.ok) {
     if (isAdminAuthUnavailableReason(adminCheck.reason)) {
       return Response.json(

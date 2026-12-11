@@ -217,6 +217,13 @@ export function BagCheckoutDrawer({
     return () => window.clearTimeout(timer);
   }, [open, step, cart, phone, customerName, district]);
 
+  // Keep the latest onClose in a ref so a new inline callback from the parent does not re-run the effects below.
+  const drawerRef = useRef<HTMLElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
   useEffect(() => {
     if (!open) return;
     let active = true;
@@ -230,15 +237,43 @@ export function BagCheckoutDrawer({
         });
       })
       .catch(() => {});
+    // Focus management for the modal drawer: move focus in, keep Tab inside, restore focus on close.
+    const previouslyFocused =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    drawerRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        onCloseRef.current();
+        return;
+      }
+      if (e.key !== 'Tab' || !drawerRef.current) return;
+      const focusable = Array.from(
+        drawerRef.current.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )
+      ).filter((el) => el.offsetParent !== null);
+      if (focusable.length === 0) {
+        e.preventDefault();
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const current = document.activeElement;
+      if (e.shiftKey && (current === first || current === drawerRef.current)) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && current === last) {
+        e.preventDefault();
+        first.focus();
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => {
       active = false;
       window.removeEventListener('keydown', onKey);
+      previouslyFocused?.focus?.();
     };
-  }, [open, onClose]);
+  }, [open]);
 
   const handleStartOnlinePayment = async (
     gateway: 'sslcommerz' | 'bkash',
@@ -671,11 +706,13 @@ export function BagCheckoutDrawer({
       />
 
       <aside
+        ref={drawerRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label={bn ? 'শপিং ব্যাগ ও চেকআউট' : 'Shopping bag and checkout'}
         hidden={!open}
-        className="drawer-panel fixed inset-y-0 right-0 z-50 flex h-dvh max-h-dvh w-full max-w-md flex-col overscroll-contain border-l border-[rgb(var(--c-tint)/0.14)] bg-[var(--c-bg)] text-[var(--c-ink)] shadow-2xl"
+        className="drawer-panel focus:outline-none fixed inset-y-0 right-0 z-50 flex h-dvh max-h-dvh w-full max-w-md flex-col overscroll-contain border-l border-[rgb(var(--c-tint)/0.14)] bg-[var(--c-bg)] text-[var(--c-ink)] shadow-2xl"
       >
         {/* Header */}
         <div className="flex items-center justify-between border-b border-[rgb(var(--c-tint)/0.10)] px-5 py-4 bg-[var(--c-band)]/60">

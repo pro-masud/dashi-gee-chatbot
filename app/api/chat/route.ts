@@ -19,7 +19,6 @@ import {
   fetchServerStoreSettings,
   getPersistentDailyCostStatus,
   recordPersistentDailyCost,
-  verifyServerAdminToken,
 } from '../../../src/lib/chatbot/firestoreRest';
 import { runHybridKnowledgeSearch } from '../../../src/lib/chatbot/hybridRag';
 import {
@@ -37,7 +36,7 @@ import {
   isHighEntropySessionId,
 } from '../../../src/lib/chatbot/sessionAuth';
 import { scheduleAfterResponse } from '../../../src/lib/server/afterResponse';
-import { isAdminAuthUnavailableReason } from '../../../src/lib/server/adminApi';
+import { isAdminAuthUnavailableReason, verifyAdminWithAccess } from '../../../src/lib/server/adminApi';
 import { verifySameOriginAndCsrf } from '../../../src/lib/server/requestSecurity';
 import { buildStructuredChatTurnContract } from '../../../src/lib/chatbot/responseContract';
 import { validateChatbotResponse } from '../../../src/lib/chatbot/responseValidator';
@@ -471,7 +470,7 @@ async function handleChatPost(request: Request) {
   let adminToken = '';
   let isTestPlayground = false;
   if (mode === 'draft') {
-    const adminCheck = await verifyServerAdminToken(authHeader);
+    const adminCheck = await verifyAdminWithAccess(authHeader, { ownerOnly: true });
     if (!adminCheck.ok) {
       const status = isAdminAuthUnavailableReason(adminCheck.reason) ? 503 : 401;
       return Response.json(

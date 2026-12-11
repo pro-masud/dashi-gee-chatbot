@@ -57,6 +57,18 @@ export async function POST(request: Request) {
   }
 
   const { name, email, password, setupKey } = parsed.body;
+  // In production the first-owner bootstrap must be protected by ADMIN_SETUP_KEY; otherwise the
+  // first visitor to a fresh deployment could claim the owner account.
+  if (process.env.NODE_ENV === 'production' && !isAdminSetupKeyRequired()) {
+    return NextResponse.json(
+      {
+        ok: false,
+        code: 'setup_key_not_configured',
+        error: 'Set ADMIN_SETUP_KEY in Settings -> Secrets before creating the first owner account.',
+      },
+      { status: 403, headers: NO_STORE }
+    );
+  }
   if (isAdminSetupKeyRequired() && !verifyAdminSetupKey(String(setupKey || ''))) {
     return NextResponse.json(
       {

@@ -269,6 +269,10 @@ export function ChatPanel({
 
   const bn = lang === 'bn';
 
+  // Last server-side language lock we applied. Polls must not re-apply an unchanged lock, otherwise
+  // they would silently revert the visitor's own language toggle every few seconds.
+  const appliedLockedLangRef = useRef<'bn' | 'en' | ''>('');
+
   const applySessionSnapshot = (data: {
     session?: {
       lockedLang?: 'bn' | 'en' | '';
@@ -279,8 +283,13 @@ export function ChatPanel({
     } | null;
     orderDraft?: OrderDraftDoc | null;
   }) => {
-    if (data.session?.lockedLang === 'bn' || data.session?.lockedLang === 'en') {
-      setLang(data.session.lockedLang);
+    const serverLock = data.session?.lockedLang;
+    if (
+      (serverLock === 'bn' || serverLock === 'en') &&
+      serverLock !== appliedLockedLangRef.current
+    ) {
+      appliedLockedLangRef.current = serverLock;
+      setLang(serverLock);
     }
     setAiPaused(Boolean(data.session?.aiPaused));
     setActiveTicketId(data.session?.activeTicketId || '');
@@ -1221,6 +1230,7 @@ export function ChatPanel({
                 metaTtsToken = event.ttsToken || undefined;
                 metaIsError = Boolean(event.isError);
                 if (event.lockedLang === 'bn' || event.lockedLang === 'en') {
+                  appliedLockedLangRef.current = event.lockedLang;
                   setLang(event.lockedLang);
                 }
               }
@@ -1861,7 +1871,8 @@ export function ChatPanel({
   };
 
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
+    // Ignore Enter that confirms an IME / phonetic-keyboard composition (common for Bangla input).
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
       sendMessage(input);
     }

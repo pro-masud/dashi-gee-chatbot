@@ -24,17 +24,18 @@ export function isDatabaseConfigured(): boolean {
   return /^postgres(?:ql)?:\/\//i.test(url);
 }
 
-export function shouldEnablePgSsl(connectionString: string): boolean | { rejectUnauthorized: false } {
+export function shouldEnablePgSsl(
+  connectionString: string
+): boolean | { rejectUnauthorized: boolean } {
   const lower = connectionString.toLowerCase();
   if (lower.includes('sslmode=disable') || lower.includes('ssl=false')) {
     return false;
   }
-  if (
-    lower.includes('sslmode=require') ||
-    lower.includes('sslmode=verify-full') ||
-    lower.includes('sslmode=verify-ca') ||
-    lower.includes('ssl=true')
-  ) {
+  // Explicit certificate verification requested: honour it instead of silently skipping the check.
+  if (lower.includes('sslmode=verify-full') || lower.includes('sslmode=verify-ca')) {
+    return { rejectUnauthorized: true };
+  }
+  if (lower.includes('sslmode=require') || lower.includes('ssl=true')) {
     return { rejectUnauthorized: false };
   }
   try {

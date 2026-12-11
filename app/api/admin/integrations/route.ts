@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server';
-import { verifyServerAdminToken } from '../../../../src/lib/chatbot/firestoreRest';
 import { AdminSdkUnavailableError } from '../../../../src/lib/firebaseAdmin';
-import { isAdminAuthUnavailableReason } from '../../../../src/lib/server/adminApi';
+import { isAdminAuthUnavailableReason, verifyAdminWithAccess } from '../../../../src/lib/server/adminApi';
 import {
   readJsonObjectBody,
   verifySameOriginIfPresent,
@@ -119,7 +118,7 @@ async function authorizeAdmin(request: Request) {
       ),
     };
   }
-  const admin = await verifyServerAdminToken(authHeader);
+  const admin = await verifyAdminWithAccess(authHeader, { ownerOnly: true });
   if (!admin.ok) {
     if (isAdminAuthUnavailableReason(admin.reason)) {
       return {

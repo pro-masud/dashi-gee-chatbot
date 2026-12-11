@@ -1,6 +1,5 @@
 import { NextResponse } from 'next/server';
-import { verifyServerAdminToken } from '../../../../src/lib/chatbot/firestoreRest';
-import { isAdminAuthUnavailableReason } from '../../../../src/lib/server/adminApi';
+import { isAdminAuthUnavailableReason, verifyAdminWithAccess } from '../../../../src/lib/server/adminApi';
 import {
   isGeminiApiKeyConfigured,
   isOrderTokenSecretConfigured,
@@ -12,7 +11,7 @@ import { getPaymentGatewayReadiness } from '../../../../src/lib/integrations/pay
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
-  const adminCheck = await verifyServerAdminToken(request.headers.get('authorization'));
+  const adminCheck = await verifyAdminWithAccess(request.headers.get('authorization'), { ownerOnly: true });
   if (!adminCheck.ok) {
     if (isAdminAuthUnavailableReason(adminCheck.reason)) {
       return NextResponse.json(

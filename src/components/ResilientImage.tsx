@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 interface ResilientImageProps {
   src: string;
@@ -23,9 +23,18 @@ export function ResilientImage({
   height,
 }: ResilientImageProps) {
   const [failed, setFailed] = useState(false);
+  const imgRef = useRef<HTMLImageElement | null>(null);
 
   useEffect(() => {
     setFailed(false);
+  }, [src]);
+
+  // A server-rendered <img> can fail before React attaches onError during hydration; catch that here.
+  useEffect(() => {
+    const img = imgRef.current;
+    if (img && img.complete && img.naturalWidth === 0) {
+      setFailed(true);
+    }
   }, [src]);
 
   if (failed) {
@@ -73,6 +82,7 @@ export function ResilientImage({
 
   return (
     <img
+      ref={imgRef}
       src={src}
       alt={alt}
       width={width}

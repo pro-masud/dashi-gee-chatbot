@@ -342,7 +342,7 @@ export function ChatWidget({
     greetingMessages.length,
   ]);
 
-  if (!chatbotConfig.enabled || isAdminRoute || drawerOpen) {
+  if (!chatbotConfig.enabled || isAdminRoute) {
     return null;
   }
 
@@ -438,8 +438,10 @@ export function ChatWidget({
 
   const avatarSize = isMobileViewport ? ui.mobileAvatarSize : ui.desktopAvatarSize;
 
+  // While the cart drawer is open the widget is hidden (not unmounted) so an in-flight reply and the
+  // conversation state survive.
   return (
-    <>
+    <div style={{ display: drawerOpen ? 'none' : 'contents' }}>
       {isCollapsed && (
         <div
           data-testid="surmi-floating-widget"
@@ -597,6 +599,6 @@ export function ChatWidget({
           }}
         />
       )}
-    </>
+    </div>
   );
 }

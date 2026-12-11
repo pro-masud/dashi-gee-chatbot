@@ -23,7 +23,6 @@ import {
 import { useScrollLock } from '../lib/useScrollLock';
 import { tabTitle } from '../lib/siteTitle';
 import {
-  BatchRecord,
   DEFAULT_STORE_SETTINGS,
   OrderRecord,
   ReviewRecord,
@@ -108,6 +107,24 @@ function scheduleIdleTask(cb: () => void, fallbackDelayMs: number): () => void {
 }
 
 const STORAGE_CART_KEY = 'deshi_gee_single_cart_v1';
+
+/** Validates a cart read from localStorage so a corrupt value can never crash render. */
+function sanitizeStoredCart(raw: unknown): CartJarItem[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: CartJarItem[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const { weight, qty } = item as { weight?: unknown; qty?: unknown };
+    if (weight !== '500g' && weight !== '1kg') continue;
+    if (seen.has(weight)) continue;
+    const n = typeof qty === 'number' ? Math.floor(qty) : NaN;
+    if (!Number.isFinite(n) || n < 1) continue;
+    seen.add(weight);
+    out.push({ weight, qty: Math.min(n, 99) });
+  }
+  return out;
+}
 const STORAGE_LANG_KEY = 'deshi_gee_lang_v2';
 const STORAGE_LAST_ORDER_KEY = 'deshi_gee_last_confirmed_v1';
 const ENABLE_POLICY_DRAFTS = process.env.NEXT_PUBLIC_ENABLE_POLICY_DRAFTS === 'true';
@@ -119,8 +136,6 @@ interface StorefrontContextValue {
   setLang: Dispatch<SetStateAction<Lang>>;
   settings: StoreSettingsDoc;
   setSettings: Dispatch<SetStateAction<StoreSettingsDoc>>;
-  activeBatch: BatchRecord | null;
-  qrCodeUrl: string;
   reviews: ReviewRecord[];
   setReviews: Dispatch<SetStateAction<ReviewRecord[]>>;
   cart: CartJarItem[];
@@ -229,8 +244,6 @@ export function StorefrontProvider({
   const [chatbotConfig, setChatbotConfig] = useState<ChatbotConfigDoc>(
     resolvedInitialChatbot
   );
-  const [activeBatch, setActiveBatch] = useState<BatchRecord | null>(null);
-  const [qrCodeUrl, setQrCodeUrl] = useState<string>('');
   const [reviews, setReviews] = useState<ReviewRecord[]>(
     initialBootstrap?.reviews ?? []
   );
@@ -285,14 +298,28 @@ export function StorefrontProvider({
       }
       const savedCart = localStorage.getItem(STORAGE_CART_KEY);
       if (savedCart) {
-        setCart(JSON.parse(savedCart) as CartJarItem[]);
+        setCart(sanitizeStoredCart(JSON.parse(savedCart)));
       }
       const savedOrder = localStorage.getItem(STORAGE_LAST_ORDER_KEY);
       if (savedOrder) {
-        setLastConfirmedOrder(JSON.parse(savedOrder) as OrderRecord);
+        const parsedOrder: unknown = JSON.parse(savedOrder);
+        if (
+          parsedOrder &&
+          typeof parsedOrder === 'object' &&
+          !Array.isArray(parsedOrder) &&
+          typeof (parsedOrder as OrderRecord).orderNumber === 'string'
+        ) {
+          setLastConfirmedOrder(parsedOrder as OrderRecord);
+        }
       }
     } catch {
-      // ignore localStorage access failures
+      // Corrupt or inaccessible storage must never brick the storefront.
+      try {
+        localStorage.removeItem(STORAGE_CART_KEY);
+        localStorage.removeItem(STORAGE_LAST_ORDER_KEY);
+      } catch {
+        // ignore
+      }
     }
     setHydratedStorage(true);
   }, []);
@@ -308,10 +335,11 @@ export function StorefrontProvider({
         // ignore
       }
     }
-    if (!isAdminRoute) {
+    // Only the home page uses the storefront tab title; /track and /batch keep their own metadata titles.
+    if (!isAdminRoute && pathname === '/') {
       document.title = tabTitle(lang);
     }
-  }, [lang, hydratedStorage, isAdminRoute]);
+  }, [lang, hydratedStorage, isAdminRoute, pathname]);
 
   useEffect(() => {
     if (!hydratedStorage) return;
@@ -393,48 +421,6 @@ export function StorefrontProvider({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAdminRoute]);
 
-  // Load batch record + QRCode library ONLY when visiting /batch (never on homepage)
-  useEffect(() => {
-    if (!pathname.startsWith('/batch')) return;
-    const batchCode = settings.activeBatchCode;
-    if (!batchCode) {
-      setActiveBatch(null);
-      setQrCodeUrl('');
-      return;
-    }
-    let cancelled = false;
-    (async () => {
-      try {
-        const [{ fetchBatchRecord }, qrMod] = await Promise.all([
-          import('../lib/firebase'),
-          import('qrcode'),
-        ]);
-        if (cancelled) return;
-        const batchRec = await fetchBatchRecord(batchCode);
-        if (cancelled) return;
-        setActiveBatch(batchRec && batchRec.batchCode ? batchRec : null);
-        if (batchRec && batchRec.batchCode) {
-          const qrLink = `${window.location.origin}/batch?code=${encodeURIComponent(
-            batchRec.batchCode
-          )}`;
-          const qrData = await qrMod.default.toDataURL(qrLink, {
-            width: 200,
-            margin: 1,
-            color: { dark: '#141A15', light: '#FAFAF8' },
-          });
-          if (!cancelled) setQrCodeUrl(qrData);
-        } else {
-          setQrCodeUrl('');
-        }
-      } catch {
-        // non-blocking
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [pathname, settings.activeBatchCode]);
-
   useEffect(() => {
     if (!hydratedStorage || !settingsReady || typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
@@ -513,7 +499,16 @@ export function StorefrontProvider({
     };
   }, [mobileMenuOpen]);
 
-  useScrollLock(drawerOpen || mobileMenuOpen || policyModal !== null);
+  useScrollLock(drawerOpen || mobileMenuOpen || policyModal !== null || callbackModalOpen);
+
+  useEffect(() => {
+    if (!callbackModalOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setCallbackModalOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [callbackModalOpen]);
 
   const openPolicy = (key: Exclude<PolicyKey, null>, el: HTMLButtonElement | null) => {
     policyTriggerRef.current = el;
@@ -646,8 +641,6 @@ export function StorefrontProvider({
         setLang,
         settings,
         setSettings,
-        activeBatch,
-        qrCodeUrl,
         reviews,
         setReviews,
         cart,
@@ -1117,11 +1110,13 @@ export function StorefrontProvider({
                 </div>
                 <form onSubmit={handleSubmitCallback} className="mt-5 space-y-4">
                   <div>
-                    <label className="block text-xs font-medium text-[var(--c-muted)]">
+                    <label htmlFor="cb-name" className="block text-xs font-medium text-[var(--c-muted)]">
                       {bn ? 'আপনার নাম *' : 'Your Name *'}
                     </label>
                     <input
+                      id="cb-name"
                       type="text"
+                      autoFocus
                       required
                       value={cbName}
                       onChange={(e) => setCbName(e.target.value)}
@@ -1129,10 +1124,11 @@ export function StorefrontProvider({
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-[var(--c-muted)]">
+                    <label htmlFor="cb-phone" className="block text-xs font-medium text-[var(--c-muted)]">
                       {bn ? 'মোবাইল নম্বর (01XXXXXXXXX) *' : 'Mobile Number (01XXXXXXXXX) *'}
                     </label>
                     <input
+                      id="cb-phone"
                       type="tel"
                       inputMode="tel"
                       required
@@ -1143,10 +1139,11 @@ export function StorefrontProvider({
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-[var(--c-muted)]">
+                    <label htmlFor="cb-note" className="block text-xs font-medium text-[var(--c-muted)]">
                       {bn ? 'সংক্ষিপ্ত বার্তা' : 'Short Message'}
                     </label>
                     <textarea
+                      id="cb-note"
                       rows={3}
                       value={cbNote}
                       onChange={(e) => setCbNote(e.target.value)}

@@ -108,3 +108,25 @@ export function handleAdminError(err: unknown): NextResponse {
   console.error('[admin-api] unexpected error', err instanceof Error ? err.message : err);
   return jsonError('Unexpected server error.', 500);
 }
+
+type VerifiedAdmin = Awaited<ReturnType<typeof verifyServerAdminToken>>;
+
+/**
+ * Like `verifyServerAdminToken`, but also enforces the caller's ROLE. A valid admin session for a
+ * lower-privilege staff role (call agent, accountant, ...) is reported as `ok: false` with
+ * `reason: 'forbidden_role'` so legacy routes that only look at `.ok` fail closed.
+ */
+export async function verifyAdminWithAccess(
+  authHeader: string | null,
+  access: { permission?: Permission; ownerOnly?: boolean } = { ownerOnly: true }
+): Promise<VerifiedAdmin> {
+  const check = await verifyServerAdminToken(authHeader);
+  if (!check.ok) return check;
+  const role = check.role;
+  if (!isRole(role)) return { ...check, ok: false, reason: 'forbidden_role' };
+  if (access.ownerOnly && role !== 'owner') return { ...check, ok: false, reason: 'forbidden_role' };
+  if (access.permission && !roleHasPermission(role, access.permission)) {
+    return { ...check, ok: false, reason: 'forbidden_role' };
+  }
+  return check;
+}

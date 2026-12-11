@@ -4,7 +4,6 @@ import {
   fetchServerBatchRecord,
   fetchServerChatbotConfig,
   fetchServerStoreSettings,
-  verifyServerAdminToken,
 } from '../../../../src/lib/chatbot/firestoreRest';
 import { buildStoreFactsSnapshot } from '../../../../src/lib/chatbot/storeFacts';
 import { synthesizeBrainDraftWithGemini } from '../../../../src/lib/chatbot/brain';
@@ -18,7 +17,7 @@ import {
   readJsonObjectBody,
   verifySameOriginIfPresent,
 } from '../../../../src/lib/server/requestSecurity';
-import { isAdminAuthUnavailableReason } from '../../../../src/lib/server/adminApi';
+import { isAdminAuthUnavailableReason, verifyAdminWithAccess } from '../../../../src/lib/server/adminApi';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,7 +26,7 @@ export const dynamic = 'force-dynamic';
  * customer negative-feedback turns, ask counts, and AI-drafted answers).
  */
 export async function GET(request: Request) {
-  const adminCheck = await verifyServerAdminToken(request.headers.get('authorization'));
+  const adminCheck = await verifyAdminWithAccess(request.headers.get('authorization'), { ownerOnly: true });
   if (!adminCheck.ok) {
     const status = isAdminAuthUnavailableReason(adminCheck.reason) ? 503 : 401;
     return NextResponse.json(
@@ -63,7 +62,7 @@ export async function POST(request: Request) {
     );
   }
   const authHeader = request.headers.get('authorization');
-  const adminCheck = await verifyServerAdminToken(authHeader);
+  const adminCheck = await verifyAdminWithAccess(authHeader, { ownerOnly: true });
   if (!adminCheck.ok) {
     return NextResponse.json({ ok: false, error: 'Unauthorized admin request.' }, { status: 401 });
   }

@@ -195,6 +195,8 @@ export function assembleStorefrontBootstrap(
         const rec: ReviewRecord = {
           ...(data as unknown as Omit<ReviewRecord, 'id'>),
           id: row.doc_id,
+          // Never publish the order number: with a customer phone it is a credential for cancel/edit flows.
+          orderNumber: '',
           createdAt: createdIso || undefined,
         };
         approvedReviews.push({ rec, sortTs });

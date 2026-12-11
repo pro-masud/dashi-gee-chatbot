@@ -11,7 +11,7 @@ import { isValidBangladeshPhone, normalizeBangladeshPhone } from '../../../../sr
 import { extractClientIp, hashIdentifier } from '../../../../src/lib/chatbot/rateLimit';
 import { sanitizeChannelSource } from '../../../../src/lib/chatbot/schema';
 import { verifySignedUnsubscribeToken } from '../../../../src/lib/chatbot/sessionAuth';
-import { isAdminAuthUnavailableReason } from '../../../../src/lib/server/adminApi';
+import { isAdminAuthUnavailableReason, verifyAdminWithAccess } from '../../../../src/lib/server/adminApi';
 import {
   readJsonObjectBody,
   timingSafeSecretHashEqual,
@@ -37,7 +37,7 @@ export async function GET(request: Request) {
   const isCron = isAuthorizedCronOrAdmin(authHeader);
   const adminCheck = isCron
     ? { ok: true, email: 'cron-job', uid: 'cron' }
-    : await verifyServerAdminToken(authHeader);
+    : await verifyAdminWithAccess(authHeader, { ownerOnly: true });
 
   if (!adminCheck.ok) {
     if (isAdminAuthUnavailableReason(adminCheck.reason)) {
@@ -216,7 +216,7 @@ export async function POST(request: Request) {
   const isCron = isAuthorizedCronOrAdmin(authHeader);
   const adminCheck = isCron
     ? { ok: true, email: 'cron-job', uid: 'cron' }
-    : await verifyServerAdminToken(authHeader);
+    : await verifyAdminWithAccess(authHeader, { ownerOnly: true });
 
   if (!adminCheck.ok) {
     if (isAdminAuthUnavailableReason(adminCheck.reason)) {
